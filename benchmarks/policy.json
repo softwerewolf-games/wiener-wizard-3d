@@ -1,0 +1,28 @@
+{
+  "profiles": {
+    "cpu": [0, 0, 0],
+    "720p": [1280, 720, 60],
+    "800p": [1280, 800, 60],
+    "1080p": [1920, 1080, 60],
+    "1440p": [2560, 1440, 60]
+  },
+  "limits": {
+    "tick_p95_ms": 8.0,
+    "loop_p95_ms": 16.67,
+    "encode_p95_ms": 2.0,
+    "packet_p95_bytes": 4320,
+    "static_peak_mib": 256,
+    "static_growth_mib": 16
+  },
+  "regression": {
+    "tick_p95_ms": [0.20, 0.20],
+    "loop_p95_ms": [0.20, 0.50],
+    "frame_p95_ms": [0.15, 0.75],
+    "frame_p99_ms": [0.25, 1.5],
+    "encode_p95_ms": [0.25, 0.10],
+    "packet_p95_bytes": [0.10, 128],
+    "draw_calls_p95": [0.10, 25],
+    "primitives_p95": [0.10, 5000],
+    "static_peak_mib": [0.15, 8]
+  }
+}

@@ -1,0 +1,67 @@
+name: Game checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: game-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Godot
+        run: |
+          python tools/setup_godot.py
+          python -c 'from tools.ww import engine; print("GODOT=" + engine())' >> "$GITHUB_ENV"
+      - name: Run unit and gameplay checks
+        run: python tools/ww.py check --out artifacts/check
+      - name: Four-process ENet smoke test
+        if: runner.os == 'Linux'
+        run: bash wiener-wizard-3d/tests/session.sh
+      - name: Check out PR base on this runner
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .tools/base
+          persist-credentials: false
+      - name: Measure PR base when available
+        if: github.event_name == 'pull_request'
+        run: |
+          if [[ -f .tools/base/wiener-wizard-3d/tests/benchmark.gd ]]; then
+            python .tools/base/tools/ww.py bench --out artifacts/base || test -s artifacts/base/report.json
+          fi
+      - name: Enforce CPU budgets and compare with PR base
+        run: |
+          if [[ -f artifacts/base/report.json ]]; then
+            python tools/ww.py bench --out artifacts/current --baseline artifacts/base/report.json
+          else
+            python tools/ww.py bench --out artifacts/current
+          fi
+      - name: Summarize
+        if: always()
+        run: |
+          if [[ -f artifacts/current/summary.md ]]; then
+            cat artifacts/current/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks-${{ matrix.os }}
+          path: artifacts/
+          retention-days: 14

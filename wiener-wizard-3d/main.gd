@@ -262,16 +262,23 @@ func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,ca
 	var prev = inputs.get(id,{})
 	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":cast,"spell":clampi(spell,0,5)}
 
-func _broadcast():
-	if players.size()<2: return
+func _snapshot_roster() -> Dictionary:
 	var roster = {}
 	for id in order:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
 		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,p.selected,values,last_input.get(id,[0])[0]]
+	return roster
+
+func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
+	return var_to_bytes([elapsed,roster,world,endless,prizes.collected]).compress(FileAccess.COMPRESSION_DEFLATE)
+
+func _broadcast():
+	if players.size()<2: return
+	var roster = _snapshot_roster()
 	var world = combat.snapshot()
-	var packet = var_to_bytes([elapsed,roster,world,endless,prizes.collected]).compress(FileAccess.COMPRESSION_DEFLATE)
+	var packet = _snapshot_packet(roster,world)
 	var pieces = ceili(float(packet.size())/PACKET_SIZE)
 	for id in order:
 		if id != 1:
