@@ -1,5 +1,6 @@
 extends Node3D
 const R = preload("res://combat/rules.gd")
+const Paint = preload("res://arena/paint.gd")
 const INK = Color("321e42")
 const WHITE = Color("fff6dc")
 const RED = Color("ec2943")
@@ -10,7 +11,7 @@ const SHIRT = [Color("12b6bc"),RED,Color("9e4bc9"),Color("ff921b"),Color("eb3843
 const SKIN = [Color("ffb585"),Color("c87150"),Color("ffc696"),Color("975237")]
 const HAIR = [Color("703243"),Color("422939"),Color("f98329"),Color("2b2032")]
 
-enum { BOX, BALL, DISC, RING, SPIKE, LIGHT }
+enum { BOX, BALL, DISC, RING, SPIKE, LIGHT, WALKERS }
 var director
 var batches:Array[MultiMesh] = []
 var counts := PackedInt32Array()
@@ -38,7 +39,13 @@ func setup(source):
 	spike.radial_segments = 6
 	spike.height = 1
 	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new()]
-	var caps = [2500,2400,310,256,640,1200]
+	var cap:int = source.MAX_MOBS
+	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152]
+	var walker_material = ShaderMaterial.new()
+	walker_material.shader = preload("res://combat/crowd.gdshader")
+	for t in R.BILL:
+		meshes.append(_walker_mesh(t))
+		caps.append(cap)
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
@@ -48,12 +55,17 @@ func setup(source):
 		if i in [RING,LIGHT]:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		node.material_override = mat
-		if i not in [BOX,BALL]: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i>=WALKERS: node.material_override = walker_material
+		elif i not in [BOX,BALL]: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var batch = MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = true
+		batch.use_custom_data = i>=WALKERS
 		batch.mesh = meshes[i]
 		batch.instance_count = caps[i]
+		# Compatibility multiplies vertex colors (including limb tags) by this tint.
+		if i>=WALKERS:
+			for j in cap: batch.set_instance_color(j,Color.WHITE)
 		batch.visible_instance_count = 0
 		node.multimesh = batch
 		add_child(node)
@@ -97,6 +109,58 @@ func draw_frame(dt:float):
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
 
+# Bake once per archetype. The shader animates tagged vertices, so a
+# whole walker takes one transform regardless of how many limbs it has.
+func _walker_mesh(t:int) -> ArrayMesh:
+	var art = Paint.new()
+	var width := 1.33 if t==R.BRUTE else 1.0
+	var shirt:Color = SHIRT[t]
+	if t==R.GRUNT: shirt.a = 0.6 # palette swap
+	var leg := Color(DENIM,0.2)
+	var arm := Color(SKIN[0],0.4)
+	var face := Color(SKIN[0],0.8)
+	art.oval(Vector3(0,0.91,0),Vector3(0.41*width,0.49,0.36*width),shirt,8,4)
+	art.pipe(Vector3(0,0.42,0),Vector3(0,0.65,0),0.31*width,DENIM,8,0.36*width)
+	for side in [-1,1]:
+		var x:float = side*0.186*width
+		art.box(Vector3(x,0.35,0),Vector3(0.21,0.49,0.21),leg)
+		art.box(Vector3(x,0.115,-0.06),Vector3(0.30,0.23,0.44),Color(INK,0.2))
+		var shoulder := Vector3(2*x,1.12,0)
+		var hand := shoulder+Vector3(0.10*side,0.07,-0.54)
+		art.oval(shoulder,Vector3.ONE*0.18,shirt,6,3)
+		art.pipe(shoulder,hand,0.10,arm,5,0.09,false)
+		art.oval(hand,Vector3.ONE*(0.18 if t==R.BRUTE else 0.14),arm,6,3)
+	var head := Vector3(0,1.48,-0.08)
+	art.oval(head,Vector3(0.43,0.44,0.41),face,8,4)
+	art.oval(head+Vector3(0,0.235,0.05),Vector3(0.45,0.24,0.42),HAIR[1],8,3)
+	var mouth := head+Vector3(0,-0.144,-0.35)
+	art.oval(mouth,Vector3(0.24,0.17,0.08),INK,8,4)
+	art.box(mouth+Vector3(0,0.08,-0.065),Vector3(0.283,0.067,0.044),WHITE)
+	art.box(mouth+Vector3(0,-0.085,-0.064),Vector3(0.19,0.06,0.04),RED)
+	for side in [-1,1]:
+		var eye := head+Vector3(0.139*side,0.074,-0.36)
+		art.oval(eye,Vector3(0.12,0.13,0.072),WHITE,6,4)
+		art.box(eye+Vector3(-side*0.023,0,-0.061),Vector3(0.085,0.13,0.048),INK)
+		art.box(eye+Vector3(0,0.105,-0.05),Vector3(0.244,0.057,0.052),INK,Basis(Vector3.BACK,side*0.24))
+	match t:
+		R.GRUNT:
+			art.pipe(head+Vector3.UP*0.26,head+Vector3.UP*0.43,0.435,shirt,8,0.37)
+			art.box(head+Vector3(0,0.273,-0.377),Vector3(0.66,0.054,0.39),SUN)
+		R.CHARGER:
+			art.oval(head+Vector3.UP*0.27,Vector3(0.51,0.32,0.49),RED,8,4)
+			art.box(head+Vector3.UP*0.417,Vector3(0.16,0.3,0.83),WHITE)
+			for side in [-1,1]:
+				art.box(head+Vector3(side*0.407,0,0),Vector3(0.19,0.41,0.34),RED)
+		R.SPITTER:
+			for i in 4:
+				var base := head+Vector3(0,0.27,i*0.16-0.24)
+				art.pipe(base,base+Vector3.UP*0.46,0.14,Color("b4ff43"),5,0)
+			art.oval(mouth+Vector3.FORWARD*0.12,Vector3.ONE*0.125,R.HUE[R.GLOB],6,3)
+		R.BRUTE:
+			art.pipe(head+Vector3.UP*0.155,head+Vector3.UP*0.335,0.53,SUN,8)
+			art.oval(head+Vector3.UP*0.32,Vector3(0.45,0.22,0.45),SUN,8,3)
+	return art.bake()
+
 func _human(e):
 	var t:int = e.type
 	var scale_factor:float = R.SIZE[t]
@@ -107,11 +171,22 @@ func _human(e):
 	if winding: _warning(e)
 	var beat:float = e.id*1.9+clock*(10.5 if t==R.CHARGER else 7.4)
 	var stride = 0.0 if frozen or winding else sin(beat)
+	frame.basis = pivot.scaled_local(Vector3.ONE*scale_factor)
+	if t<R.BILL:
+		var kind = WALKERS+t
+		var index = counts[kind]
+		batches[kind].set_instance_transform(index,frame)
+		var tint = 2 if e.flash>0 else (1 if frozen else 0)
+		batches[kind].set_instance_custom_data(index,Color(stride,float(winding),tint,(e.id>>1)%4))
+		counts[kind] += 1
+	else:
+		_boss(e,t,stride,winding,frozen)
+	_status(e,frozen)
+
+func _boss(e,t:int,stride:float,winding:bool,frozen:bool):
 	var bob = 0.08*absf(stride)
-	var broad = t>=R.BRUTE
-	var width = 1.33 if broad else 1.0
+	var width = 1.33
 	var shirt:Color = SHIRT[t]
-	if t==R.GRUNT: shirt = [SHIRT[0],Color("f8566e"),Color("4490fa"),Color("ef912a")][e.id%4]
 	var skin:Color = SKIN[(e.id>>1)%4]
 	var hair:Color = HAIR[(e.id>>1)%4]
 	if t==R.BILL: hair = INK
@@ -121,7 +196,6 @@ func _human(e):
 	elif frozen:
 		shirt = R.HUE[R.WATER]
 		skin = R.HUE[R.SNOW]
-	frame.basis = pivot.scaled_local(Vector3.ONE*scale_factor)
 	var lean = 0.2 if e.action==R.RUSH else 0.0
 	var y = bob+0.91
 	var head = Vector3(0,y+0.57,-0.08-lean)
@@ -137,8 +211,8 @@ func _human(e):
 		if winding: hand += Vector3(0.12*side,0.52,0.22)
 		_line(shoulder,hand,0.16,skin,BOX)
 		_part(BALL,shoulder,Vector3.ONE*0.31,shirt)
-		_part(BALL,hand,Vector3.ONE*(0.34 if broad else 0.25),RED if t==R.CHARGER else skin)
-		if t>=R.BILL and side==1: _spatula(hand)
+		_part(BALL,hand,Vector3.ONE*0.34,skin)
+		if side==1: _spatula(hand)
 	_part(BALL,head,Vector3(0.81,0.83,0.76),skin)
 	_part(BALL,head+Vector3(0,0.235,0.05),Vector3(0.87,0.45,0.81),hair)
 	# The open jaws and tiny tongue stay visible at a distance.
@@ -151,33 +225,20 @@ func _human(e):
 		_part(BALL,eye,Vector3(0.207,0.229,0.105),WHITE)
 		_part(BALL,eye+Vector3(-side*0.023,0,-0.045),Vector3(0.102,0.145,0.068),INK)
 		_part(BOX,eye+Vector3(0,0.105,-0.05),Vector3(0.244,0.057,0.052),hair,Basis(Vector3.BACK,side*0.24))
-	match t:
-		R.GRUNT:
-			_part(DISC,head+Vector3(0,0.34,0),Vector3(0.82,0.16,0.8),shirt)
-			_part(BOX,head+Vector3(0,0.273,-0.377),Vector3(0.66,0.054,0.39),SUN)
-		R.CHARGER:
-			_part(BALL,head+Vector3.UP*0.27,Vector3(0.96,0.58,0.93),RED)
-			_part(BOX,head+Vector3.UP*0.417,Vector3(0.16,0.3,0.83),WHITE)
-			for side in [-1,1]: _part(BALL,head+Vector3(side*0.407,0,0),Vector3(0.19,0.41,0.34),RED)
-		R.SPITTER:
-			for i in 4: _part(SPIKE,head+Vector3(0,0.445,i*0.16-0.24),Vector3(0.31,0.52,0.26),Color("b4ff43"))
-			_part(BALL,mouth+Vector3.FORWARD*0.12,Vector3.ONE*(0.42 if winding else 0.21),R.HUE[R.GLOB])
-		R.BRUTE:
-			_part(DISC,head+Vector3.UP*0.245,Vector3(1.04,0.18,1.04),SUN)
-			_part(BALL,head+Vector3.UP*0.32,Vector3(0.85,0.39,0.86),SUN)
-		R.BILL,R.COOK:
-			var bib = Vector3(0,y,-0.42)
-			_part(BOX,bib,Vector3(0.65,0.8,0.14),INK if t==R.BILL else RED)
-			_part(BALL,bib+Vector3.FORWARD*0.07,Vector3(0.23,0.37,0.08),SUN)
-			for side in [-1,1]:
-				_part(BALL,mouth+Vector3(side*0.14,0.105,-0.11),Vector3(0.32,0.15,0.15),INK,Basis(Vector3.BACK,side*0.28))
-			if t==R.COOK:
-				_part(DISC,head+Vector3.UP*0.46,Vector3(0.84,0.46,0.82),WHITE)
-				for i in 3: _part(BALL,head+Vector3(0.26*(i-1),0.7,0),Vector3(0.59,0.53,0.84),WHITE)
-			else:
-				_part(DISC,head+Vector3.UP*0.29,Vector3(1.36,0.08,1.28),INK)
-				_part(DISC,head+Vector3.UP*0.456,Vector3(0.84,0.32,0.84),INK)
-				_part(DISC,head+Vector3.UP*0.41,Vector3(0.86,0.096,0.86),RED)
+	var bib = Vector3(0,y,-0.42)
+	_part(BOX,bib,Vector3(0.65,0.8,0.14),INK if t==R.BILL else RED)
+	_part(BALL,bib+Vector3.FORWARD*0.07,Vector3(0.23,0.37,0.08),SUN)
+	for side in [-1,1]:
+		_part(BALL,mouth+Vector3(side*0.14,0.105,-0.11),Vector3(0.32,0.15,0.15),INK,Basis(Vector3.BACK,side*0.28))
+	if t==R.COOK:
+		_part(DISC,head+Vector3.UP*0.46,Vector3(0.84,0.46,0.82),WHITE)
+		for i in 3: _part(BALL,head+Vector3(0.26*(i-1),0.7,0),Vector3(0.59,0.53,0.84),WHITE)
+	else:
+		_part(DISC,head+Vector3.UP*0.29,Vector3(1.36,0.08,1.28),INK)
+		_part(DISC,head+Vector3.UP*0.456,Vector3(0.84,0.32,0.84),INK)
+		_part(DISC,head+Vector3.UP*0.41,Vector3(0.86,0.096,0.86),RED)
+
+func _status(e,frozen:bool):
 	if frozen:
 		for i in 4:
 			var loc = Vector3(0.48,0.43,0).rotated(Vector3.UP,i*PI*0.5)
@@ -195,6 +256,27 @@ func _spatula(hand:Vector3):
 	for i in 3:
 		_part(BOX,blade+Vector3(0.105*(i-1),0,0),Vector3(0.055,0.396,0.09),INK)
 
+# Ground markers use local XZ coordinates. Follow the surface along
+# long warnings, and approximate a small circle with its local slope.
+func _ground_point(point:Vector3) -> Vector3:
+	point.y += director._height(frame*point)-frame.origin.y
+	return point
+
+func _path(a:Vector3,b:Vector3,width:float,color:Color):
+	var count := ceili(a.distance_to(b)/3.0)
+	var last := _ground_point(a)
+	for i in range(1,count+1):
+		var point := _ground_point(a.lerp(b,float(i)/count))
+		_line(last,point,width,color)
+		last = point
+
+func _slope(p:Vector3) -> Basis:
+	var x := Vector3.RIGHT
+	var z := Vector3.BACK
+	x.y = (director._height(p+x)-director._height(p-x))*0.5
+	z.y = (director._height(p+z)-director._height(p-z))*0.5
+	return Basis(x,Vector3.UP,z)
+
 func _warning(e):
 	var progress = clampf(1-e.wind/R.WIND[e.action],0,1)
 	var c = WHITE if progress>0.84 else RED
@@ -205,20 +287,21 @@ func _warning(e):
 			var width = 2.5 if e.type==R.BILL else 1.15
 			for sign_x in [-1,1]:
 				var a = ground+Vector3.RIGHT*sign_x*width
-				_line(a,a+Vector3.FORWARD*reach,0.12,c)
+				_path(a,a+Vector3.FORWARD*reach,0.12,c)
 				var point = ground+Vector3.FORWARD*reach*progress
-				_line(point,point+Vector3(sign_x*width,0,1.1),0.17,SUN)
+				_path(point,point+Vector3(sign_x*width,0,1.1),0.17,SUN)
 		R.WAVE:
 			_wave(3.0+progress*3.0,false)
 			for direction in [-1,1]:
-				_line(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.GAP*direction)*18,0.16,MINT)
+				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.GAP*direction)*18,0.16,MINT)
 		R.SLAM,R.BITE:
 			var radius = R.reach(e.type,e.action)
+			frame.basis = _slope(e.pos)
 			_ring(ground,radius,c)
 			_ring(ground,radius*maxf(0.05,progress),SUN)
 		R.SPIT,R.FAN:
 			for i in range(-3,4) if e.action==R.FAN else [0]:
-				_line(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,0.215*i)*14,0.095,c)
+				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,0.215*i)*14,0.095,c)
 
 func _wave(radius:float,active:bool):
 	var count = maxi(24,int(radius*2.5))
@@ -226,7 +309,9 @@ func _wave(radius:float,active:bool):
 	for i in count:
 		var angle = R.GAP+i*step
 		var start = Vector3(0,0.14,-radius).rotated(Vector3.UP,angle)
-		_line(start,start.rotated(Vector3.UP,step),0.32 if active else 0.18,SUN if active else RED)
+		var end := _ground_point(start.rotated(Vector3.UP,step))
+		start = _ground_point(start)
+		_line(start,end,0.32 if active else 0.18,SUN if active else RED)
 		if active:
 			var h = 1.2+0.5*sin(i*4+clock*17)
 			_part(SPIKE,start+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
@@ -240,12 +325,15 @@ func _puddle(f):
 	var c:Color = R.HUE[f.type]
 	var r:float = f.radius
 	var center = f.pos+Vector3.UP*(0.051+0.003*(f.id%7))
-	_ring(center,r,c)
+	frame = Transform3D(_slope(f.pos),center)
+	_ring(Vector3.ZERO,r,c)
 	if f.type!=R.GAS:
-		_part(DISC,center,Vector3(r*1.94,0.018,r*1.94),c.darkened(0.19))
+		_part(DISC,Vector3.ZERO,Vector3(r*1.94,0.018,r*1.94),c.darkened(0.19))
+	frame = Transform3D.IDENTITY
 	for i in 8:
 		var phase = fmod(clock*0.85+i*0.28,1)
 		var loc = center+Vector3(r*(0.27+0.075*i),0,0).rotated(Vector3.UP,i*2.4+clock*0.5)
+		loc.y += director._height(loc)-f.pos.y
 		if f.type==R.GAS:
 			_part(BALL,loc+Vector3.UP*(0.35+phase*1.6),Vector3.ONE*(1.14-phase),c)
 		elif f.type==R.INFERNO:

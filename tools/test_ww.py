@@ -1,5 +1,8 @@
 import copy
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 import ww
 
@@ -27,6 +30,15 @@ def report(rendered=False):
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_engine_leaks_fail_even_with_zero_exit_status(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ww.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            for message in ("ObjectDB instances leaked", "2 ObjectDB instances were leaked",
+                            "1 ObjectDB instance was leaked"):
+                run.return_value.stdout = f"WARNING: {message} at exit"
+                with self.subTest(message=message), self.assertRaises(ValueError):
+                    ww.run("godot", Path(tmp), "leaks", [])
+
     def test_nearest_rank(self):
         self.assertEqual(ww.percentile(list(range(100, 0, -1)), 95), 95)
 
@@ -48,6 +60,12 @@ class BenchmarkTests(unittest.TestCase):
             bad["samples"][key] = [0]*360 if key in ("enemies", "fields", "shots") else []
             with self.subTest(key=key), self.assertRaises(ValueError):
                 ww.summarize(bad, "squad", "1080p")
+
+    def test_massive_crowd_requires_full_load_and_its_own_baseline(self):
+        with self.assertRaisesRegex(ValueError, "too light"):
+            ww.summarize(record("horde"), "horde", "cpu", ww.MASSIVE)
+        with self.assertRaisesRegex(ValueError, "crowd size"):
+            ww.evaluate(dict(report(), population=ww.MASSIVE), report())
 
     def test_resolution_is_measured(self):
         with self.assertRaises(ValueError):

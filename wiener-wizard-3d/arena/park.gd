@@ -1,5 +1,6 @@
 extends Node3D
 
+const Grounds = preload("res://arena/grounds.gd")
 const Paint = preload("res://arena/paint.gd")
 const INK := Color("382756")
 const PLUM := Color("6f42ad")
@@ -18,16 +19,17 @@ const Z := Vector3.BACK
 const FLAT := Basis(Vector3.RIGHT,-PI/2)
 const SPOKES := 14
 const WHEEL_RADIUS := 10.7
-const WALLS := 64
-const LONG_TRACK := Vector4(0.12,29,19,3.55) # angle, radius, half-length, height
+const WALLS := 128
+const LONG_TRACK := Vector4(Grounds.SPOKE,29,19,3.55) # angle, radius, half-length, height
 const SHORT_TRACK := Vector4(1.16,24,8,1.95)
 
+var grounds := Grounds.new()
 var art := Paint.new()
 var random := RandomNumberGenerator.new()
 var solid := StaticBody3D.new()
 var wheel: MeshInstance3D
 var cars := MultiMesh.new()
-var lights: MeshInstance3D
+var lights: MultiMeshInstance3D
 var zeppelin: MeshInstance3D
 var timer := 0.0
 
@@ -40,6 +42,7 @@ func _ready():
 	add_child(solid)
 	_court()
 	_routes()
+	_landmarks()
 	_ferris()
 	_midway()
 	_skyline()
@@ -75,10 +78,10 @@ func _daylight():
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 30
-	env.fog_depth_end = 174
+	env.fog_depth_begin = 42
+	env.fog_depth_end = 340
 	env.fog_depth_curve = 1.35
-	env.fog_density = 0.57
+	env.fog_density = 0.74
 	env.fog_light_color = Color("fee3df")
 	env.fog_light_energy = 0.70
 	env.fog_sky_affect = 0.0
@@ -106,24 +109,33 @@ func _collider(owner_node: Node3D, shape: Shape3D, pos := Vector3.ZERO, angle :=
 	owner_node.add_child(c)
 
 func _court():
-	var base := CylinderShape3D.new()
-	base.radius = 65
-	base.height = 2
-	_collider(solid,base,-UP)
 	var ground := MeshInstance3D.new()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://arena/plaza.gdshader")
-	ground.mesh = PlaneMesh.new()
-	ground.mesh.size = Vector2(250,250)
+	mat.set_shader_parameter("first_loop",Grounds.FIRST_LOOP)
+	mat.set_shader_parameter("loop_step",Grounds.LOOP_STEP)
+	mat.set_shader_parameter("spoke",Grounds.SPOKE)
+	mat.set_shader_parameter("boundary",Grounds.RADIUS)
+	ground.mesh = grounds.build()
+	solid.add_child(grounds.collider())
 	ground.material_override = mat
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
+	# Continue the land beneath the scenic rides beyond the playable grid.
+	var apron := MeshInstance3D.new()
+	apron.mesh = PlaneMesh.new()
+	apron.mesh.size = Vector2.ONE*1800
+	apron.position.y = -0.6
+	apron.material_override = mat
+	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(apron)
 	var guard := BoxShape3D.new()
-	guard.size = Vector3(125.0*tan(PI/WALLS),48,1)
+	var fence := Grounds.RADIUS+0.5
+	guard.size = Vector3(2*fence*tan(PI/WALLS),48,1)
 	for i in WALLS:
 		var a := TAU*i/WALLS
-		_collider(solid,guard,_rad(a)*62.5+UP*22,a)
-		art.place(_rad(a)*62.52,a)
+		_collider(solid,guard,_rad(a)*fence+UP*22,a)
+		art.place(_rad(a)*(fence+0.02),a)
 		var w := guard.size.x
 		art.box(UP*0.52,Vector3(w,1.04,0.92),INK)
 		art.box(UP*0.57-Z*0.45,Vector3(w,0.65,0.12),TEAL if i%2 else CHERRY)
@@ -160,20 +172,38 @@ func _routes():
 		pads.append(_rad(TAU*i/3+SHORT_TRACK.x)*14.2)
 		pads.append(_rad(TAU*i/3+LONG_TRACK.x)*41)
 		pads.append(_rad(TAU*i/3+SHORT_TRACK.x)*36)
-	for p in pads:
-		_pad(p)
-	art.flush(self,"Springs")
-	for p in pads:
-		art.place(p)
-		for i in 8:
-			var d := _rad(TAU*i/8)
-			var h := UP*(0.3 if i%2 else 0.0)
-			art.oval(d*1.85+h,Vector3(0.10,0.19,0.10),LEMON,5,2)
-	lights = art.flush(self,"Sparks",false)
+	for ring in 4:
+		var count := 6 if ring==0 else 12
+		for i in count:
+			var angle := Grounds.SPOKE+TAU*i/count
+			pads.append(_rad(angle)*(Grounds.FIRST_LOOP+ring*Grounds.LOOP_STEP))
+	for p in pads: _pad(p)
+	_pad_mesh()
+	_repeat("Springs",pads)
+	for i in 8:
+		var d := _rad(TAU*i/8)
+		var h := UP*(0.3 if i%2 else 0.0)
+		art.oval(d*1.85+h,Vector3(0.10,0.19,0.10),LEMON,5,2)
+	lights = _repeat("Sparks",pads)
+
+func _repeat(label:String,positions:Array[Vector3]) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.name = label
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = art.bake()
+	batch.instance_count = positions.size()
+	for i in positions.size():
+		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,positions[i]))
+	node.multimesh = batch
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
 
 # Fast height estimate for systems that move on XZ without a physics body.
 func ground_height(pos: Vector3) -> float:
 	var radius := Vector2(pos.x,pos.z).length()
+	if radius>Grounds.FIRST_LOOP: return grounds.height(pos)
 	if radius<18 or radius>38: return 0.0
 	var angle := atan2(pos.x,pos.z)
 	for track: Vector4 in [LONG_TRACK, SHORT_TRACK]:
@@ -240,10 +270,12 @@ func _pad(p: Vector3):
 	_collider(area,shape,UP*0.22)
 	area.body_entered.connect(_launch)
 	add_child(area)
-	art.place(p)
-	art.pipe(-UP*0.04,UP*0.12,2.22,INK,32,2.08)
-	art.pipe(UP*0.12,UP*0.18,2.08,MINT,32,1.84)
-	art.pipe(UP*0.18,UP*0.20,1.68,BLUE,32)
+
+func _pad_mesh():
+	art.place()
+	art.pipe(-UP*0.04,UP*0.12,2.22,INK,20,2.08,false)
+	art.pipe(UP*0.12,UP*0.18,2.08,MINT,20,1.84)
+	art.pipe(UP*0.18,UP*0.20,1.68,BLUE,20)
 	art.star(UP*0.215,1.46,LEMON,FLAT)
 	for i in 12:
 		var a := TAU*i/12
@@ -320,13 +352,14 @@ func _ferris():
 	ride.add_child(gondolas)
 
 func _midway():
-	# Group by sector so the camera can cull the stands behind it.
-	for i in 32:
-		var angle := TAU*(i+0.5)/32
+	# Share one row of four booths across all eight entrances.
+	var arc := TAU/128
+	for i in 4:
+		var angle := (i-1.5)*arc
 		var color: Color = [CHERRY,TEAL,ROSE,PLUM,GOLD,BLUE][i%6]
-		art.place(_rad(angle)*67.5,angle+PI)
+		art.place(_rad(angle)*(Grounds.RADIUS+5.5),angle+PI)
 		_booth(color,i)
-		art.place(_rad(angle-PI/32)*63.7,angle+PI)
+		art.place(_rad(angle-arc/2)*(Grounds.RADIUS+1.7),angle-arc/2+PI)
 		var h := 7.8 if i%2 else 9.2
 		art.pipe(Vector3.ZERO,UP*h,0.13,TEAL,8,0.085)
 		art.pipe(UP*(h-0.35),UP*h,0.21,GOLD)
@@ -334,14 +367,21 @@ func _midway():
 		var last := UP*(h-0.45)
 		for j in range(1,13):
 			var f := j/12.0
-			var p := Vector3(-12.43*f,lerpf(h,17.0-h,f)-0.45-sin(f*PI)*1.92,1.22*f)
+			var p := Vector3(-sin(arc)*f*(Grounds.RADIUS+1.7),lerpf(h,17.0-h,f)-0.45-sin(f*PI)*1.92,(1-cos(arc))*f*(Grounds.RADIUS+1.7))
 			art.pipe(last,p,0.044,INK,4,-1,false)
 			var point := (last+p)*0.5-UP*1.04
 			var flag: Color = CAROUSEL[(i+j)%6]
 			art.tri(last,last.lerp(p,0.88),point,flag)
 			art.tri(point,last.lerp(p,0.88),last,flag)
 			last = p
-		if i%4==3: art.flush(self,"Stalls%d"%i)
+	var stalls := art.bake()
+	for i in 8:
+		var block := MeshInstance3D.new()
+		block.name = "Stalls%d"%i
+		block.mesh = stalls
+		block.rotation.y = TAU*i/8
+		block.visibility_range_end = 190
+		add_child(block)
 
 func _booth(color: Color, variant: int):
 	art.box(UP*1.8,Vector3(10.5,3.6,4.1),color.darkened(0.24))
@@ -395,8 +435,8 @@ func _dog(center: Vector3, size: float):
 func _skyline():
 	for i in 8:
 		var a := TAU*i/8+0.33
-		art.place(_rad(a)*82,a+PI)
-		_tent(10.0+3.0*(i%3),CAROUSEL[i%6])
+		art.place(_rad(a)*(Grounds.RADIUS+21),a+PI)
+		_tent(13.0+3.0*(i%3),CAROUSEL[i%6])
 		for j in 7:
 			var pos := Vector3(random.randf_range(-40,40),0,-random.randf_range(22,42))
 			var h := random.randf_range(9,21)
@@ -444,8 +484,8 @@ func _coaster():
 			var i := sector*30+j
 			var a := TAU*i/240.0
 			var b := TAU*(i+1)/240.0
-			var p := _rad(a)*86+UP*(15+sin(5*a)*6+cos(8*a)*3)
-			var q := _rad(b)*86+UP*(15+sin(5*b)*6+cos(8*b)*3)
+			var p := _rad(a)*(Grounds.RADIUS+26)+UP*(24+sin(5*a)*10+cos(8*a)*6)
+			var q := _rad(b)*(Grounds.RADIUS+26)+UP*(24+sin(5*b)*10+cos(8*b)*6)
 			art.pipe(p,q,0.62,CHERRY,6,-1,false)
 			art.pipe(p,p+UP*0.83,0.24,GOLD,5,-1,false)
 			art.pipe(p+UP*0.83,q+UP*0.83,0.19,GOLD,6,-1,false)
@@ -454,7 +494,7 @@ func _coaster():
 				art.pipe(p,p-UP*p.y+_rad(a+PI/2)*6.7,0.2,TEAL,5,-1,false)
 		art.flush(self,"Coaster%d"%sector,false)
 	for angle: float in [1.23,3.85]:
-		art.place(_rad(angle)*80,angle+PI)
+		art.place(_rad(angle)*(Grounds.RADIUS+18),angle+PI)
 		for s: int in [-1,1]:
 			var z := 2.4-2.4*s
 			var joint := Vector3(12*s,17,z+1.2*s)
@@ -471,3 +511,66 @@ func _coaster():
 			art.pipe(prev+offset,p+offset,0.31,GOLD,8)
 			prev = p
 		art.flush(self,"Loop",false)
+
+# Floating landmarks leave the whole hillside open for dashing and kiting.
+func _landmarks():
+	for i in 3:
+		var p := Grounds.prize(i)
+		var color:Color = [CHERRY,TEAL,PLUM][i]
+		art.place(p+UP*(ground_height(p)+26),atan2(-p.x,-p.z))
+		_balloon(color)
+		art.flush(self,"Prize balloon %d"%i,false)
+	# The prize routes have pairs of racing pennants at each crest.
+	for i in 6:
+		var angle := Grounds.SPOKE+i*PI/3
+		var color:Color = [BLUE,CHERRY,GOLD,TEAL,ROSE,PLUM][i]
+		for band in 3:
+			var r := Grounds.FIRST_LOOP+(band+0.5)*Grounds.LOOP_STEP
+			for sign_x:int in [-1,1]:
+				var p := _rad(angle)*r+_rad(angle+PI/2)*6*sign_x
+				art.place(p+UP*ground_height(p),angle)
+				art.pipe(-UP*0.4,UP*5.6,0.12,INK,5,0.08)
+				art.oval(UP*5.6,Vector3.ONE*0.26,GOLD,5,3)
+				for j in 3:
+					var top := UP*(5.4-j*0.8)
+					var edge := top+X*sign_x*1.55
+					var paint := CREAM if j==1 else color
+					art.quad(top,edge,edge-UP*0.8,top-UP*0.8,paint)
+					art.quad(edge,top,top-UP*0.8,edge-UP*0.8,paint)
+		art.flush(self,"Flags %d"%i,false)
+	# Smaller bunches mark the passes between the three prize routes.
+	for i in 12:
+		var angle := Grounds.SPOKE+(i+0.5)*TAU/12
+		for band in 3:
+			var p := _rad(angle)*(Grounds.FIRST_LOOP+(band+0.45)*Grounds.LOOP_STEP)
+			art.place(p+UP*(ground_height(p)+14),angle)
+			for j in 3:
+				var q := Vector3(2.05*(j-1),2.4 if j==1 else 0.0,j-1)
+				var color:Color = CAROUSEL[(i+band+j)%6]
+				art.pipe(Vector3.DOWN*7,q,0.045,INK,4,-1,false)
+				art.oval(q,Vector3(1.55,2.1,1.55),color,8,5)
+				art.oval(q+Vector3(0.5,0.8,1.22),Vector3(0.23,0.48,0.21),CREAM,5,3)
+		art.flush(self,"Balloons %d"%i,false)
+
+func _balloon(color:Color):
+	var rings := [Vector2(2.6,-9),Vector2(6,-4),Vector2(7.3,0),Vector2(6.4,4),Vector2(4,6.6),Vector2(0,7.5)]
+	for i in 20:
+		var a := _rad(TAU*i/20)
+		var b := _rad(TAU*(i+1)/20)
+		for j in range(1,rings.size()):
+			var u:Vector2 = rings[j-1]
+			var v:Vector2 = rings[j]
+			var paint := color if i%2==0 else CREAM
+			if j==1: paint = GOLD if i%2 else color.darkened(0.2)
+			if v.x==0:
+				art.tri(a*u.x+UP*u.y,b*u.x+UP*u.y,UP*v.y,paint)
+			else:
+				art.quad(a*u.x+UP*u.y,b*u.x+UP*u.y,b*v.x+UP*v.y,a*v.x+UP*v.y,paint)
+		if i%5==0: art.pipe(a*2.5-UP*9,a*1.8-UP*13,0.10,INK,5)
+	art.pipe(-UP*9.3,-UP*8.9,2.75,GOLD,20)
+	art.pipe(-UP*15,-UP*13,1.6,color,8,2.1)
+	art.pipe(-UP*13.35,-UP*13,2.2,GOLD,8)
+	for side in [-1,1]:
+		var rot := Basis(UP,PI if side<0 else 0.0)
+		art.star(Z*7.4*side,4.6,INK,rot)
+		art.star(Z*7.5*side,3.85,LEMON,rot)

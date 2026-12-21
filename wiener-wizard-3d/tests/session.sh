@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-engine="${GODOT:-../.tools/Godot.app/Contents/MacOS/Godot}"
+engine="${GODOT:-../.tools/godot-4.8/Godot.app/Contents/MacOS/Godot}"
 results=$(mktemp -d)
 echo "Session logs in $results"
 launch() {

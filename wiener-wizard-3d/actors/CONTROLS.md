@@ -16,7 +16,7 @@ A dash with no directional input goes forward. For a long hop, jump as you dash,
 
 ## Verification
 
-Run these commands from `wiener-wizard-3d/` with Godot 4.6.1.
+Run these commands from `wiener-wizard-3d/` with Godot 4.8.
 
 ```sh
 godot --headless --path . --script res://actors/verify.gd --fixed-fps 60

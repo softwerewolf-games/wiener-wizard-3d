@@ -59,6 +59,11 @@ func play(cue: String):
 	last[cue] = now
 	voices[cue].play()
 
+func finish_playback():
+	for voice in voices.values():
+		if voice.playing:
+			await voice.finished
+
 func _exit_tree():
 	for voice in voices.values():
 		if is_instance_valid(voice): voice.stop()

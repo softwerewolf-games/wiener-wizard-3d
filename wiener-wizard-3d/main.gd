@@ -581,5 +581,8 @@ func _test(dt):
 	if test_clock > (18.0 if host else 13.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
 		var ok = move_distance>10 and peak_height>1 and peak_level>1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
+		set_physics_process(false)
 		leave()
+		# Fixed-FPS bots can finish while Godot's real-time mixer still owns a WAV.
+		await ui.audio.finish_playback()
 		get_tree().quit(0 if ok else 1)

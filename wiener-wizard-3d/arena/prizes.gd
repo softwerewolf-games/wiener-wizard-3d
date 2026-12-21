@@ -1,5 +1,6 @@
 extends Node3D
 
+const Grounds = preload("res://arena/grounds.gd")
 const Paint = preload("res://arena/paint.gd")
 const GOLD := Color("ffc338")
 const INK := Color("382048")
@@ -28,7 +29,7 @@ func setup(session):
 		var box = MeshInstance3D.new()
 		add_child(box)
 		box.mesh = art.bake()
-		var pos = Vector3.BACK.rotated(Vector3.UP,0.12+(i*2+1)*PI/3)*29
+		var pos = Grounds.prize(i)
 		box.position = pos+Vector3.UP*(game.park.ground_height(pos)+0.78)
 		boxes.append(box)
 

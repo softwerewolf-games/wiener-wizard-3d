@@ -143,7 +143,9 @@ func _exercise():
 		ui.play_sound(cue)
 		assert(ui.audio.voices[cue].stream.get_length()>0.04)
 	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
-	await create_timer(1.1).timeout
+	await ui.audio.finish_playback()
+	for voice in ui.audio.voices.values():
+		assert(not voice.playing)
 	ui.queue_free()
 	await process_frame
 	await process_frame
@@ -172,7 +174,7 @@ func _scene_check():
 	await _frame("playing",0)
 	scene.leave()
 	await _frame("menu",5)
-	await create_timer(0.65).timeout
+	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame
 	await process_frame

@@ -12,7 +12,8 @@ const GRAVITY := 26.0
 const COYOTE := 0.115
 const JUMP_BUFFER := 0.135
 const DASH_COOLDOWN := 0.85
-const RIM := 61.5
+const Grounds = preload("res://arena/grounds.gd")
+const RIM := Grounds.RIM
 
 var hp := 100.0
 var max_hp := 100.0
@@ -249,7 +250,9 @@ func _air_accel(flat: Vector3, wish: Vector3, run: float, delta: float) -> Vecto
 func _recover() -> void:
 	var radial := Vector3(position.x, 0, position.z)
 	if position.y < -3:
-		position = radial.limit_length(55) + Vector3.UP * 2
+		var safe := radial.limit_length(Grounds.RADIUS-7)
+		var ground:float = game.park.ground_height(safe) if "park" in game and game.park else 0.0
+		position = safe + Vector3.UP * (ground+2)
 		velocity = -radial.normalized() * 8 + Vector3.UP * 7
 		_air_jump = 2 if triple_jump else 1
 	elif radial.length() > RIM:

@@ -1,6 +1,6 @@
 # Performance checks
 
-Use Python 3.9+ and the Godot 4.6.1 editor. Run commands at repository root. Windows users can substitute `py -3` for `python3`. On a fresh machine `python3 tools/setup_godot.py` downloads a checksum-pinned editor into `.tools` using curl. It supports macOS universal, Linux x64 and Windows x64. To use an existing installation set `GODOT` to the editor binary. Use the console executable on Windows.
+Use Python 3.9+ and the Godot 4.8 editor. Run commands at repository root. Windows users can substitute `py -3` for `python3`. On a fresh machine `python3 tools/setup_godot.py` downloads a checksum-pinned editor into `.tools` using curl. It supports Apple Silicon and Intel Macs, Linux x64 and Windows x64. To use an existing installation set `GODOT` to the editor binary. Use the console executable on Windows.
 
 ## Before and after a change
 
@@ -20,6 +20,15 @@ python3 tools/ww.py compare artifacts/before/report.json artifacts/after/report.
 | summary.md | Metrics, changes and threshold failures |
 | trials.json | Individual trial results for estimating variability |
 | Scenario .txt and .log files | Raw samples and engine diagnostics |
+
+## Full crowd stress test
+
+Run the same scenarios with `--massive` to exercise the late-game cap of 384 enemies in horde and squad. Both refill before each tick. Squad includes its boss in that count. Movement remains empty. The standard run stays at 88 so older reports remain comparable. The runner rejects comparisons across crowd sizes and applies the same budgets to both sizes.
+
+```sh
+python3 tools/ww.py bench --massive --out artifacts/massive-cpu
+python3 tools/ww.py bench --massive --profile 1080p --out artifacts/massive-1080p
+```
 
 ## Device coverage
 
@@ -43,7 +52,7 @@ Three fresh processes per scenario by default, interleaved by trial. Each uses s
 |---|---|
 | movement | One wizard traverses the fairground with jumps, slides, dashes and rotating camera. No enemies. |
 | horde | One wizard with automatic and manual spellcasting, late-game enemies refilled to 88 before each tick |
-| squad | Four scripted players with shared chest powers, a boss, a full crowd, dense fields and a compressed snapshot every fourth tick |
+| squad | Four scripted players with shared chest powers, a boss, 88 enemies total, dense fields and a compressed snapshot every fourth tick |
 
 The fixture uses the game session, arena, characters, combat, HUD and render path. It disables death, level-up choices and physical audio output. Extra players use local inputs. The squad measures the host's roster, combat snapshot, serialization and compression cost. Payload size is per snapshot before fragmentation and transport overhead. Network latency, packet loss and client decode time need separate tests. The driver rejects missing samples, empty rendered frames, missing movement, thin crowds and incomplete squad workloads.
 
@@ -60,6 +69,6 @@ Relative gates use the larger of a fractional increase and an absolute allowance
 
 ## CI and baselines
 
-The Game checks workflow runs headless checks and benchmarks on GitHub-hosted Linux, Windows and macOS. Linux also runs the ENet test. Pull requests with a compatible suite on the base revision benchmark both checkouts sequentially on the same runner. The first run can use absolute budgets alone. CI uploads results for 14 days. Hosted machines vary, so retain physical-device runs separately.
+The Game checks workflow runs headless checks and benchmarks on GitHub-hosted Linux, Windows and macOS. Linux also runs the ENet test. Pull requests with a compatible suite and the same Godot pin on the base revision benchmark both checkouts sequentially on the same runner. When the engine version changes, CI enforces absolute budgets alone. Record three trials per version on the same physical device and review those results side by side. CI uploads results for 14 days. Hosted machines vary, so retain physical-device runs separately.
 
 Commit only reviewed clean-revision reports under `benchmarks/baselines/<device>/<profile>.json`. Keep the original trial logs in the run artifacts. Record machine, power mode and any constraints in the baseline notes. If the benchmark protocol changes, bump the schema, explain the change and remeasure the reference. Keep the old evidence available through Git history.
