@@ -48,7 +48,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           if [[ -f .tools/base/wiener-wizard-3d/tests/benchmark.gd ]]; then
-            python .tools/base/tools/ww.py bench --out artifacts/base || test -s artifacts/base/report.json
+            base_engine=$(cd .tools/base && python -c 'from tools.ww import GODOT; print(GODOT)')
+            current_engine=$(python -c 'from tools.ww import GODOT; print(GODOT)')
+            if [[ "$base_engine" == "$current_engine" ]]; then
+              python .tools/base/tools/ww.py bench --out artifacts/base || test -s artifacts/base/report.json
+            else
+              echo "::notice::Godot changed from $base_engine to $current_engine. Enforcing absolute budgets only."
+            fi
           fi
       - name: Enforce CPU budgets and compare with PR base
         run: |

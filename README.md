@@ -26,7 +26,7 @@ python3 tools/ship.py
 
 The command rebuilds the normal Steam extension, runs the game and network checks, exports the Windows x64 release into a clean temporary directory, refreshes the local Windows build and copies the playable files and ZIP to `~/Dropbox/ww-builds/`. It replaces only the named files, writes `BUILD.txt` last and verifies SHA-256 hashes locally. Dropbox handles syncing to other devices. Uncommitted work is included and marked in the build record.
 
-On a new Mac, install Python 3.9+, rustup, Xcode command line tools and MinGW-w64. Run `python3 tools/setup_godot.py` and put the matching Godot 4.6.1 Windows release template in `.tools/templates/windows_release_x86_64.exe`. From the `steam/` directory run `rustup target add aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnu`. See [Steam setup](steam/README.md) for details.
+On a new Mac, install Python 3.9+, rustup, Xcode command line tools and MinGW-w64. Run `python3 tools/setup_godot.py --templates` to install the editor and matching desktop release templates. From the `steam/` directory run `rustup target add aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnu`. See [Steam setup](steam/README.md) for details.
 
 Use `--dest artifacts/ship-preview` to exercise the workflow locally, or set `WW_SHIP_DIR` to a different synced playtest folder. The command stops if the default Dropbox root is missing.
 
@@ -61,14 +61,16 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 
 **Shock Mustard** casts instant chain lightning. Aim at the first enemy or let the spell pick the nearest one within 27 metres. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
 
-Teammates can complete each other's combinations. Hunt for three chests marked with spinning stars on the ramps. Each grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile (or a second chain to unstruck enemies), Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+Teammates can complete each other's combinations.
+
+The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 
 Read [AGENTS.md](AGENTS.md) for the iteration loop and [Performance checks](benchmarks/README.md) for device profiles and failure thresholds. Run these commands from the repository root with Python 3.9+.
 
 ```sh
-# First checkout only, if Godot 4.6.1 is missing
+# First checkout only, if Godot 4.8 is missing
 python3 tools/setup_godot.py
 
 # Optional for solo and LAN. Required for Steam co-op.
@@ -81,4 +83,4 @@ python3 tools/ww.py bench --profile 1080p
 
 Each benchmark saves a Markdown summary, raw samples, device details and a JSON report in `artifacts/`. Add `--baseline path/to/report.json` to check for regressions on matching hardware. See [local reference measurements](benchmarks/baselines/m5-ultra/README.md). The [CI workflow](.github/workflows/game.yml) runs headless checks on Linux, Windows and macOS.
 
-The game uses Godot 4.6.1 and GDScript. From a fresh checkout, open the project once in Godot to import assets or run `godot --headless --import` inside `wiener-wizard-3d`. Export presets reference the matching official release templates in `.tools/templates` at repository root. See the [development log](wiener-wizard-3d/DEVLOG.md) for verification and limitations.
+The game uses Godot 4.8 and GDScript. From a fresh checkout, open the project once in Godot to import assets or run `godot --headless --import` inside `wiener-wizard-3d`. Run `python3 tools/setup_godot.py --templates` before exporting. Export presets reference the matching official release templates in `.tools/godot-4.8/templates` at repository root. See the [development log](wiener-wizard-3d/DEVLOG.md) for verification and limitations.

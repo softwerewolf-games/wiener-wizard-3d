@@ -44,7 +44,8 @@ class Session extends "res://main.gd":
 		combat.surge_at = INF
 		combat.next_boss = INF
 		if scenario != "movement":
-			population = 88
+			var args = OS.get_cmdline_user_args()
+			population = int(args[2]) if args.size()>2 else 88
 			elapsed = 1020
 		if scenario == "squad":
 			for i in range(1,4): _spawn(i+1,i)

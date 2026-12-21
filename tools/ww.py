@@ -23,8 +23,9 @@ CHECKS = {
     "tests/integration": "PASS new run resets powerups",
     "tests/steam": "STEAM_TEST PASS",
 }
+MASSIVE = 384
 SCHEMA = 1
-GODOT = "4.6.1"
+GODOT = "4.8"
 
 
 def engine():
@@ -32,7 +33,7 @@ def engine():
         return str(Path(shutil.which(os.environ["GODOT"]) or os.environ["GODOT"]).resolve())
     for name in ("Godot.app/Contents/MacOS/Godot", "godot",
                  f"Godot_v{GODOT}-stable_win64_console.exe", "godot.exe"):
-        path = ROOT / ".tools" / name
+        path = ROOT / ".tools" / f"godot-{GODOT}" / name
         if path.is_file():
             return str(path)
     return shutil.which("godot") or shutil.which("godot4") or "godot"
@@ -53,8 +54,9 @@ def run(binary, folder, name, flags):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
     out = result.stdout
     path.write_text(out, encoding="utf-8")
-    if result.returncode or any(marker in out for marker in
-                                ("ERROR:", "Assertion failed", "ObjectDB instances leaked")):
+    # Godot 4.8 reports the count and uses singular/plural leak messages.
+    if (result.returncode or "ERROR:" in out or "Assertion failed" in out or
+            any("ObjectDB instance" in line and "leaked" in line for line in out.splitlines())):
         raise ValueError(f"{name} failed ({result.returncode}). See {path}\n{out[:1000]}")
     return out
 
@@ -77,7 +79,7 @@ def percentile(values, q):
     return sorted(values)[math.ceil(len(values) * q / 100) - 1]
 
 
-def summarize(record, scenario, profile):
+def summarize(record, scenario, profile, population=88):
     samples = record["samples"]
     hw = record["hardware"]
     width, height, target = POLICY["profiles"][profile]
@@ -101,7 +103,7 @@ def summarize(record, scenario, profile):
             raise ValueError(f"Invalid {key} samples, expected {count}")
     if target and not min(samples["draw_calls"]):
         raise ValueError("No rendered draw calls")
-    if scenario != "movement" and (statistics.mean(samples["enemies"]) < 80 or
+    if scenario != "movement" and (statistics.mean(samples["enemies"]) < population - 8 or
                                     not max(samples["shots"]) or not record["kills"]):
         raise ValueError("Combat workload missing or too light")
     if squad and (record["bosses"] != 1 or max(samples["fields"]) < 10 or
@@ -130,12 +132,12 @@ def summarize(record, scenario, profile):
     return result
 
 
-def benchmark(binary, folder, profile, runs):
+def benchmark(binary, folder, profile, runs, population):
     width, height, fps = POLICY["profiles"][profile]
     args = ["--fixed-fps", "60", "--audio-driver", "Dummy"]
     size = f"{width}x{height}"
     args += ["--resolution", size, "--disable-vsync"] if fps else ["--headless"]
-    data = {"schema": SCHEMA, "profile": profile, "runs": runs,
+    data = {"schema": SCHEMA, "population": population, "profile": profile, "runs": runs,
             "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain")),
             "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "scenarios": {}}
@@ -144,14 +146,14 @@ def benchmark(binary, folder, profile, runs):
         for scenario in SCENARIOS:
             name = f"{scenario}-{index+1}"
             out = run(binary, folder, name, args + ["--script", "tests/benchmark.gd",
-                                                    "--", scenario, size])
+                                                    "--", scenario, size, str(population)])
             rows = [line[9:] for line in out.splitlines() if line.startswith("WW_BENCH ")]
             if len(rows) != 1:
                 raise ValueError(f"{name}: missing or duplicate benchmark result")
             record = json.loads(rows[0])
             if data.setdefault("hardware", record["hardware"]) != record["hardware"]:
                 raise ValueError("Hardware or settings changed mid-run")
-            metrics = summarize(record, scenario, profile)
+            metrics = summarize(record, scenario, profile, population)
             measurements[scenario].append(metrics)
             key = "frame_p95_ms" if fps else "loop_p95_ms"
             print(f"{name}: tick p95 {metrics['tick_p95_ms']} ms, {key} {metrics[key]}", flush=True)
@@ -169,6 +171,8 @@ def evaluate(current, baseline=None):
     if baseline is not None:
         if set(baseline["scenarios"]) != set(SCENARIOS):
             raise ValueError("Incomplete baseline scenario set")
+        if current.get("population", 88) != baseline.get("population", 88):
+            raise ValueError("Incompatible baseline (crowd size)")
         for key in ("schema", "profile", "hardware", "runs"):
             if current[key] != baseline[key]:
                 raise ValueError(f"Incompatible baseline ({key}). Re-run both on the same setup.")
@@ -178,7 +182,7 @@ def evaluate(current, baseline=None):
         limits.update(frame_p95_ms=1000/fps, frame_p99_ms=2000/fps)
     failures = []
     hw = current["hardware"]
-    lines = [f"## Wiener Wizard · {current['profile']} · {current['runs']} trial(s)",
+    lines = [f"## Wiener Wizard · {current['profile']} · {current['runs']} trial(s) · {current.get('population', 88)} enemies",
              "", f"{hw['os']} {hw['arch']} · {hw['cpu']} · {hw['gpu'] or 'headless'} · {hw['godot']}",
              "", f"Revision `{current['commit']}`" + (" with local changes" if current["dirty"] else ""),
              "", "Scenario | Metric | Current | Baseline | Change | Result",
@@ -216,8 +220,8 @@ def evaluate(current, baseline=None):
 
 
 def matrix(reports):
-    print("Revision | OS | CPU | GPU | Profile | Scenario | Tick p95 ms | Frame p95 ms | Frame p99 ms | Budget")
-    print("---|---|---|---|---|---|---:|---:|---:|---")
+    print("Revision | OS | CPU | GPU | Profile | Enemies | Scenario | Tick p95 ms | Frame p95 ms | Frame p99 ms | Budget")
+    print("---|---|---|---|---|---:|---|---:|---:|---:|---")
     for path in reports:
         data = json.loads(path.read_text())
         _, failures = evaluate(data)
@@ -227,7 +231,8 @@ def matrix(reports):
             row = data["scenarios"][name]
             status = "FAIL" if any(f.startswith(name + " ") for f in failures) else "pass"
             print(" | ".join(map(str, [revision, hw["os"], hw["cpu"], hw["gpu"] or "—",
-                                      data["profile"], name, row["tick_p95_ms"],
+                                      data["profile"], data.get("population", 88) if name != "movement" else 0,
+                                      name, row["tick_p95_ms"],
                                       row.get("frame_p95_ms", "—"), row.get("frame_p99_ms", "—"), status])))
 
 
@@ -239,6 +244,7 @@ def main():
     bench = commands.add_parser("bench", help="measure gameplay and enforce budgets")
     bench.add_argument("--profile", choices=POLICY["profiles"], default="cpu")
     bench.add_argument("--runs", default=3, type=int, choices=range(1, 11))
+    bench.add_argument("--massive", action="store_true", help=f"stress combat at {MASSIVE} enemies")
     bench.add_argument("--baseline", type=Path, help="prior report.json from this machine")
     compare = commands.add_parser("compare", help="check two existing reports")
     compare.add_argument("baseline", type=Path)
@@ -266,7 +272,7 @@ def main():
         if args.action == "check":
             checks(binary, folder, args.network)
             return 0
-        current = benchmark(binary, folder, args.profile, args.runs)
+        current = benchmark(binary, folder, args.profile, args.runs, MASSIVE if args.massive else 88)
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
     markdown, failures = evaluate(current, baseline)
     if args.action == "bench":

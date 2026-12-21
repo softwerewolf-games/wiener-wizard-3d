@@ -28,6 +28,9 @@ func choose(index):
 	chosen = index
 	choices = []
 
+func resume():
+	paused = false
+
 func leave():
 	paused = false
 	mode = "menu"
@@ -46,7 +49,7 @@ func _frame(state, buttons):
 	await process_frame
 	await process_frame
 	assert(ui.page==state)
-	assert(ui.board.actions.size()==buttons)
+	assert(ui.board.actions.size()==buttons,"%s expected %d buttons, got %d" % [state,buttons,ui.board.actions.size()])
 	for button in ui.board.actions:
 		assert(Rect2(Vector2.ZERO,ui.board.size).encloses(button.rect))
 	seen += 1
@@ -64,6 +67,13 @@ func _pad(button):
 	var event := InputEventJoypadButton.new()
 	event.button_index = button
 	event.pressed = true
+	ui._input(event)
+
+func _mouse(point:Vector2,down:bool):
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.pressed = down
 	ui._input(event)
 
 func _exercise():
@@ -105,19 +115,38 @@ func _exercise():
 	elapsed = 4
 	combat.boss_name = ""
 	await _frame("playing",0)
+	# Send input before the first draw, including a press spanning that draw.
+	var center := root.get_visible_rect().get_center()
 	paused = true
+	_mouse(center,true)
+	_mouse(center,false)
+	assert(not paused)
+	paused = true
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.focus==1)
 	await _frame("pause",3)
-	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("guide",1)
 	_press(KEY_ESCAPE)
 	paused = false
-	choices = [{"title":"Shock Mustard","description":"Add a second automatic spell","spell":3},
+	var pool := [{"title":"Shock Mustard","description":"Add a second automatic spell","spell":3},
 		{"title":"Roller skates","description":"+15% movement speed"},
 		{"title":"Double bun","description":"+30 max health and heal 50","key":"health"}]
+	_mouse(center,true)
+	choices = pool
+	_mouse(center,false)
+	assert(chosen==-1) # Releasing a held cast must not buy an upgrade.
+	_mouse(center,true)
+	assert(ui.pressed==1)
 	await _frame("upgrade",3)
-	_press(KEY_2)
+	_mouse(center,false)
 	assert(chosen==1)
+	choices = pool
+	_pad(JOY_BUTTON_A)
+	assert(chosen==0)
+	choices = pool
+	_press(KEY_3)
+	assert(chosen==2)
 	players[1].hp = 0
 	await _frame("playing",0)
 	mode = "defeat"
@@ -142,12 +171,19 @@ func _exercise():
 	mode = "playing"
 	paused = true
 	await _frame("pause",5)
+	root.size = Vector2i(1440,810)
+	var resume_point:Vector2 = root.get_visible_rect().get_center()+Vector2(0,40)*ui.board.scale
+	_mouse(resume_point,true)
+	_mouse(resume_point,false)
+	assert(not paused)
 	for cue in ui.audio.NOTES:
 		ui.play_sound(cue)
 	assert(ui.audio.voices.is_empty())
 	assert(ui.audio.get_child_count() == 0)
 	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
-	await create_timer(1.1).timeout
+	await ui.audio.finish_playback()
+	for voice in ui.audio.voices.values():
+		assert(not voice.playing)
 	ui.queue_free()
 	await process_frame
 	await process_frame
@@ -158,13 +194,9 @@ func _scene_check():
 	root.add_child(scene)
 	ui = scene.ui
 	await _frame("menu",5)
-	var mouse := InputEventMouseButton.new()
-	mouse.button_index = MOUSE_BUTTON_LEFT
-	mouse.position = ui.board.actions[0].rect.get_center()*ui.board.scale
-	mouse.pressed = true
-	ui._input(mouse)
-	mouse.pressed = false
-	ui._input(mouse)
+	var start:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
+	_mouse(start,true)
+	_mouse(start,false)
 	await _frame("playing",0)
 	scene.award(8)
 	await _frame("upgrade",3)
@@ -176,7 +208,7 @@ func _scene_check():
 	await _frame("playing",0)
 	scene.leave()
 	await _frame("menu",5)
-	await create_timer(0.65).timeout
+	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame
 	await process_frame

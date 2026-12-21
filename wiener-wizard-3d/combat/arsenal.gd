@@ -155,8 +155,8 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,man
 				pos = pool.pos
 				blood.erase(pool)
 			elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
-				pos = (pos+d._flat(dir)*3).limit_length(61)
-			elif entry.kind=="Drift": pos = at
+				pos = d._flat(pos+dir*3).limit_length(d.Grounds.RIM)
+			elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
 			var life := 7.0
 			if entry.kind=="Beam": life = 0.85
 			if entry.kind=="Drift": life = 3.0
@@ -256,7 +256,7 @@ func step(d,f,dt:float):
 		f.pos = f.pos.move_toward(goal,dt*6)
 		f.pos.y = d._height(f.pos)
 	elif entry.kind=="Drift":
-		f.pos = (f.pos+d._flat(f.dir)*dt*2).limit_length(61)
+		f.pos = d._flat(f.pos+f.dir*dt*2).limit_length(d.Grounds.RIM)
 		f.pos.y = d._height(f.pos)
 	f.tick -= dt
 	if f.tick>0: return

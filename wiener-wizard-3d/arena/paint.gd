@@ -83,14 +83,6 @@ func oval(p: Vector3, size: Vector3, color: Color, count := 10, slices := 6, rot
 			else:
 				quad(ring[l],ring[k],q,ring[l+count],color)
 
-func star(p: Vector3, radius: float, color: Color, rot := Basis.IDENTITY, points := 5):
-	var prev := p+rot.y*radius
-	for i in range(1,2*points+1):
-		var t := PI*i/points
-		var next := p+(rot.y*cos(t)-rot.x*sin(t))*radius*(1.0 if i%2==0 else 0.49)
-		tri(p,prev,next,color)
-		prev = next
-
 func bake() -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)

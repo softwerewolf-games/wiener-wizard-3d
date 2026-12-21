@@ -56,6 +56,7 @@ func _start() -> void:
 	preview.setup(self,1,0,false)
 	preview._process(1.0 / 60)
 	_test(preview.camera == null and preview._costume.visible and -preview._costume.basis.z.z > 0,"menu faces +Z and leaves camera alone")
+	_test(preview._costume.mesh is CapsuleMesh and preview._costume.material_override.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,"flat capsule preview")
 	preview.queue_free()
 	mode = "playing"
 	player = PLAYER.new()
@@ -162,13 +163,13 @@ func _physics_process(dt: float) -> bool:
 		player.velocity.y = 23
 	if tick == 213:
 		_test(player.velocity.y > 22,"launch impulse preserved")
-		player.position = Vector3(64,4,0)
+		player.position = Vector3(PLAYER.RIM+3,4,0)
 		player.velocity = Vector3(8,0,0)
 	if tick == 214:
-		_test(player.position.x <= 61.51 and player.velocity.x < 0,"rim recovery")
+		_test(player.position.x <= PLAYER.RIM+0.01 and player.velocity.x < 0,"rim recovery")
 		player.position.y = -5
 	if tick == 215:
-		_test(player.position.y > 1 and player.position.x <=55,"fall recovery")
+		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.RADIUS-7)) < 0.1,"fall recovery")
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false

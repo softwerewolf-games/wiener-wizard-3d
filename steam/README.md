@@ -39,7 +39,7 @@ This test contacts Steam on App ID 480. It needs Valve's game server runtime ava
 
 ```sh
 python3 tools/build_steam.py --relay-test
-# Use the Godot 4.6.1 executable on PATH or its full path.
+# Use the Godot 4.8 executable on PATH or its full path.
 godot --headless --path wiener-wizard-3d --import
 WW_STEAMCMD_RUNTIME="$PWD/.tools/valve/runtime" python3 tools/relay_test.py
 # Restore the normal extension even if the test failed.

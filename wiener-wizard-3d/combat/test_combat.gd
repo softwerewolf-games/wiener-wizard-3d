@@ -160,18 +160,143 @@ func _run():
 		if i%8==0: combat.parade.draw_frame(8.0/60)
 	_check(xp>=8 and combat.kills>=8,"auto attack and XP pickup in opening 18s")
 	print("COMBAT_TEST kills=",combat.kills," xp=",xp," damage=",damage," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
-	_reset()
-	elapsed = 1000
-	for i in 87: combat._spawn(i%4,Vector3(i%11-5,0,floori(i/11.0)-4))
-	var start = Time.get_ticks_usec()
-	for i in 120:
-		elapsed += 1.0/60
-		combat.tick(1.0/60,{})
-		combat.parade.draw_frame(1.0/60)
-	print("COMBAT_STRESS mobs=",combat.enemy_count," avg_ms=",(Time.get_ticks_usec()-start)/120000.0," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
+	_outer_combat()
+	_swept_hit()
+	_packed_snapshot()
+	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)
+
+func _crowd():
+	_reset()
+	players.erase(2)
+	players[1].auto_spell = -1
+	elapsed = 1000
+	combat.next_boss = INF
+	combat.surge_at = elapsed
+	for i in 30:
+		combat._direct()
+		elapsed += 0.6
+	_check(combat.enemies.size()==Director.MAX_MOBS-1,"late waves fill the park and reserve a boss slot")
+	combat.next_boss = elapsed
+	combat.surge_at = elapsed
+	combat._direct()
+	_check(combat.enemies.size()==Director.MAX_MOBS and combat.enemies.has(combat.boss_id),"boss fits at capacity")
+
+	_reset()
+	players.erase(2)
+	players[1].auto_spell = -1
+	elapsed = 1020
+	combat.next_spawn = INF
+	combat.surge_at = INF
+	combat.next_boss = INF
+	for i in Director.MAX_MOBS:
+		combat._spawn(R.GRUNT,combat._spawn_point(i,combat.rng.randf_range(9,23)))
+	var start = Time.get_ticks_usec()
+	for i in 300:
+		elapsed += 1.0/60
+		combat.tick(1.0/60,{})
+		combat.parade.draw_frame(1.0/60)
+	print("COMBAT_STRESS mobs=",combat.enemy_count," avg_ms=",(Time.get_ticks_usec()-start)/300000.0," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
+	var nearby := 0
+	for e in combat.enemies.values():
+		if e.pos.length()<4: nearby += 1
+	_check(damage.has(1) and nearby<Director.MAX_MOBS/2,"front row attacks without collapsing the horde")
+	var parade = combat.parade
+	var walkers = parade.batches[parade.CAPSULE]
+	_check(walkers.mesh is CapsuleMesh and walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
+	for e in combat.enemies.values():
+		e.action = R.BITE
+		e.wind = 0.25
+		e.ice = 1
+	parade.draw_frame(1.0/60)
+	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
+
+func _packed_snapshot():
+	_reset()
+	combat.serial = 65534
+	combat.terrain = func(pos): return pos.x*0.05+2.0
+	var first = combat._spawn(R.CHARGER,Vector3(-197.42,0,121.15))
+	first.pos.y = combat._height(first.pos)
+	first.face = -2.25
+	first.wind = 0.61
+	first.action = R.RUSH
+	first.oil = 1
+	first.flash = 1
+	var second = combat._spawn(R.GRUNT,Vector3.RIGHT*249)
+	second.wind = -0.012
+	for i in Director.MAX_MOBS-2:
+		combat._spawn(i%4,combat._spawn_point(i,30.0))
+	combat._shoot(R.SHOCK,Vector3(253,2.75,-1),Vector3(-5,3,1),1,1)
+	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84)
+	var summon = combat._make_field(Director.Arsenal.OBJECT+Book.ROT_RANGED,Vector3(-220,0,-90),1,0,4,7)
+	combat._drop(Vector3(-9,1,4),R.HEART,1)
+	var packet = var_to_bytes(combat.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	replica.terrain = combat.terrain
+	host = false
+	replica.apply_snapshot(bytes_to_var(packet.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE)))
+	_check(replica.enemies.keys()==combat.enemies.keys(),"all crowded snapshot IDs in order")
+	var remote = replica.enemies[first.id]
+	_check(remote.type==first.type and remote.action==first.action and absf(remote.wind-first.wind)<0.009 and absf(angle_difference(first.face,remote.face))<0.013,"replicated attack warning")
+	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")
+	_check(second.id==0 and replica.enemies[0].wind==0 and replica.enemies[0].goal.x==249,"wrapped IDs and completed wind-up")
+	var shot = replica.shots.values()[0]
+	_check(shot.goal.distance_to(Vector3(253,2.75,-1))<0.03 and shot.vel.dot(Vector3(-5,3,1).normalized())>0.999,"projectile position and direction")
+	var field = replica.fields.values()[0]
+	_check(field.radius==1 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave size, gap and terrain")
+	var ally = replica.fields[summon.id]
+	_check(ally.type==summon.type and ally.goal==summon.pos,"summon ID preserves signed outer park coordinates")
+	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
+	replica.free()
+	host = true
+
+func _outer_combat():
+	_reset()
+	var rim := Director.Grounds.RIM
+	players[1].position = Vector3.RIGHT*rim
+	players[2].position = Vector3.LEFT*rim
+	for i in 32:
+		var pos = combat._spawn_point(i,30.0)
+		_check(pos.length()<=Director.Grounds.SPAWN_LIMIT+0.001 and absf(pos.distance_to(players[1+i%2].position)-30)<0.01,"edge spawns stay local")
+	var lost = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var guard = combat._spawn(R.BRUTE,Vector3.LEFT*220)
+	var boss = combat._spawn(R.BILL,Vector3.FORWARD*80)
+	combat.next_spawn = 1
+	elapsed = 2
+	combat._direct()
+	_check(not combat.enemies.has(lost.id) and combat.kills==0 and combat.drops.is_empty(),"distant crowds free slots without rewards")
+	_check(combat.enemies.has(guard.id) and combat.enemies.has(boss.id),"boss and teammate's crowd stay active")
+	combat._shoot(R.WATER,Vector3(180,2,0),Vector3.RIGHT*36,1,1)
+	combat._fly(combat.shots.values()[0],1.0/60)
+	_check(not combat.shots.is_empty(),"spell travel beyond the central court")
+	var wizard = players[2]
+	wizard.position = Vector3.LEFT*220
+	for spell in [Book.SENTRY,Book.TORNADO]:
+		combat.arsenal.cast(combat,2,wizard,spell,wizard.position,Vector3.LEFT,null,1)
+		var field = combat.fields.values().back()
+		combat._field_step(field,0.1)
+		_check(field.pos.x < -222 and field.pos.x > -227,"outer park constructs stay near caster")
+	combat.terrain = func(pos): return (pos.x-180)*0.6
+	players[1].position = Vector3(184,2.4,0)
+	players[2].position = Vector3(176,0,0)
+	guard.pos = Vector3(180,0,0)
+	guard.action = R.SLAM
+	combat._attack(guard)
+	_check(damage.has(1) and not damage.has(2),"ground slam follows uphill feet and misses downhill jump")
+
+func _swept_hit():
+	_reset()
+	combat.next_spawn = INF
+	for p in players.values(): p.auto_spell = -1
+	var target = combat._spawn(R.BRUTE,Vector3(2.6,0,0))
+	target.ice = 1
+	combat._shoot(R.WATER,Vector3(-3,1.5,0),Vector3.RIGHT*36,1,1)
+	combat.tick(0.25,{})
+	_check(target.wet>0 and combat.shots.is_empty(),"swept hit across multiple grid cells")
 
 const Book = preload("spellbook.gd")
 
@@ -201,6 +326,7 @@ func _test_roster():
 			p.velocity = Vector3.RIGHT*6
 			var near = combat._spawn(R.BRUTE,Vector3.FORWARD*2)
 			var far = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
+			combat._index_enemies(combat.enemies.values())
 			combat.arsenal.blood.clear()
 			combat.arsenal.on_death(near.pos,elapsed)
 			combat._cast_step(1,p,STEP,{"cast":true})
@@ -219,6 +345,9 @@ func _test_roster():
 			replica.parade.draw_frame(STEP)
 			host = true
 			_check(replica.fields.size()==combat.fields.size() and replica.shots.size()==combat.shots.size(),"replicate "+entry.id)
+			for field in combat.fields.values():
+				var remote = replica.fields[field.id]
+				_check(remote.type==field.type and remote.goal.distance_to(field.pos)<0.05,"field type and location "+entry.id)
 			for frame in 60:
 				for shot in combat.shots.values(): combat._fly(shot,STEP)
 				for field in combat.fields.values(): combat._field_step(field,STEP)

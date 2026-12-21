@@ -4,14 +4,18 @@ const Parade = preload("res://combat/parade.gd")
 const Rules = preload("res://combat/rules.gd")
 const Book = preload("res://combat/spellbook.gd")
 const Arsenal = preload("arsenal.gd")
-var arsenal := Arsenal.new()
-const MAX_MOBS = 88
+const Grounds = preload("res://arena/grounds.gd")
+const MAX_MOBS = 384
 const MAX_SHOTS = 96
 const MAX_FIELDS = 30
 const MAX_DROPS = 80
-const CELL = 3.0
+const STRAGGLER_RANGE := 90.0
+const CELL = 2.5
+const STEER_INTERVAL = 3
+const CELL_SAMPLES = 8
 const TARGET_RANGE = 27.0
 
+var arsenal := Arsenal.new()
 var game
 var terrain := Callable()
 var twin := false
@@ -35,6 +39,7 @@ var shots := {}
 var fields := {}
 var drops := {}
 var cells := {}
+var step := 0
 var serial := 0
 var next_spawn := 0.0
 var next_boss := 110.0
@@ -68,20 +73,20 @@ func tick(dt:float, commands:Dictionary):
 				shared_cooldowns.erase(id)
 				arsenal.forget(id)
 	_direct()
-	cells.clear()
-	for e in enemies.values():
-		var tile = _cell(e.pos)
-		if not cells.has(tile): cells[tile] = []
-		cells[tile].append(e)
-	for e in enemies.values():
+	step += 1
+	# Steering reads last tick's buckets. Rebuild after movement so projectile
+	# collisions always query the exact current positions.
+	var mobs = enemies.values()
+	for e in mobs:
 		_enemy_step(e,dt)
 		e.pos.y = _height(e.pos)
+	_index_enemies(mobs)
 	for id in game.players:
 		var p = game.players[id]
 		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
 	for s in shots.values(): _fly(s,dt)
 	for f in fields.values(): _field_step(f,dt)
-	for e in enemies.values():
+	for e in mobs:
 		if e.hp <= 0: _die(e)
 	for pickup in drops.values(): _collect(pickup,dt)
 	enemy_count = enemies.size()
@@ -119,6 +124,12 @@ func effect(data:Array):
 func _vfx(kind:String, pos:Vector3, spell:int, size:float, end:=Vector3.ZERO):
 	if events.size()<36: events.append([kind,pos,spell,size,end])
 
+# Check jumps relative to the ground under the target. On opposite
+# sides of a hill the attacker and the target can be metres apart in Y.
+func _clearance(id:int) -> float:
+	var pos:Vector3 = game.players[id].position
+	return pos.y-_height(pos)
+
 func _flat(p:Vector3) -> Vector3:
 	return Vector3(p.x,0,p.z)
 
@@ -139,8 +150,8 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	var center = _flat(game.players[roster[index%roster.size()]].position)
 	var angle = index*2.399963 + rng.randf_range(-0.2,0.2)
 	var pos = center + Vector3.FORWARD.rotated(Vector3.UP,angle)*distance
-	if pos.length()>60: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
-	return pos.limit_length(60)
+	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
+	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
 func _direct():
 	var t = game.elapsed
@@ -158,20 +169,32 @@ func _direct():
 		round_number += 1
 		next_boss = t + 150
 		if not final_spawned and next_boss > game.duration-100: next_boss = game.duration
+	# Keep the opening intact. Grow the crowd with extra melee enemies,
+	# leaving the original specialist spawn rate and a slot for the boss.
+	var ramp = clampf((t-60.0)/840.0,0,1)
+	var limit = MAX_MOBS if enemies.has(boss_id) else MAX_MOBS-1
 	if t >= surge_at:
 		surge_at += maxf(21,48-t/42)
-		var crowd = mini(MAX_MOBS-enemies.size()-1,16+n*4+int(t/60))
+		var crowd = mini(limit-enemies.size(),16+n*4+int(t/60)+int(72*ramp))
 		for j in crowd:
-			_spawn(Rules.CHARGER if j%6==0 else Rules.GRUNT,_spawn_point(j,rng.randf_range(13,19)))
+			_spawn(Rules.CHARGER if j%6==0 and j<40 else Rules.GRUNT,_spawn_point(j,rng.randf_range(13,19)))
 		if crowd > 8: events.append(["combo","LUNCH RUSH!",game.players.values()[0].position+Vector3.UP*2])
 	if t < next_spawn: return
+	# A fast wizard can leave an entire capped wave several hills behind.
+	# Free distant slots only on spawn beats. Preserve bosses, ongoing
+	# damage and any pursuer still close to a living teammate.
+	for e in enemies.values():
+		if e.type>=Rules.BILL or e.burn>0 or e.toxic>0: continue
+		var nearest = _nearest(e.pos)
+		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
+			enemies.erase(e.id)
 	var opening = next_spawn==0
 	next_spawn = t + maxf(0.48,1.4-t/1050.0)
 	var count = 14 if opening else mini(10,3+int(t/195)+n-1)
-	var cap = mini(MAX_MOBS-1,37+int(t/15)+n*7)
-	for i in count:
+	var cap = mini(limit,37+int(t/15)+n*7+int(280*ramp))
+	for i in count+int(10*ramp):
 		if enemies.size()>=cap: break
-		var roll = rng.randf()
+		var roll = rng.randf() if i<count else 1.0
 		var type = Rules.GRUNT
 		if t>=44 and roll<0.11: type = Rules.BRUTE
 		elif t>=22 and roll<0.24: type = Rules.SPITTER
@@ -188,25 +211,45 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
-		"stuck":0.0,"venom":0.0,"heat":0.0,"push":Vector3.ZERO}
+		"stuck":0.0,"venom":0.0,"heat":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
 	enemies[e.id] = e
 	return e
 
 func _cell(pos:Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
 
-func _separate(e) -> Vector3:
+func _index_enemies(mobs:Array):
+	cells.clear()
+	for e in mobs:
+		var tile = _cell(e.pos)
+		if not cells.has(tile): cells[tile] = []
+		cells[tile].append(e)
+
+func _separate(e,forward:Vector3) -> Vector3:
+	e.blocked = false
 	var push := Vector3.ZERO
 	var tile = _cell(e.pos)
 	for x in range(-1,2):
 		for z in range(-1,2):
-			for other in cells.get(tile+Vector2i(x,z),[]):
-				if other.id==e.id: continue
+			var bucket = cells.get(tile+Vector2i(x,z))
+			if bucket == null: continue
+			# Rotate the sample in packed cells to bound even a pile-up.
+			var count:int = bucket.size()
+			var first:int = (e.id + step / STEER_INTERVAL) % count
+			for i in mini(count,CELL_SAMPLES):
+				var other = bucket[(first+i)%count]
+				if other.id==e.id or other.hp<=0: continue
 				var diff:Vector3 = e.pos-other.pos
-				var dist = diff.length()
+				var d2 = diff.length_squared()
 				var reach = 0.57*(Rules.SIZE[e.type]+Rules.SIZE[other.type])
-				if dist < reach:
-					push += diff.normalized()*(reach-dist)*5
+				if d2 < reach*reach:
+					# Queue behind the front row instead of forcing every
+					# walker through it toward the same point.
+					if diff.dot(forward)<-0.35*reach: e.blocked = true
+					if d2<0.000001:
+						push += Vector3.RIGHT.rotated(Vector3.UP,e.id*2.399963)*5
+					else:
+						push += diff*(reach/sqrt(d2)-1)*9
 	return push.limit_length(5)
 
 func _enemy_step(e,dt:float):
@@ -221,7 +264,7 @@ func _enemy_step(e,dt:float):
 	var delta = _flat(p.position-e.pos)
 	var dist = delta.length()
 	var boss = e.type>=Rules.BILL
-	e.pos = (e.pos+e.push*dt).limit_length(61)
+	e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
 	e.push = e.push.move_toward(Vector3.ZERO,dt*44)
 	if e.stuck>0:
 		e.stuck = maxf(0,e.stuck-dt)
@@ -231,10 +274,10 @@ func _enemy_step(e,dt:float):
 		dt *= 0.55
 	if e.dash>0:
 		var dir = Vector3.FORWARD.rotated(Vector3.UP,e.face)
-		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(61)
+		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(Grounds.MOB_LIMIT)
 		for peer in game.players:
 			var diff = game.players[peer].position-e.pos
-			if not e.hit.has(peer) and diff.y < (3.2 if boss else 1.65) and _flat(diff).length() < (2.5 if boss else 1.15):
+			if not e.hit.has(peer) and _flat(diff).length() < (2.5 if boss else 1.15) and _clearance(peer)<(3.2 if boss else 1.65):
 				e.hit[peer] = true
 				game.hurt(peer,24 if boss else 13,dir*15+Vector3.UP*7)
 		e.dash -= dt
@@ -265,7 +308,11 @@ func _enemy_step(e,dt:float):
 	if e.oil>0: speed *= 0.46
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif dist<1 or (boss and dist<2.3): speed = 0
-	e.pos = (e.pos+(delta.normalized()*speed+_separate(e))*dt).limit_length(61)
+	var forward = delta.normalized()
+	if (step+e.id)%STEER_INTERVAL==0:
+		e.avoid = _separate(e,forward*signf(speed))
+	if e.blocked and not boss: speed = 0.0
+	e.pos = (e.pos+(forward*speed+e.avoid)*dt).limit_length(Grounds.MOB_LIMIT)
 
 func _attack(e):
 	var boss = e.type>=Rules.BILL
@@ -289,7 +336,7 @@ func _attack(e):
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
 				var diff = game.players[id].position-e.pos
-				if _flat(diff).length()<=radius and diff.y<(1.25 if e.action==Rules.SLAM else 1.7):
+				if _flat(diff).length()<=radius and _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
 					game.hurt(id,26 if boss else (17 if e.type==Rules.BRUTE else 8),_flat(diff).normalized()*7+Vector3.UP*4)
 			if e.action==Rules.SLAM:
 				_vfx("blast",e.pos,Rules.PAN,radius)
@@ -409,7 +456,7 @@ func _fly(s,dt:float):
 	s.life -= dt
 	s.pos += s.vel*dt
 	var ground = _height(s.pos)
-	var impact = s.life<=0 or s.pos.y<ground+0.12 or s.pos.length()>66
+	var impact = s.life<=0 or s.pos.y<ground+0.12 or s.pos.length()>Grounds.SHOT_LIMIT
 	if s.caster==-1:
 		for id in game.players:
 			var p = game.players[id]
@@ -425,15 +472,27 @@ func _fly(s,dt:float):
 	else:
 		var victim = null
 		var special:bool = s.has("spell")
-		for e in enemies.values():
-			if e.hp<=0 or (special and s.hit.has(e.id)): continue
-			var center = e.pos+Vector3.UP*Rules.SIZE[e.type]
-			var point = Geometry3D.get_closest_point_to_segment(center,start,s.pos)
-			if center.distance_squared_to(point)<pow(0.8*Rules.SIZE[e.type]+0.3,2):
-				victim = e
-				s.pos = point
-				impact = true
-				break
+		# Broad phase covers the swept segment plus the largest hitbox.
+		var margin := Vector3.ONE*(0.8*Rules.SIZE[Rules.COOK]+0.3)
+		var lo = _cell(start.min(s.pos)-margin)
+		var hi = _cell(start.max(s.pos)+margin)
+		var nearest := INF
+		var contact:Vector3 = s.pos
+		for x in range(lo.x,hi.x+1):
+			for z in range(lo.y,hi.y+1):
+				var bucket = cells.get(Vector2i(x,z))
+				if bucket == null: continue
+				for e in bucket:
+					if e.hp<=0 or (special and s.hit.has(e.id)): continue
+					var center = e.pos+Vector3.UP*Rules.SIZE[e.type]
+					var point = Geometry3D.get_closest_point_to_segment(center,start,s.pos)
+					var radius = 0.8*Rules.SIZE[e.type]+0.3
+					if center.distance_squared_to(point)<radius*radius and start.distance_squared_to(point)<nearest:
+						nearest = start.distance_squared_to(point)
+						victim = e
+						contact = point
+						impact = true
+		s.pos = contact
 		if impact:
 			s.pos.y = maxf(s.pos.y,ground+0.1)
 			if special:
@@ -578,7 +637,7 @@ func _field_step(f,dt:float):
 		for id in game.players:
 			var diff = game.players[id].position-f.pos
 			var delta = _flat(diff)
-			if f.hit.has(id) or diff.y>1.4 or absf(delta.length()-f.radius)>0.95: continue
+			if f.hit.has(id) or absf(delta.length()-f.radius)>0.95 or _clearance(id)>1.4: continue
 			if delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))>cos(Rules.GAP): continue
 			game.hurt(id,20,delta.normalized()*10+Vector3.UP*5)
 			f.hit[id] = true
@@ -587,7 +646,7 @@ func _field_step(f,dt:float):
 	if f.tick>0: return
 	f.tick = 0.32
 	for e in enemies.values():
-		if e.pos.distance_squared_to(f.pos)>f.radius*f.radius: continue
+		if _flat(e.pos-f.pos).length_squared()>f.radius*f.radius: continue
 		if f.type==Rules.GREASE: e.oil = 3.0
 		elif f.type==Rules.WATER: e.wet = 5.0
 		elif f.type==Rules.GAS:
@@ -639,44 +698,63 @@ func _collect(item,dt:float):
 		drops.erase(item.id)
 		_vfx("pickup",target,item.type,0.45)
 
-# Each group has a fixed stride. Coordinates use half floats (about 3 cm
-# precision at the edge of the park). Only the host needs HP and damage timers.
-const STRIDE = [15,15,13,9]
+# Store like bytes together for DEFLATE. IDs are deltas within this
+# snapshot only, so losing a packet never invalidates a later frame.
+# X/Z are signed 13-bit park coordinates at 1/16 m. Grounded enemies
+# and fields sample the same terrain on both peers.
+const STRIDE = [9,11,9,8]
+const STATUS = ["wet","oil","ice","toxic","burn","flash"]
 
 func snapshot() -> Array:
 	var data = [kills,boss_name,boss_ratio,manual_cooldowns.duplicate()]
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf = PackedByteArray()
-		buf.resize(groups[k].size()*STRIDE[k])
+		var n:int = groups[k].size()
+		buf.resize(n*STRIDE[k])
 		var i = 0
+		var previous := 0
 		for obj in groups[k].values():
-			buf.encode_u16(i,obj.id)
-			buf[i+2] = obj.type
-			buf.encode_half(i+3,obj.pos.x)
-			buf.encode_half(i+5,obj.pos.y)
-			buf.encode_half(i+7,obj.pos.z)
+			var delta:int = (obj.id-previous)&65535
+			previous = obj.id
+			buf[i] = delta&255
+			buf[n+i] = delta>>8
+			var x = clampi(roundi(obj.pos.x*16)+4096,0,8191)
+			var z = clampi(roundi(obj.pos.z*16)+4096,0,8191)
+			buf[2*n+i] = x&255
+			buf[3*n+i] = z&255
+			buf[4*n+i] = ((x>>8)&15)|((z>>4)&240)
+			# Top two type bits extend the range without growing each record.
+			# Ground effects use IDs 0–9. Constructs use their spell index
+			# (16–56) so the host-only OBJECT offset cannot overwrite X.
+			var tag:int = obj.type
+			if k==2 and tag>=Arsenal.OBJECT:
+				tag -= Arsenal.OBJECT
+				assert(tag>Rules.INFERNO and tag<64)
+			buf[5*n+i] = tag|((x>>12)<<6)|((z>>12)<<7)
 			match k:
 				0:
-					buf.encode_half(i+9,obj.face)
-					buf[i+11] = obj.action
-					buf.encode_half(i+12,obj.wind)
+					buf[5*n+i] |= obj.action<<3
+					buf[6*n+i] = roundi(obj.face*256/TAU)&255
+					buf[7*n+i] = maxi(0,ceili(obj.wind*120))
 					var mask = 0
 					for b in 6:
 						if obj[STATUS[b]]>0: mask |= 1<<b
-					buf[i+14] = mask
-				1:
-					buf.encode_half(i+9,obj.vel.x)
-					buf.encode_half(i+11,obj.vel.y)
-					buf.encode_half(i+13,obj.vel.z)
+					buf[8*n+i] = mask
+				1,3:
+					buf.encode_half(6*n+2*i,obj.pos.y)
+					if k==1:
+						# Clients only use velocity for trail direction.
+						var dir:Vector3 = obj.vel.normalized()*127
+						buf[8*n+i] = 127+roundi(dir.x)
+						buf[9*n+i] = 127+roundi(dir.y)
+						buf[10*n+i] = 127+roundi(dir.z)
 				2:
-					buf.encode_half(i+9,obj.face)
-					buf.encode_half(i+11,obj.radius)
-			i += STRIDE[k]
+					buf[6*n+i] = roundi(obj.face*256/TAU)&255
+					buf.encode_half(7*n+2*i,obj.radius)
+			i += 1
 		data.append(buf)
 	return data
-
-const STATUS = ["wet","oil","ice","toxic","burn","flash"]
 
 func apply_snapshot(data:Array):
 	if game.host: return
@@ -689,22 +767,32 @@ func apply_snapshot(data:Array):
 		var buf:PackedByteArray = data[k+4]
 		var group:Dictionary = groups[k]
 		var fresh = {}
-		for i in range(0,buf.size(),STRIDE[k]):
-			var id = buf.decode_u16(i)
-			var pos = Vector3(buf.decode_half(i+3),buf.decode_half(i+5),buf.decode_half(i+7))
+		var n = buf.size()/STRIDE[k]
+		var id := 0
+		for i in n:
+			id = (id+buf[i]+(buf[n+i]<<8))&65535
+			var high = buf[4*n+i]
+			var tag = buf[5*n+i]
+			var x = buf[2*n+i]+((high&15)<<8)+((tag&64)<<6)-4096
+			var z = buf[3*n+i]+((high>>4)<<8)+((tag&128)<<5)-4096
+			var pos = Vector3(x,0,z)/16.0
+			pos.y = _height(pos) if k==0 or k==2 else buf.decode_half(6*n+2*i)
 			var obj = group.get(id,{"id":id,"pos":pos})
-			obj.type = buf[i+2]
+			obj.type = tag&63
 			obj.goal = pos
 			match k:
 				0:
-					obj.face = buf.decode_half(i+9)
-					obj.action = buf[i+11]
-					obj.wind = buf.decode_half(i+12)
-					for b in 6: obj[STATUS[b]] = buf[i+14] & (1<<b)
-				1: obj.vel = Vector3(buf.decode_half(i+9),buf.decode_half(i+11),buf.decode_half(i+13))
+					obj.action = obj.type>>3
+					obj.type &= 7
+					obj.face = buf[6*n+i]*TAU/256
+					obj.wind = buf[7*n+i]/120.0
+					for b in 6: obj[STATUS[b]] = buf[8*n+i] & (1<<b)
+				1:
+					obj.vel = Vector3(buf[8*n+i]-127,buf[9*n+i]-127,buf[10*n+i]-127).normalized()
 				2:
-					obj.face = buf.decode_half(i+9)
-					obj.radius = buf.decode_half(i+11)
+					if obj.type>Rules.INFERNO: obj.type += Arsenal.OBJECT
+					obj.face = buf[6*n+i]*TAU/256
+					obj.radius = buf.decode_half(7*n+2*i)
 			fresh[id] = obj
 		group.clear()
 		group.merge(fresh)

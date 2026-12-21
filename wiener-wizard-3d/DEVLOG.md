@@ -43,10 +43,10 @@ The first co-op test uncovered oversized packets and disconnect errors. Compress
 
 ## Reproduce
 
-Run from the Godot project directory. Use an installed Godot 4.6.1 binary or the workspace copy shown below.
+Run from the Godot project directory. Use an installed Godot 4.8 binary or the workspace copy shown below.
 
 ```sh
-engine=../.tools/Godot.app/Contents/MacOS/Godot
+engine=../.tools/godot-4.8/Godot.app/Contents/MacOS/Godot
 for check in actors/verify arena/check combat/test_combat ui/check tests/integration
 do
     "$engine" --headless --fixed-fps 60 --script "$check.gd" || exit 1
