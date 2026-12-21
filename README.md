@@ -14,6 +14,22 @@ The local development builds live in `build/`. On this Mac, open **build/mac/Wie
 
 The binaries, tools and screenshots are local artifacts excluded from Git. This project is separate from the mobile prototype.
 
+## Remote Windows playtests
+
+**On Windows**, close the old game and wait for Dropbox to finish syncing `ww-builds`. Open `BUILD.txt` to check the revision and UTC build time. Run `Wiener Wizard.exe` directly with `wizard_steam.dll` and `steam_api64.dll` beside it. For a separate copy, extract all of `Wiener-Wizard-Windows.zip` into a fresh folder. Use the same build for everyone in a co-op test.
+
+**On the development Mac**, publish from the repository root with one command.
+
+```sh
+python3 tools/ship.py
+```
+
+The command rebuilds the normal Steam extension, runs the game and network checks, exports the Windows x64 release into a clean temporary directory, refreshes the local Windows build and copies the playable files and ZIP to `~/Dropbox/ww-builds/`. It replaces only the named files, writes `BUILD.txt` last and verifies SHA-256 hashes locally. Dropbox handles syncing to other devices. Uncommitted work is included and marked in the build record.
+
+On a new Mac, install Python 3.9+, rustup, Xcode command line tools and MinGW-w64. Run `python3 tools/setup_godot.py` and put the matching Godot 4.6.1 Windows release template in `.tools/templates/windows_release_x86_64.exe`. From the `steam/` directory run `rustup target add aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-gnu`. See [Steam setup](steam/README.md) for details.
+
+Use `--dest artifacts/ship-preview` to exercise the workflow locally, or set `WW_SHIP_DIR` to a different synced playtest folder. The command stops if the default Dropbox root is missing.
+
 ## Play together
 
 Use the same build on all devices. Unzip the entire package so the Steam libraries stay with the game.

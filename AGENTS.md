@@ -10,6 +10,12 @@ This checkout contains the standalone Godot 4.6.1 game. The mobile prototype liv
 4. Run `python3 tools/ww.py bench --baseline artifacts/before/report.json --out artifacts/after` on the same hardware. Inspect the full summary and trial spread. A one-trial run is useful while editing. Use three trials per side for decisions. Record missing hardware coverage explicitly.
 5. Report what changed, tests run, profile and device, p95 before and after, remaining risks and the results path. Investigate red gates. Keep evidence of noisy runs. Changes to budgets, scenario load or tracked baselines deserve their own rationale and review. Never replace a baseline just to clear a failure.
 
+## Windows playtests via Dropbox
+
+For a requested Windows playtest or Dropbox refresh, run `python3 tools/ship.py` from the repo root after the relevant iteration checks. This is the normal remote playtest handoff. Prefer a clean commit so the build is identifiable. The command builds the normal Steam libraries, runs `check --network`, exports a fresh Windows release, and verifies the files in `~/Dropbox/ww-builds/`. Keep the stable filenames and preserve unrelated files and playtest results. Always include both DLLs with the executable.
+
+Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal. An explicit `--dest` overrides `WW_SHIP_DIR`, which overrides the default. Report the destination, revision and any failures. Local checksum verification does not establish remote sync or Windows runtime success. See [remote playtests](README.md#remote-windows-playtests) for setup and launch instructions.
+
 ## Code map
 
 | Area | Owner files | Fast checks under wiener-wizard-3d |
