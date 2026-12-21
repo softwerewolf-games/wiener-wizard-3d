@@ -1,0 +1,297 @@
+extends CharacterBody3D
+
+# Keyboard / gamepad
+# WASD / left stick - move, mouse / right stick - look
+# Space / A - jump, Shift / B - dash, Ctrl or C / LT - slide
+# LMB / RT - cast, wheel or Q/E / LB/RB - cycle, 1-6 - select
+
+const COSTUME = preload("res://actors/costume.gd")
+const EFFECTS = preload("res://actors/effects.gd")
+const SPEED := 11.5
+const GRAVITY := 26.0
+const COYOTE := 0.115
+const JUMP_BUFFER := 0.135
+const DASH_COOLDOWN := 0.85
+const RIM := 61.5
+
+var hp := 100.0
+var max_hp := 100.0
+var power := 1.0
+var haste := 1.0
+var speed_mult := 1.0
+var auto_spell := 0
+var selected := 1
+var auto_extra := -1
+var level := 1
+var xp := 0
+var pending := 0
+var revive := 0.0
+var aim := Vector3.FORWARD
+var yaw := 0.0
+var sliding := false
+
+var game
+var peer_id: int
+var local := false
+var preview := false
+var camera: Camera3D
+var _probe := PhysicsShapeQueryParameters3D.new()
+var _boom := 1.0
+var _view_yaw := 0.0
+var _pitch := -0.17
+var _jump_pressed := false
+var _dash_pressed := false
+var _spell_request := -1
+var _coyote := 0.0
+var _ground_age := 0.0
+var _jump_buffer := 0.0
+var triple_jump := false
+var _air_jump := 1
+var _dash_time := 0.0
+var dash_cooldown := 0.0
+var _slide_cooldown := 0.0
+var _casting := false
+var _costume
+var _effects
+var _last_vy := 0.0
+var _last_hp := 100.0
+
+func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
+	game = owner_game
+	peer_id = id
+	local = is_local
+	preview = game.mode == "menu"
+	collision_layer = 0 if preview else 2
+	collision_mask = 1
+	floor_snap_length = 0.38
+	floor_max_angle = deg_to_rad(52)
+	floor_constant_speed = true
+	floor_stop_on_slope = true
+	var collider := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.height = 1.95
+	shape.radius = 0.44
+	collider.shape = shape
+	collider.position.y = shape.height * 0.5
+	add_child(collider)
+	_costume = COSTUME.new()
+	add_child(_costume)
+	_costume.build(game.colors[color_index], preview)
+	if preview:
+		yaw = PI
+		_costume.rotation.y = yaw
+		return
+	_effects = EFFECTS.new()
+	add_child(_effects)
+	_effects.build(game.colors[color_index])
+	if local:
+		camera = Camera3D.new()
+		add_child(camera)
+		camera.top_level = true
+		camera.near = 0.06
+		camera.fov = 68
+		camera.current = true
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.24
+		_probe.shape = sphere
+		_probe.collision_mask = 1
+
+func _look(turn: Vector2) -> void:
+	_view_yaw = wrapf(_view_yaw - turn.x, -PI, PI)
+	_pitch = clampf(_pitch - turn.y, -1.31, 1.09)
+
+func _cycle(direction: int) -> void:
+	_spell_request = posmod((selected if _spell_request < 0 else _spell_request) + direction, 6)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not local or not game.controls_enabled():
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_look(event.screen_relative * 0.0025)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP: _cycle(-1)
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN: _cycle(1)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+		match key:
+			KEY_SPACE: _jump_pressed = true
+			KEY_SHIFT: _dash_pressed = true
+			KEY_Q: _cycle(-1)
+			KEY_E: _cycle(1)
+			_:
+				if key >= KEY_1 and key <= KEY_6:
+					_spell_request = key - KEY_1
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_A: _jump_pressed = true
+			JOY_BUTTON_B: _dash_pressed = true
+			JOY_BUTTON_LEFT_SHOULDER: _cycle(-1)
+			JOY_BUTTON_RIGHT_SHOULDER: _cycle(1)
+
+func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
+	var v := Vector2(Input.get_joy_axis(device, x), Input.get_joy_axis(device, y))
+	return v.normalized() * clampf((v.length() - 0.16) / 0.84, 0, 1)
+
+func _view_basis() -> Basis:
+	return Basis.from_euler(Vector3(_pitch, _view_yaw, 0))
+
+func _clear_edges() -> void:
+	_jump_pressed = false
+	_dash_pressed = false
+	_spell_request = -1
+
+func read_input(delta: float) -> Dictionary:
+	var cmd := {"move": Vector2.ZERO, "aim": aim, "jump": false, "dash": false,
+		"slide": false, "cast": false, "spell": selected}
+	if local and game.controls_enabled():
+		var move := Vector2(
+			int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
+			int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W)))
+		cmd.slide = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+		cmd.cast = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		for device in Input.get_connected_joypads():
+			move += _stick(device, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+			var right := _stick(device, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+			_look(right * right.length() * Vector2(3.8, 2.8) * delta)
+			cmd.cast = cmd.cast or Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > 0.25
+			cmd.slide = cmd.slide or Input.get_joy_axis(device, JOY_AXIS_TRIGGER_LEFT) > 0.25
+		cmd.move = move.limit_length()
+		cmd.aim = -_view_basis().z
+		cmd.jump = _jump_pressed
+		cmd.dash = _dash_pressed
+		cmd.spell = selected if _spell_request < 0 else _spell_request
+	_clear_edges()
+	return cmd
+
+func _sound(cue: String) -> void:
+	if local:
+		game.sound(cue)
+
+func simulate(delta: float, cmd: Dictionary) -> void:
+	aim = cmd.aim
+	selected = cmd.spell
+	if Vector2(aim.x, aim.z).length_squared() > 0.0001:
+		yaw = atan2(-aim.x, -aim.z)
+	var alive := hp > 0
+	_casting = alive and cmd.cast
+	var move: Vector2 = cmd.move if alive else Vector2.ZERO
+	var wish := Vector3(move.x, 0, move.y).rotated(Vector3.UP, yaw)
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	var run := SPEED * speed_mult
+	# A pad or impact may have launched us after the last physics step.
+	var grounded := is_on_floor() and velocity.y <= 0.1
+	dash_cooldown = maxf(0, dash_cooldown - delta)
+	_dash_time = maxf(0, _dash_time - delta)
+	_slide_cooldown = maxf(0, _slide_cooldown - delta)
+	_coyote = COYOTE if grounded else maxf(0, _coyote - delta)
+	if grounded:
+		_air_jump = 2 if triple_jump else 1
+	elif velocity.y > 0.1:
+		_coyote = 0
+	_jump_buffer = JUMP_BUFFER if cmd.jump and alive else maxf(0, _jump_buffer - delta)
+	if _jump_buffer > 0 and alive and (_coyote > 0 or _air_jump > 0):
+		if _coyote > 0:
+			velocity.y = 10.65
+		else:
+			_air_jump -= 1
+			velocity.y = maxf(velocity.y, 9.65)
+			_effects.burst(global_position, true)
+		_jump_buffer = 0
+		_coyote = 0
+		grounded = false
+		_sound("jump")
+	if cmd.dash and alive and dash_cooldown <= 0:
+		dash_cooldown = DASH_COOLDOWN
+		_dash_time = 0.155
+		var direction := wish.normalized() if wish else Vector3.FORWARD.rotated(Vector3.UP, yaw)
+		flat = direction * maxf(flat.length(), 22 + run * 0.58)
+		if not grounded:
+			velocity.y = maxf(velocity.y, 1.0)
+		_sound("dash")
+	var was_sliding := sliding
+	sliding = grounded and alive and cmd.slide and _dash_time <= 0 and flat.length() > 3.0
+	if sliding and not was_sliding and _slide_cooldown <= 0:
+		flat = flat.normalized() * maxf(flat.length(), run * 1.32)
+		_slide_cooldown = 0.75
+	if _dash_time <= 0:
+		if sliding:
+			# Gravity projected along the ramp accelerates a downhill slide.
+			var tangent := Vector3.DOWN.slide(get_floor_normal())
+			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
+			flat = flat.move_toward(Vector3.ZERO, 3.6 * delta)
+			if wish:
+				flat = flat.move_toward(wish.normalized() * flat.length(), 10 * delta)
+		elif grounded:
+			# Allow a few frames to hop again before applying ground friction.
+			if flat.length() > run and _ground_age < 0.068:
+				flat = _air_accel(flat, wish, run, delta)
+			else:
+				flat = flat.move_toward(wish * run, (66 if wish else 55) * delta)
+		else:
+			flat = _air_accel(flat, wish, run, delta)
+	_ground_age = _ground_age + delta if grounded else 0.0
+	velocity.x = flat.x
+	velocity.z = flat.z
+	velocity.y = -0.3 if grounded else maxf(-42, velocity.y - GRAVITY * delta)
+	move_and_slide()
+	_recover()
+
+# Accelerate only along the input axis. Steering across existing velocity
+# builds speed while a held forward input keeps dash / launch momentum.
+func _air_accel(flat: Vector3, wish: Vector3, run: float, delta: float) -> Vector3:
+	var direction := wish.normalized()
+	var room := run * wish.length() - flat.dot(direction)
+	if room <= 0:
+		return flat
+	var limit := maxf(flat.length(), run * 1.85)
+	return (flat + direction * minf(room, 29 * delta)).limit_length(limit)
+
+func _recover() -> void:
+	var radial := Vector3(position.x, 0, position.z)
+	if position.y < -3:
+		position = radial.limit_length(55) + Vector3.UP * 2
+		velocity = -radial.normalized() * 8 + Vector3.UP * 7
+		_air_jump = 2 if triple_jump else 1
+	elif radial.length() > RIM:
+		var normal := radial.normalized()
+		position += normal * (RIM - radial.length())
+		velocity -= normal * maxf(0, velocity.dot(normal) + 1.5)
+
+func _camera_step(delta: float, speed: float) -> void:
+	var view := _view_basis()
+	var pivot := global_position + Vector3.UP * 1.32
+	var offset := view * Vector3(1.05, 1.22, 5.85)
+	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
+	_probe.motion = offset
+	var hit := get_world_3d().direct_space_state.cast_motion(_probe)
+	var safe := hit[0] if not hit.is_empty() else 1.0
+	# Contract immediately for walls, ease back out after rounding a corner.
+	_boom = minf(safe, _boom + delta * 3.5)
+	camera.global_transform = Transform3D(view, pivot + offset * _boom)
+	var kick := clampf((speed - 10) * 0.51, 0, 10)
+	camera.fov = lerpf(camera.fov, 68 + kick, 1.0 - exp(-9 * delta))
+	# Keep the reticle clear in tight quarters. Use separate thresholds
+	# for entering and leaving the close view to avoid flicker at edges.
+	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)
+
+func _process(delta: float) -> void:
+	if not _costume:
+		return
+	if local:
+		if not game.controls_enabled():
+			_clear_edges()
+			_casting = false
+		_camera_step(delta, Vector2(velocity.x, velocity.z).length())
+	if not preview and game.paused and game.kind == "solo":
+		return
+	if not preview:
+		var landed := _last_vy < -3.0 and absf(velocity.y) < 0.6
+		if landed:
+			_effects.burst(global_position, false)
+			_costume.squash = 1.0
+		_last_vy = velocity.y
+		_effects.step(delta, velocity, sliding, hp > 0)
+		if hp < _last_hp:
+			_costume.hurt = 1.0
+		_last_hp = hp
+	_costume.animate(delta, yaw, aim, velocity, sliding, _casting, hp <= 0, selected)

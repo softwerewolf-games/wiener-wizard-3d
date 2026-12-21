@@ -1,0 +1,194 @@
+extends SceneTree
+
+# Run from the project root with godot --headless --script actors/verify.gd
+const PLAYER = preload("res://actors/player.gd")
+var colors := [Color("ffb825")]
+var kind := "solo"
+var mode := "playing"
+var player
+var tick := 0
+var errors := 0
+var peak := 0.0
+var first := 0.0
+var second := 0.0
+var ramp_start := 0.0
+var edge := 0
+var sounds := []
+
+func sound(cue: String) -> void:
+	sounds.append(cue)
+
+func controls_enabled() -> bool:
+	return not paused
+
+func _test(condition: bool, label: String) -> void:
+	if condition:
+		print("PASS ",label)
+	else:
+		push_error("FAIL " + label)
+		errors += 1
+
+func _box(at: Vector3, size: Vector3, tilt := 0.0) -> void:
+	var floor_body := StaticBody3D.new()
+	var shape := BoxShape3D.new()
+	var collider := CollisionShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	floor_body.add_child(collider)
+	floor_body.position = at
+	floor_body.rotation.z = tilt
+	floor_body.collision_mask = 2
+	root.add_child(floor_body)
+
+func _initialize() -> void:
+	call_deferred("_start")
+
+func _start() -> void:
+	if "--portrait" in OS.get_cmdline_user_args():
+		_portrait()
+		return
+	_box(Vector3(0,-0.5,0),Vector3(30,1,120))
+	_box(Vector3(0,4,2.7),Vector3(5,8,0.5))
+	_box(Vector3(26,3,0),Vector3(20,1,10),-0.36)
+	mode = "menu"
+	var preview = PLAYER.new()
+	root.add_child(preview)
+	preview.setup(self,1,0,false)
+	preview._process(1.0 / 60)
+	_test(preview.camera == null and preview._costume.visible and -preview._costume.basis.z.z > 0,"menu faces +Z and leaves camera alone")
+	preview.queue_free()
+	mode = "playing"
+	player = PLAYER.new()
+	root.add_child(player)
+	player.setup(self,1,0,true)
+
+func _physics_process(dt: float) -> bool:
+	if not player: return false
+	tick += 1
+	var cmd := {"move": Vector2.ZERO, "aim": Vector3.FORWARD, "jump": false, "dash": false,
+		"slide": false, "cast": false, "spell": 1}
+	if tick == 5:
+		player._camera_step(dt,0)
+		_test(player.camera.global_position.z < 2.28 and player.camera.global_position.z > 1.7,"wall avoids camera clipping")
+		_test(player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"aim matches camera forward")
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = KEY_SPACE
+		player._unhandled_input(key)
+		_test(player.read_input(dt).jump and not player.read_input(dt).jump,"jump edge consumed once")
+		var button := InputEventJoypadButton.new()
+		button.pressed = true
+		button.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		player._unhandled_input(button)
+		_test(player.read_input(dt).spell == 2,"bumper cycles spell")
+		button.button_index = JOY_BUTTON_B
+		_test(not button.is_action_pressed("ui_cancel"),"gamepad dash does not trigger pause")
+		player._unhandled_input(button)
+		_test(player.read_input(dt).dash,"gamepad dash")
+		key.keycode = KEY_6
+		player._unhandled_input(key)
+		var wheel := InputEventMouseButton.new()
+		wheel.pressed = true
+		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		player._unhandled_input(wheel)
+		_test(player.read_input(dt).spell == 0,"number and wheel wrap before next frame")
+		paused = true
+		key.keycode = KEY_SPACE
+		player._unhandled_input(key)
+		var idle: Dictionary = player.read_input(dt)
+		_test(not idle.jump and idle.aim == player.aim and not idle.cast,"paused controls idle")
+		paused = false
+	if tick in range(6,31):
+		cmd.move = Vector2.UP
+	if tick == 29: _test(absf(player.velocity.z + 11.5)<0.02,"run speed")
+	if tick == 31:
+		cmd.jump = true
+		cmd.dash = true
+	if tick in range(32,50):
+		cmd.move = Vector2.RIGHT
+	if tick == 50:
+		_test(player.velocity.x > 2 and player.velocity.z < -22,"dash and air strafe")
+		cmd.jump = true
+	if tick == 51:
+		_test(player.velocity.y > 9,"double jump")
+		cmd.jump = true
+	if tick == 52:
+		_test(player.velocity.y < 9 and sounds.count("jump")==2,"no third jump")
+		_test(player._effects._ring.visible,"air jump burst")
+		_test(player._effects._life.count(0.0) < player._effects.COUNT,"trail sparks")
+	if tick in range(52,130):
+		peak = maxf(peak,player.position.y)
+		if first == 0 and player.is_on_floor():
+			first = player.velocity.length()
+			cmd.jump = true
+		elif first > 0 and second == 0:
+			second = Vector2(player.velocity.x,player.velocity.z).length()
+			_test(second > 23 and second >= first-0.1 and player.velocity.y>9,"bunny hop preserves momentum")
+	if tick == 130:
+		_test(second > 0 and peak > 3,"reached apex and landed")
+		_test(player._boom > 0.99,"camera returns to full follow distance")
+		player.position = Vector3(12,0.01,0)
+		player.velocity = Vector3.ZERO
+	if tick in range(130,165):
+		cmd.move = Vector2.RIGHT
+		if not player.is_on_floor() and tick>135 and not edge:
+			edge = tick
+		if tick == edge+3:
+			cmd.jump = true
+		if tick == edge+4:
+			_test(player.velocity.y > 10 and player._air_jump,"late ledge jump preserves double jump")
+	if tick == 165:
+		_test(edge > 135,"left platform")
+		player.position = Vector3(21,6,0)
+		player.velocity = Vector3.ZERO
+	if tick == 193:
+		player.velocity.x = 8
+	if tick in range(193,212):
+		cmd.slide = true
+	if tick == 195:
+		ramp_start = player.velocity.x
+	if tick == 212:
+		_test(player.sliding and ramp_start > 10 and player.velocity.x > ramp_start+0.5,"downhill slide gains speed")
+		player.velocity.y = 23
+	if tick == 213:
+		_test(player.velocity.y > 22,"launch impulse preserved")
+		player.position = Vector3(64,4,0)
+		player.velocity = Vector3(8,0,0)
+	if tick == 214:
+		_test(player.position.x <= 61.51 and player.velocity.x < 0,"rim recovery")
+		player.position.y = -5
+	if tick == 215:
+		_test(player.position.y > 1 and player.position.x <=55,"fall recovery")
+		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
+		quit(1 if errors else 0)
+		return false
+	player.simulate(dt, cmd)
+	return false
+
+func _portrait() -> void:
+	mode = "menu"
+	var park = load("res://arena/park.gd").new()
+	root.add_child(park)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.position = Vector3(10,6,17)
+	cam.look_at(Vector3(1,3,-7))
+	cam.fov = 48
+	var model = PLAYER.new()
+	root.add_child(model)
+	model.setup(self,1,0,false)
+	model.position = Vector3(9,0,6)
+	model.yaw = PI+0.2
+	for i in 8: await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("/tmp/wizard_portrait.png")
+	model.queue_free()
+	mode = "playing"
+	var hero = PLAYER.new()
+	root.add_child(hero)
+	hero.setup(self,1,0,true)
+	hero.position = Vector3(-3,0,6)
+	for i in 8: await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("/tmp/wizard_trailing.png")
+	quit()

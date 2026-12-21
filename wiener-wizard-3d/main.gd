@@ -1,0 +1,537 @@
+extends Node3D
+
+const PORT := 28462
+const PLAYER = preload("res://actors/player.gd")
+const PARK = preload("res://arena/park.gd")
+const DIRECTOR = preload("res://combat/director.gd")
+const UI = preload("res://ui/interface.gd")
+const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "auto_spell", "auto_extra", "level", "xp", "pending", "revive"]
+const SPAWNS = [-3.0, -1.0, 1.0, 3.0]
+var spells = ["Chili Blast", "Fryer Grease", "Hotdog Water", "Shock Mustard", "Snow Cone", "Expired Kraut"]
+var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
+var players := {}
+var order := []
+var slots := {}
+var me := 1
+var host := true
+var kind := "solo"
+var mode := "menu"
+var duration := 1200.0
+var elapsed := 0.0
+var endless := false
+var paused := false
+var choices := []
+var combat
+var park = PARK.new()
+var prizes
+var ui
+var preview
+var menu_camera: Camera3D
+var inputs := {}
+var last_input := {}
+var targets := {}
+var predictions := {}
+var frame := 0
+var last_frame := -1
+var fragments := {}
+const PACKET_SIZE := 1080
+var invulnerable := {}
+var offers := {}
+var connection_time := 0.0
+var test_flags := OS.get_cmdline_user_args()
+var test_clock := 0.0
+var max_players_seen := 0
+var move_distance := 0.0
+var last_pos := Vector3.ZERO
+var peak_kills := 0
+var peak_level := 0
+var peak_height := 0.0
+
+func _ready():
+	add_child(park)
+	multiplayer.server_relay = false
+	menu_camera = Camera3D.new()
+	add_child(menu_camera)
+	menu_camera.position = Vector3(10,6,17)
+	menu_camera.look_at(Vector3(1,3,-7))
+	menu_camera.fov = 48
+	_show_preview()
+	ui = UI.new()
+	add_child(ui)
+	ui.setup(self)
+	multiplayer.peer_disconnected.connect(_peer_left)
+	multiplayer.connected_to_server.connect(_connected)
+	multiplayer.connection_failed.connect(_failed)
+	multiplayer.server_disconnected.connect(_failed)
+	for option in test_flags:
+		if option in ["--solo","--host","--join"]:
+			start_run(option.substr(2))
+			break
+
+func _show_preview():
+	menu_camera.current = true
+	preview = PLAYER.new()
+	add_child(preview)
+	preview.setup(self,1,0,false)
+	preview.position = Vector3(9,0,6)
+	preview.yaw = PI + 0.2
+	preview.aim = Vector3(0.2,0,1).normalized()
+
+func slot(id:int) -> int:
+	return slots.get(id,0)
+
+func start_run(style:String, address:String=""):
+	if mode != "menu": return
+	kind = style
+	host = style != "join"
+	if style != "solo":
+		var peer = ENetMultiplayerPeer.new()
+		var error = peer.create_server(PORT,3) if host else peer.create_client(address.strip_edges() if not address.strip_edges().is_empty() else "127.0.0.1", PORT)
+		if error != OK:
+			toast("Cannot open port %s" % PORT if host else "Check the host address")
+			return
+		multiplayer.multiplayer_peer = peer
+	if not host:
+		mode = "connecting"
+		connection_time = 0
+		return
+	_begin()
+	_spawn(1,0)
+	_refresh_mouse()
+
+func _begin():
+	preview.queue_free()
+	preview = null
+	mode = "playing"
+	me = multiplayer.get_unique_id()
+	combat = DIRECTOR.new()
+	combat.terrain = park.ground_height
+	add_child(combat)
+	combat.setup(self)
+	prizes = preload("res://arena/prizes.gd").new()
+	combat.add_child(prizes)
+	prizes.setup(self)
+
+func _connected():
+	if mode != "connecting": return
+	_begin()
+	_request_seat.rpc_id(1)
+
+func _failed():
+	if mode == "menu": return
+	leave()
+	toast("Connection lost. Check the host address and UDP port %d." % PORT)
+
+func leave():
+	mode = "menu"
+	paused = false
+	if kind != "solo":
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	for p in players.values(): p.queue_free()
+	for d in [players,slots,inputs,last_input,targets,predictions,invulnerable,offers]: d.clear()
+	order.clear()
+	choices = []
+	if is_instance_valid(combat): combat.queue_free()
+	combat = null
+	frame = 0
+	last_frame = -1
+	fragments.clear()
+	me = 1
+	kind = "solo"
+	host = true
+	elapsed = 0
+	endless = false
+	if not is_instance_valid(preview): _show_preview()
+	_refresh_mouse()
+
+func _spawn(id:int,index:int):
+	if players.has(id): return
+	var p = PLAYER.new()
+	players[id] = p
+	slots[id] = index
+	order.append(id)
+	order.sort_custom(func(a,b): return slot(a)<slot(b))
+	add_child(p)
+	p.add_to_group("wizard")
+	p.setup(self,id,index,id == me)
+	p.position = Vector3(SPAWNS[index],0.15,6)
+	p.auto_spell = [0,3,4,5][index]
+	p.selected = [1,2,2,0][index]
+	p.triple_jump = bool(prizes.collected & 2)
+	if host:
+		invulnerable[id] = elapsed + 3.0
+		if id != 1:
+			var veteran = players[1]
+			p.level = veteran.level
+			p.xp = veteran.xp
+			p.pending = mini(veteran.level - 1,3)
+			p.power += maxf(0, veteran.level - 4) * 0.1
+			_offer(id)
+	_refresh_mouse()
+
+@rpc("any_peer","reliable")
+func _request_seat():
+	var id = multiplayer.get_remote_sender_id()
+	if not host or players.has(id): return
+	if mode != "playing" or players.size() >= 4:
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	for i in 4:
+		if not slots.values().has(i):
+			_spawn(id,i)
+			toast("Wizard %d joined!" % (i+1))
+			return
+
+func _peer_left(id):
+	if not host or not players.has(id): return
+	players[id].queue_free()
+	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
+	order.erase(id)
+	toast("A wizard left the run")
+
+func controls_enabled() -> bool:
+	return mode == "playing" and not paused and choices.is_empty() and players.has(me) and players[me].hp > 0
+
+func _refresh_mouse():
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if controls_enabled() else Input.MOUSE_MODE_VISIBLE
+
+func _input(event):
+	if (event is InputEventKey and event.is_action_pressed("ui_cancel")) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed):
+		if mode == "playing":
+			paused = not paused
+			_refresh_mouse()
+		elif mode == "connecting": leave()
+		get_viewport().set_input_as_handled()
+
+func resume():
+	paused = false
+	_refresh_mouse()
+
+func _idle(p) -> Dictionary:
+	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false,"cast":false,"spell":p.selected}
+
+func _physics_process(dt):
+	if "--bot" in test_flags:
+		_test(dt)
+	if mode == "connecting" or (mode == "playing" and not players.has(me)):
+		connection_time += dt
+		if connection_time > 9: _failed()
+		return
+	if mode != "playing" or ((paused or not choices.is_empty()) and kind == "solo"): return
+	frame += 1
+	var p = players[me]
+	var cmd = p.read_input(dt)
+	if not controls_enabled(): cmd = _idle(p)
+	elif "--bot" in test_flags: cmd = _bot_command(p)
+	if not host:
+		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide,cmd.cast,cmd.spell)
+		p.simulate(dt,cmd)
+		predictions[frame] = p.position
+		predictions.erase(frame-180)
+		for id in targets:
+			if players.has(id) and id != me:
+				players[id].position = players[id].position.lerp(targets[id],minf(1,dt*18))
+		return
+	elapsed += dt
+	inputs[me] = cmd
+	for id in order:
+		var actor = players[id]
+		if not inputs.has(id) or actor.hp <= 0 or actor.pending > 0 or (id != me and frame - last_input.get(id,[0,0])[1] > 20):
+			inputs[id] = _idle(actor)
+		var dash_ready = actor.dash_cooldown <= dt
+		actor.simulate(dt,inputs[id])
+		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
+			combat.dash_fire(actor.position,actor.power)
+	prizes.step()
+	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.collected == 0:
+		_announce("Grab the three star chests on the ramps for team powers!")
+	combat.tick(dt,inputs)
+	for c in inputs.values():
+		c.jump = false
+		c.dash = false
+	_revives(dt)
+	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
+
+@rpc("any_peer","call_remote","unreliable_ordered",1)
+func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,cast:bool,spell:int):
+	var id = multiplayer.get_remote_sender_id()
+	if not host or not players.has(id) or not move.is_finite() or not aim.is_finite() or aim.length_squared()<0.01: return
+	if seq <= last_input.get(id,[0,0])[0]: return
+	last_input[id] = [seq,frame]
+	var prev = inputs.get(id,{})
+	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":cast,"spell":clampi(spell,0,5)}
+
+func _broadcast():
+	if players.size()<2: return
+	var roster = {}
+	for id in order:
+		var p = players[id]
+		var values = []
+		for field in STATS: values.append(p.get(field))
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,p.selected,values,last_input.get(id,[0])[0]]
+	var world = combat.snapshot()
+	var packet = var_to_bytes([elapsed,roster,world,endless,prizes.collected]).compress(FileAccess.COMPRESSION_DEFLATE)
+	var pieces = ceili(float(packet.size())/PACKET_SIZE)
+	for id in order:
+		if id != 1:
+			if mode == "playing":
+				for i in pieces:
+					_receive.rpc_id(id,frame,i,pieces,packet.slice(i*PACKET_SIZE,(i+1)*PACKET_SIZE))
+			else: _settle.rpc_id(id,frame,elapsed,roster,world,mode)
+
+@rpc("authority","reliable")
+func _settle(tick,time,roster,world,result):
+	if tick < last_frame or mode == "menu": return
+	_sync(tick,time,roster,world,endless)
+	_finish(result)
+
+@rpc("authority","call_remote","unreliable",2)
+func _receive(tick:int,idx:int,total:int,part:PackedByteArray):
+	if host or tick <= last_frame or mode == "menu": return
+	for key in fragments.keys():
+		if key < tick - 16: fragments.erase(key)
+	if not fragments.has(tick): fragments[tick] = {}
+	var parts:Dictionary = fragments[tick]
+	parts[idx] = part
+	if parts.size() != total: return
+	var buffer = PackedByteArray()
+	for i in total: buffer.append_array(parts[i])
+	fragments.erase(tick)
+	var data = bytes_to_var(buffer.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE))
+	if data is Array and data.size() == 5:
+		_sync(tick,data[0],data[1],data[2],data[3])
+		if prizes.collected != data[4]: prizes.update(data[4])
+
+func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
+	if host or tick <= last_frame or not roster.has(me): return
+	last_frame = tick
+	elapsed = time
+	endless = loop
+	if mode == "victory" and loop:
+		mode = "playing"
+		_refresh_mouse()
+	for id in players.keys():
+		if not roster.has(id):
+			players[id].queue_free()
+			players.erase(id)
+			slots.erase(id)
+			order.erase(id)
+			targets.erase(id)
+	for id in roster:
+		var row = roster[id]
+		var fresh = not players.has(id)
+		if fresh: _spawn(id,row[0])
+		var p = players[id]
+		var was_alive = p.hp > 0
+		for i in STATS.size(): p.set(STATS[i],row[7][i])
+		if fresh or id != me:
+			targets[id] = row[1]
+			if fresh: p.position = row[1]
+			p.velocity = row[2]
+			p.aim = row[3]
+			p.yaw = row[4]
+			p.sliding = row[5]
+			p.selected = row[6]
+		elif predictions.has(row[8]):
+			var offset:Vector3 = row[1] - predictions[row[8]]
+			var correction = offset if offset.length()>2.0 else offset * 0.35
+			p.position += correction
+			for k in predictions:
+				if k >= row[8]: predictions[k] += correction
+			if offset.length() > 2.0: p.velocity = row[2]
+		elif p.position.distance_to(row[1]) > 2.0:
+			p.position = row[1]
+			p.velocity = row[2]
+		if id == me and (fresh or was_alive != (p.hp>0)):
+			if not fresh: sound("revive" if p.hp>0 else "down")
+			_refresh_mouse()
+	combat.apply_snapshot(world)
+
+func boost(id:int,impulse:Vector3):
+	if not host or not players.has(id): return
+	players[id].velocity += impulse
+	if id != 1: _impulse.rpc_id(id,impulse)
+
+@rpc("authority","reliable")
+func _impulse(v:Vector3):
+	if players.has(me): players[me].velocity += v
+
+func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
+	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return
+	var p = players[id]
+	if p.hp <= 0: return
+	p.hp = maxf(0,p.hp-amount)
+	invulnerable[id] = elapsed + 0.45
+	if impulse: boost(id,impulse)
+	if id == me: sound("hit" if p.hp > 0 else "down")
+	if p.hp <= 0:
+		_refresh_mouse()
+		_announce("Wizard %d down! Stay close to revive." % (slot(id)+1))
+
+func _revives(dt):
+	var survivors = players.values().filter(func(p): return p.hp>0)
+	if survivors.is_empty():
+		_finish("defeat")
+		return
+	for p in players.values():
+		if p.hp>0: continue
+		var near = survivors.any(func(a): return a.position.distance_to(p.position)<4.0)
+		p.revive = maxf(0,p.revive+dt*(0.4 if near else -0.25))
+		if p.revive >= 1:
+			p.revive = 0
+			p.hp = p.max_hp*0.55
+			invulnerable[players.find_key(p)] = elapsed+3
+			_announce("Back on the bun!")
+			sound("revive")
+			_refresh_mouse()
+
+func need(level:int) -> int: return 5 + level*3 + floori(level*level*0.07)
+
+func award(amount:int):
+	if not host: return
+	sound("pickup")
+	for id in order:
+		var p = players[id]
+		p.xp += amount
+		while p.xp >= need(p.level):
+			p.xp -= need(p.level)
+			p.level += 1
+			p.pending += 1
+		_offer(id)
+
+func _offer(id):
+	var p = players[id]
+	if p.pending < 1 or offers.has(id): return
+	var pool = [
+		{"key":"damage","title":"Extra spicy","description":"+30% spell damage"},
+		{"key":"speed","title":"Roller skates","description":"+15% movement speed"},
+		{"key":"health","title":"Double bun","description":"+30 max health and heal 50"},
+		{"key":"rate","title":"Rush hour","description":"+20% casting speed"}]
+	pool.shuffle()
+	pool.resize(3)
+	if p.auto_extra < 0:
+		var extra = [1,0,3,2,2,0][p.auto_spell]
+		pool[0] = {"key":"extra","title":spells[extra],"description":"Add a second automatic spell","spell":extra}
+	offers[id] = pool
+	invulnerable[id] = maxf(elapsed+3,invulnerable.get(id,0))
+	if id == me: _present(pool)
+	else: _present.rpc_id(id,pool)
+
+@rpc("authority","reliable")
+func _present(pool:Array):
+	choices = pool
+	sound("upgrade")
+	_refresh_mouse()
+
+func choose(index:int):
+	if index<0 or index>=choices.size(): return
+	choices = []
+	if host: _pick(me,index)
+	else: _select.rpc_id(1,index)
+	_refresh_mouse()
+
+@rpc("any_peer","reliable")
+func _select(index:int):
+	if host: _pick(multiplayer.get_remote_sender_id(),index)
+
+func _pick(id,index):
+	if not offers.has(id) or index<0 or index>=3: return
+	var p = players[id]
+	var item = offers[id][index]
+	match item.key:
+		"damage": p.power += 0.3
+		"speed": p.speed_mult += 0.15
+		"health":
+			p.max_hp += 30
+			if p.hp>0: p.hp = minf(p.max_hp,p.hp+50)
+		"rate": p.haste += 0.2
+		"extra": p.auto_extra = item.spell
+	p.pending -= 1
+	offers.erase(id)
+	_offer(id)
+
+func _finish(result):
+	mode = result
+	paused = false
+	choices = []
+	offers.clear()
+	_refresh_mouse()
+
+func win():
+	if host and not endless: _finish("victory")
+
+func continue_endless():
+	if host and mode == "victory":
+		mode = "playing"
+		endless = true
+		for id in order: _offer(id)
+		_refresh_mouse()
+
+func fx(data:Array):
+	_effect(data)
+	if kind == "host" and players.size()>1:
+		for i in range(0,data.size(),10):
+			_effect.rpc(data.slice(i,i+10))
+
+@rpc("authority","call_remote","unreliable",3)
+func _effect(data:Array):
+	if is_instance_valid(combat): combat.effect(data)
+
+func sound(cue:String):
+	if is_instance_valid(ui): ui.play_sound(cue)
+
+func toast(message:String):
+	if is_instance_valid(ui): ui.show_message(message)
+
+func _announce(message):
+	toast(message)
+	if kind=="host": _notice.rpc(message)
+
+@rpc("authority","reliable")
+func _notice(message:String): toast(message)
+
+func _bot_command(p):
+	var c = _idle(p)
+	c.move = Vector2(cos(test_clock*1.4),sin(test_clock*1.4))
+	c.aim = Vector3(0,-0.15,-1).normalized()
+	c.cast = true
+	c.jump = frame%98==12
+	c.dash = frame%100==35
+	c.slide = frame%100>80
+	c.spell = int(test_clock*1.6)%6
+	return c
+
+func _test(dt):
+	test_clock += dt
+	if "--marathon" in test_flags:
+		if not choices.is_empty():
+			var best := 0
+			var scores = {"damage":5, "extra":10,"health":3,"rate":4,"speed":1}
+			if players[me].haste >= 3.4: scores.rate = 0
+			elif players[me].power > players[me].haste*1.6: scores.rate = 6
+			if players[me].hp < 60: scores.health = 7
+			for i in choices.size():
+				if scores[choices[i].key] > scores[choices[best].key]: best = i
+			choose(best)
+		if frame % 3600 == 0 or mode != "playing":
+			print("MARATHON ", [mode,elapsed,combat.kills,combat.round_number,combat.boss_name,players[me].hp,players[me].level,players[me].power,players[me].haste])
+		if mode != "playing" or elapsed > duration + 180:
+			get_tree().quit(0 if mode == "victory" else 1)
+		return
+	max_players_seen = maxi(players.size(),max_players_seen)
+	if not choices.is_empty(): choose(0)
+	if players.has(me):
+		var p = players[me]
+		if last_pos != Vector3.ZERO: move_distance += p.position.distance_to(last_pos)
+		last_pos = p.position
+		peak_height = maxf(peak_height,p.position.y)
+		peak_level = maxi(peak_level,p.level)
+		peak_kills = maxi(peak_kills,combat.kills)
+	if "--capture" in test_flags and frame in [105,300,520]:
+		get_viewport().get_texture().get_image().save_png("user://%s-%s.png" % [kind,frame])
+	if test_clock > (18.0 if host else 13.0+slot(me)*0.6):
+		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
+		var ok = move_distance>10 and peak_height>1 and peak_level>1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
+		leave()
+		get_tree().quit(0 if ok else 1)

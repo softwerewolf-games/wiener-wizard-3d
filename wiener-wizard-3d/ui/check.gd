@@ -1,0 +1,168 @@
+extends SceneTree
+
+# Run with --headless --script ui/check.gd. A graphical run with -- --pictures
+# also captures each state in the engine's user data directory.
+const UI = preload("res://ui/interface.gd")
+var mode := "menu"
+var players := {}
+var order := [1,2,3,4]
+var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
+var spells := ["Chili Blast","Fryer Grease","Hotdog Water","Shock Mustard","Snow Cone","Expired Kraut"]
+var combat := {"manual_cooldowns":{1:0.21},"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
+var choices := []
+var me := 1
+var host := true
+var endless := false
+var elapsed := 126.6
+var duration := 1200.0
+var kind := "solo"
+var ui
+var seen := 0
+var chosen := -1
+var pictures := "--pictures" in OS.get_cmdline_user_args()
+
+func slot(id): return id-1
+func need(level): return 6+level*2
+func choose(index):
+	chosen = index
+	choices = []
+
+func leave():
+	paused = false
+	mode = "menu"
+
+func start_run(style, _ip = ""):
+	kind = style
+	mode = "connecting" if style=="join" else "playing"
+
+func _initialize():
+	for id in order:
+		players[id] = {"hp":84.0 if id!=3 else 0.0,"max_hp":130.0,"haste":1.0,"level":13,"xp":25,
+			"revive":0.4,"auto_spell":0,"auto_extra":3,"selected":1}
+	call_deferred("_exercise")
+
+func _frame(state, buttons):
+	await process_frame
+	await process_frame
+	assert(ui.page==state)
+	assert(ui.board.actions.size()==buttons)
+	for button in ui.board.actions:
+		assert(Rect2(Vector2.ZERO,ui.board.size).encloses(button.rect))
+	seen += 1
+	if pictures:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("user://%02d-%s.png" % [seen,state])
+
+func _press(key):
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.keycode = key
+	ui._input(event)
+
+func _pad(button):
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	ui._input(event)
+
+func _exercise():
+	root.size = Vector2i(1280,720)
+	if "--scene" in OS.get_cmdline_user_args():
+		await _scene_check()
+		quit()
+		return
+	ui = UI.new()
+	ui.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.add_child(ui)
+	ui.setup(self)
+	await _frame("menu",5)
+	_press(KEY_DOWN)
+	_press(KEY_ENTER)
+	await _frame("host",2)
+	_press(KEY_ESCAPE)
+	await _frame("menu",5)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	_pad(JOY_BUTTON_A)
+	await _frame("join",14)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	_pad(JOY_BUTTON_A)
+	assert(ui.address.text=="1")
+	_pad(JOY_BUTTON_DPAD_UP)
+	_pad(JOY_BUTTON_DPAD_UP)
+	_pad(JOY_BUTTON_A)
+	await _frame("connecting",1)
+	_press(KEY_ESCAPE)
+	await _frame("menu",5)
+	_press(KEY_ENTER)
+	await _frame("playing",0)
+	elapsed = 4
+	combat.boss_name = ""
+	await _frame("playing",0)
+	paused = true
+	await _frame("pause",3)
+	_press(KEY_DOWN)
+	_press(KEY_ENTER)
+	await _frame("guide",1)
+	_press(KEY_ESCAPE)
+	paused = false
+	choices = [{"title":"Shock Mustard","description":"Add a second automatic spell","spell":3},
+		{"title":"Roller skates","description":"+15% movement speed"},
+		{"title":"Double bun","description":"+30 max health and heal 50","key":"health"}]
+	await _frame("upgrade",3)
+	_press(KEY_2)
+	assert(chosen==1)
+	players[1].hp = 0
+	await _frame("playing",0)
+	mode = "defeat"
+	await _frame("defeat",2)
+	mode = "victory"
+	await _frame("victory",2)
+	leave()
+	root.size = Vector2i(1024,768)
+	await _frame("menu",5)
+	ui._activate("join")
+	await _frame("join",2)
+	ui._activate("back")
+	ui._activate("guide")
+	await _frame("guide",1)
+	ui._activate("quit")
+	await _frame("quit",2)
+	for cue in ui.audio.voices:
+		ui.play_sound(cue)
+		assert(ui.audio.voices[cue].stream.get_length()>0.04)
+	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
+	await create_timer(1.1).timeout
+	ui.queue_free()
+	await process_frame
+	await process_frame
+	quit()
+
+func _scene_check():
+	var scene = load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	ui = scene.ui
+	await _frame("menu",5)
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.position = ui.board.actions[0].rect.get_center()*ui.board.scale
+	mouse.pressed = true
+	ui._input(mouse)
+	mouse.pressed = false
+	ui._input(mouse)
+	await _frame("playing",0)
+	scene.award(8)
+	await _frame("upgrade",3)
+	_press(KEY_1)
+	await _frame("playing",0)
+	scene.paused = true
+	await _frame("pause",3)
+	_pad(JOY_BUTTON_B)
+	await _frame("playing",0)
+	scene.leave()
+	await _frame("menu",5)
+	await create_timer(0.65).timeout
+	scene.queue_free()
+	await process_frame
+	await process_frame
+	print("UI_SCENE_CHECK ",seen," states")

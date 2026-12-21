@@ -1,0 +1,624 @@
+extends Node3D
+
+const Parade = preload("res://combat/parade.gd")
+const Rules = preload("res://combat/rules.gd")
+const MAX_MOBS = 88
+const MAX_SHOTS = 96
+const MAX_FIELDS = 30
+const MAX_DROPS = 80
+const CELL = 3.0
+
+var game
+var terrain := Callable()
+var twin := false
+var surge_at := 34.0
+
+func dash_fire(pos:Vector3,power:float):
+	_field(Rules.INFERNO,pos,power)
+
+func _height(pos:Vector3) -> float:
+	return terrain.call(pos) if terrain.is_valid() else 0.0
+var parade
+var enemy_count := 0
+var kills := 0
+var boss_name := ""
+var boss_ratio := 0.0
+var manual_cooldowns := {}
+var automatic := {}
+var enemies := {}
+var shots := {}
+var fields := {}
+var drops := {}
+var cells := {}
+var serial := 0
+var next_spawn := 0.0
+var next_boss := 110.0
+var round_number := 0
+var boss_id := -1
+var final_spawned := false
+var events := []
+var combo_time := 0.0
+var rng := RandomNumberGenerator.new()
+
+func setup(owner_game):
+	game = owner_game
+	parade = Parade.new()
+	add_child(parade)
+	parade.setup(self)
+
+func _id() -> int:
+	serial = (serial + 1) % 65536
+	# An endless run can wrap the wire ID while a boss or drop remains alive.
+	while enemies.has(serial) or shots.has(serial) or fields.has(serial) or drops.has(serial):
+		serial = (serial + 1) % 65536
+	return serial
+
+func tick(dt:float, commands:Dictionary):
+	if not game.host or game.players.is_empty(): return
+	if automatic.size()!=game.players.size():
+		for id in automatic.keys():
+			if not game.players.has(id):
+				automatic.erase(id)
+				manual_cooldowns.erase(id)
+	_direct()
+	cells.clear()
+	for e in enemies.values():
+		var tile = _cell(e.pos)
+		if not cells.has(tile): cells[tile] = []
+		cells[tile].append(e)
+	for e in enemies.values():
+		_enemy_step(e,dt)
+		e.pos.y = _height(e.pos)
+	for id in game.players:
+		var p = game.players[id]
+		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
+	for s in shots.values(): _fly(s,dt)
+	for f in fields.values(): _field_step(f,dt)
+	for e in enemies.values():
+		if e.hp <= 0: _die(e)
+	for pickup in drops.values(): _collect(pickup,dt)
+	enemy_count = enemies.size()
+	if enemies.has(boss_id):
+		var b = enemies[boss_id]
+		boss_ratio = clampf(b.hp/b.full,0,1)
+	if not events.is_empty():
+		game.fx(events)
+		events = []
+
+func _process(dt):
+	if not game or game.mode != "playing" or (game.paused and game.kind=="solo"): return
+	if not game.host:
+		for group in [enemies,shots,fields,drops]:
+			for item in group.values():
+				item.pos = item.pos.lerp(item.goal,minf(1,dt*24))
+	parade.draw_frame(dt)
+
+func effect(data:Array):
+	for event in data:
+		var kind = event[0]
+		if kind == "boss":
+			game.toast(event[1])
+			game.sound("boss")
+		elif kind == "cast":
+			if event[1] == game.me: game.sound("cast")
+		elif kind == "combo":
+			if game.elapsed >= combo_time:
+				combo_time = game.elapsed + 1.4
+				game.sound("combo")
+				parade.caption(event[1],event[2])
+		else:
+			parade.burst(event)
+
+func _vfx(kind:String, pos:Vector3, spell:int, size:float, end:=Vector3.ZERO):
+	if events.size()<36: events.append([kind,pos,spell,size,end])
+
+func _flat(p:Vector3) -> Vector3:
+	return Vector3(p.x,0,p.z)
+
+func _nearest(pos:Vector3) -> int:
+	var best := INF
+	var target := -1
+	for id in game.players:
+		var p = game.players[id]
+		if p.hp<=0: continue
+		var dist = p.position.distance_squared_to(pos)
+		if dist < best:
+			target = id
+			best = dist
+	return target
+
+func _spawn_point(index:int, distance:float) -> Vector3:
+	var roster = game.players.keys()
+	var center = _flat(game.players[roster[index%roster.size()]].position)
+	var angle = index*2.399963 + rng.randf_range(-0.2,0.2)
+	var pos = center + Vector3.FORWARD.rotated(Vector3.UP,angle)*distance
+	if pos.length()>60: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
+	return pos.limit_length(60)
+
+func _direct():
+	var t = game.elapsed
+	var n = game.players.size()
+	if not enemies.has(boss_id) and (t>=next_boss or (t>=game.duration and not final_spawned)):
+		var final = t>=game.duration and not final_spawned
+		if final: final_spawned = true
+		var type = Rules.COOK if final or round_number%2 else Rules.BILL
+		var boss = _spawn(type,_spawn_point(round_number,18))
+		boss.final = final
+		boss_id = boss.id
+		boss_name = "Bill the Grillmaster" if type==Rules.BILL else "The Cook"
+		if final: boss_name += " • Last Call"
+		events.append(["boss",boss_name+"!"])
+		round_number += 1
+		next_boss = t + 150
+		if not final_spawned and next_boss > game.duration-100: next_boss = game.duration
+	if t >= surge_at:
+		surge_at += maxf(21,48-t/42)
+		var crowd = mini(MAX_MOBS-enemies.size()-1,16+n*4+int(t/60))
+		for j in crowd:
+			_spawn(Rules.CHARGER if j%6==0 else Rules.GRUNT,_spawn_point(j,rng.randf_range(13,19)))
+		if crowd > 8: events.append(["combo","LUNCH RUSH!",game.players.values()[0].position+Vector3.UP*2])
+	if t < next_spawn: return
+	var opening = next_spawn==0
+	next_spawn = t + maxf(0.48,1.4-t/1050.0)
+	var count = 14 if opening else mini(10,3+int(t/195)+n-1)
+	var cap = mini(MAX_MOBS-1,37+int(t/15)+n*7)
+	for i in count:
+		if enemies.size()>=cap: break
+		var roll = rng.randf()
+		var type = Rules.GRUNT
+		if t>=44 and roll<0.11: type = Rules.BRUTE
+		elif t>=22 and roll<0.24: type = Rules.SPITTER
+		elif t>=8 and roll<0.39: type = Rules.CHARGER
+		var pos = _spawn_point(i if opening else serial,rng.randf_range(12,21) if opening else rng.randf_range(23,34))
+		if opening and i<3: pos = Vector3((i-1)*4.0-3,0,-6-i*2)
+		_spawn(type,pos)
+
+func _spawn(type:int,pos:Vector3) -> Dictionary:
+	var t = game.elapsed
+	var hp = Rules.HP[type]*(1.0+t/230.0+pow(t/540.0,2))
+	if type>=Rules.BILL: hp *= 1+0.62*(game.players.size()-1)
+	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
+		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
+		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
+		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
+		"venom":0.0,"heat":0.0,"push":Vector3.ZERO}
+	enemies[e.id] = e
+	return e
+
+func _cell(pos:Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
+
+func _separate(e) -> Vector3:
+	var push := Vector3.ZERO
+	var tile = _cell(e.pos)
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for other in cells.get(tile+Vector2i(x,z),[]):
+				if other.id==e.id: continue
+				var diff:Vector3 = e.pos-other.pos
+				var dist = diff.length()
+				var reach = 0.57*(Rules.SIZE[e.type]+Rules.SIZE[other.type])
+				if dist < reach:
+					push += diff.normalized()*(reach-dist)*5
+	return push.limit_length(5)
+
+func _enemy_step(e,dt:float):
+	for status in STATUS:
+		e[status] = maxf(0,e[status]-dt)
+	if e.burn>0: e.hp -= dt*e.heat
+	if e.toxic>0: e.hp -= dt*e.venom
+	if e.hp<=0: return
+	var id = _nearest(e.pos)
+	if id<0: return
+	var p = game.players[id]
+	var delta = _flat(p.position-e.pos)
+	var dist = delta.length()
+	var boss = e.type>=Rules.BILL
+	e.pos = (e.pos+e.push*dt).limit_length(61)
+	e.push = e.push.move_toward(Vector3.ZERO,dt*44)
+	if e.ice>0:
+		if not boss: return
+		dt *= 0.55
+	if e.dash>0:
+		var dir = Vector3.FORWARD.rotated(Vector3.UP,e.face)
+		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(61)
+		for peer in game.players:
+			var diff = game.players[peer].position-e.pos
+			if not e.hit.has(peer) and diff.y < (3.2 if boss else 1.65) and _flat(diff).length() < (2.5 if boss else 1.15):
+				e.hit[peer] = true
+				game.hurt(peer,24 if boss else 13,dir*15+Vector3.UP*7)
+		e.dash -= dt
+		if e.dash<=0: e.action = Rules.WALK
+		return
+	if e.wind>0:
+		e.wind -= dt
+		if e.wind<=0: _attack(e)
+		return
+	e.wait -= dt
+	e.face = atan2(-delta.x,-delta.z)
+	if e.wait<=0:
+		var action = Rules.WALK
+		if boss and dist<32:
+			action = [Rules.WAVE,Rules.RUSH][e.phase%2] if e.type==Rules.BILL else [Rules.FAN,Rules.SLAM][e.phase%2]
+			if action==Rules.SLAM and dist>6: action = Rules.FAN
+		elif e.type==Rules.CHARGER and dist<13: action = Rules.RUSH
+		elif e.type==Rules.SPITTER and dist<22: action = Rules.SPIT
+		elif e.type==Rules.BRUTE and dist<3.5: action = Rules.SLAM
+		elif dist<1.55: action = Rules.BITE
+		if action!=Rules.WALK:
+			e.action = action
+			e.wind = Rules.WIND[action]
+			e.target = p.position+Vector3.UP
+			e.phase += 1
+			return
+	var speed = Rules.SPEED[e.type]+minf(3.6,game.elapsed/285.0)
+	if e.oil>0: speed *= 0.46
+	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
+	elif dist<1 or (boss and dist<2.3): speed = 0
+	e.pos = (e.pos+(delta.normalized()*speed+_separate(e))*dt).limit_length(61)
+
+func _attack(e):
+	var boss = e.type>=Rules.BILL
+	var origin = e.pos+Vector3.UP*Rules.SIZE[e.type]*1.4
+	var dir:Vector3 = (e.target-origin).normalized()
+	e.wait = 1.0
+	match e.action:
+		Rules.RUSH:
+			e.dash = 0.65 if boss else 0.48
+			e.hit.clear()
+			e.wait = 2.4
+			return
+		Rules.SPIT,Rules.FAN:
+			for i in range(-3,4) if boss else [0]:
+				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*0.215)*16,1,-1)
+			e.wait = 2.25
+		Rules.WAVE:
+			_field(Rules.FIRE_WAVE,e.pos,1,e.face)
+			e.wait = 2.45
+		Rules.SLAM,Rules.BITE:
+			var radius = Rules.reach(e.type,e.action)
+			for id in game.players:
+				var diff = game.players[id].position-e.pos
+				if _flat(diff).length()<=radius and diff.y<(1.25 if e.action==Rules.SLAM else 1.7):
+					game.hurt(id,26 if boss else (17 if e.type==Rules.BRUTE else 8),_flat(diff).normalized()*7+Vector3.UP*4)
+			if e.action==Rules.SLAM:
+				_vfx("blast",e.pos,Rules.PAN,radius)
+				e.wait = 2.05
+	e.action = Rules.WALK
+
+func _cast_step(id:int,p,dt:float,cmd:Dictionary):
+	manual_cooldowns[id] = maxf(0,manual_cooldowns.get(id,0.0)-dt)
+	var muzzle = p.position+Vector3.UP*1.17
+	if cmd.get("cast",false) and manual_cooldowns[id]<=0:
+		var aim:Vector3 = p.aim.normalized()
+		var right = aim.cross(Vector3.UP).normalized()
+		var sight = muzzle+Vector3.UP*0.15+right*1.05+right.cross(aim)*1.22
+		var target = _target(sight,aim)
+		if target and aim.y>-0.65:
+			aim = _lead(muzzle,target)
+		else:
+			var point = sight+aim*28
+			for i in range(1,57):
+				var sample = sight+aim*i*0.5
+				if sample.y <= _height(sample)+0.08:
+					point = sample
+					break
+			aim = (point-muzzle).normalized()
+		_shoot(p.selected,muzzle,aim*36,p.power*1.18,id)
+		if twin:
+			_shoot(p.selected,muzzle,aim.rotated(Vector3.UP,0.16)*36,p.power*0.72,id)
+		manual_cooldowns[id] = maxf(0.155,0.52/p.haste)
+		events.append(["cast",id])
+	var timers = automatic.get(id,[0.05,0.42])
+	for slot in 2:
+		var spell = p.auto_spell if slot==0 else p.auto_extra
+		if spell<0: continue
+		timers[slot] -= dt
+		if timers[slot]>0: continue
+		var target = _target(muzzle,Vector3.ZERO)
+		if not target:
+			timers[slot] = 0.1
+			continue
+		_shoot(spell,muzzle,_lead(muzzle,target)*36,p.power,-2)
+		timers[slot] = maxf(0.23,(0.76 if slot==0 else 1.03)/p.haste)
+	automatic[id] = timers
+
+func _target(origin:Vector3,aim:Vector3):
+	var target = null
+	var best := 27.0
+	for e in enemies.values():
+		if e.hp<=0: continue
+		var delta = e.pos+Vector3.UP*Rules.SIZE[e.type]-origin
+		var score = delta.length()
+		if aim!=Vector3.ZERO:
+			var dot = aim.dot(delta.normalized())
+			if dot<0.97: continue
+			score = score*0.45+300.0*(1-dot)
+		if score<best:
+			best = score
+			target = e
+	return target
+
+func _lead(origin:Vector3,e) -> Vector3:
+	var d = e.pos+Vector3.UP*Rules.SIZE[e.type]-origin
+	if e.wind<=0 and e.ice<=0 and d.length()>4:
+		d += Vector3.FORWARD.rotated(Vector3.UP,e.face)*Rules.SPEED[e.type]*d.length()/36
+	return d.normalized()
+
+func _shoot(type:int,pos:Vector3,velocity:Vector3,power:float,owner_id:int):
+	if shots.size()>=MAX_SHOTS: return
+	var id = _id()
+	shots[id] = {"id":id,"type":type,"pos":pos,"vel":velocity,"power":power,"caster":owner_id,
+		"life":2.4 if owner_id==-1 else 0.86}
+
+func _fly(s,dt:float):
+	var start = s.pos
+	s.life -= dt
+	s.pos += s.vel*dt
+	var ground = _height(s.pos)
+	var impact = s.life<=0 or s.pos.y<ground+0.12 or s.pos.length()>66
+	if s.caster==-1:
+		for id in game.players:
+			var p = game.players[id]
+			if p.hp<=0: continue
+			var center = p.position+Vector3.UP*0.95
+			var diff = center-Geometry3D.get_closest_point_to_segment(center,start,s.pos)
+			diff.y *= 0.7
+			if diff.length() < (1.12 if s.type==Rules.PAN else 0.84):
+				game.hurt(id,18 if s.type==Rules.PAN else 11,s.vel.normalized()*6)
+				impact = true
+				break
+		if impact: _vfx("blast",s.pos,s.type,1.0)
+	else:
+		for e in enemies.values():
+			if e.hp<=0: continue
+			var center = e.pos+Vector3.UP*Rules.SIZE[e.type]
+			var point = Geometry3D.get_closest_point_to_segment(center,start,s.pos)
+			if center.distance_squared_to(point)<pow(0.8*Rules.SIZE[e.type]+0.3,2):
+				s.pos = point
+				impact = true
+				break
+		if impact:
+			s.pos.y = maxf(s.pos.y,ground+0.1)
+			_impact(s.type,s.pos,s.power,s.caster)
+	if impact: shots.erase(s.id)
+
+func _impact(spell:int,pos:Vector3,power:float,caster:int):
+	var radius:float = Rules.RADIUS[spell]
+	var damage:float = power*Rules.POWER[spell]
+	var ignite = false
+	var arc = []
+	var shards = []
+	_vfx("blast",pos,spell,radius)
+	if spell==Rules.GAS or spell==Rules.GREASE:
+		_field(spell,pos,power)
+	if spell==Rules.FIRE:
+		for f in fields.values():
+			if f.type==Rules.GREASE and f.pos.distance_to(pos)<=radius+f.radius:
+				f.type = Rules.INFERNO
+				f.power = maxf(f.power,power)
+				f.life = 3.5
+				f.tick = 0
+				ignite = true
+	for e in enemies.values():
+		if e.hp<=0 or (e.pos+Vector3.UP*Rules.SIZE[e.type]).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
+		var hit = damage
+		if e.ice>0 and spell!=Rules.SNOW:
+			e.ice = 0.0
+			hit += 27*power
+			shards.append(e.pos)
+		match spell:
+			Rules.FIRE:
+				if e.oil>0:
+					ignite = true
+					hit *= 2
+					e.oil = 0
+					e.burn = 3.0
+					e.heat = power*14
+			Rules.GREASE: e.oil = 4.0
+			Rules.WATER: e.wet = 5.0
+			Rules.SHOCK:
+				if e.wet>0:
+					e.wet = 0
+					hit *= 3
+					arc.append(e)
+			Rules.SNOW:
+				e.ice = 3.2 if e.wet>0 else 1.65
+			Rules.GAS:
+				e.toxic = 3.0
+				e.venom = power*8
+		_damage(e,hit,pos)
+	if ignite: events.append(["combo","FLAMBÉ!",pos])
+	if spell==Rules.FIRE and (caster>=0 or ignite):
+		for id in game.players:
+			var p = game.players[id]
+			var delta = p.position-pos
+			if p.hp>0 and delta.length()<3.6 and delta.y>=-0.7 and p.velocity.y<12:
+				game.boost(id,_flat(delta).normalized()*8+Vector3.UP*(18-p.velocity.y))
+	if not arc.is_empty():
+		events.append(["combo","HIGH VOLTAGE! ×3",pos])
+		_chain(arc,damage)
+	if not shards.is_empty():
+		events.append(["combo","SHATTER!",pos])
+		for point in shards.slice(0,5):
+			_vfx("shard",point+Vector3.UP,Rules.SNOW,3)
+			for e in enemies.values():
+				var dist = point.distance_to(e.pos)
+				if dist>0 and dist<3.4: _damage(e,power*14,point)
+
+func _damage(e,amount:float,from:Vector3):
+	e.hp -= amount
+	e.flash = 0.1
+	if e.type<Rules.BILL and e.wind<=0 and e.ice<=0:
+		e.push = _flat(e.pos-from).normalized()*4/Rules.SIZE[e.type]
+
+func _chain(hit:Array,damage:float):
+	var start = hit[0].pos+Vector3.UP
+	for hop in 6:
+		var target = null
+		var best = 8.0
+		for e in enemies.values():
+			if e.hp<=0 or e in hit: continue
+			var d = start.distance_to(e.pos+Vector3.UP)
+			if d<best:
+				best = d
+				target = e
+		if not target: break
+		_damage(target,damage*(3 if target.wet>0 else 1),start)
+		target.wet = 0
+		var end = target.pos+Vector3.UP
+		_vfx("arc",start,Rules.SHOCK,1,end)
+		start = end
+		hit.append(target)
+
+func _field(type:int,pos:Vector3,power:float,face:=0.0):
+	if fields.size()>=MAX_FIELDS:
+		for f in fields.values():
+			if f.type!=Rules.FIRE_WAVE:
+				fields.erase(f.id)
+				break
+	var id = _id()
+	var wave = type==Rules.FIRE_WAVE
+	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
+		"radius":1.0 if wave else Rules.RADIUS[Rules.GREASE if type==Rules.INFERNO else type],
+		"life":3.0 if wave else 4.2,"tick":0.0,"hit":{}}
+
+func _field_step(f,dt:float):
+	f.life -= dt
+	if f.life<=0:
+		fields.erase(f.id)
+		return
+	if f.type==Rules.FIRE_WAVE:
+		f.radius += dt*13
+		for id in game.players:
+			var diff = game.players[id].position-f.pos
+			var delta = _flat(diff)
+			if f.hit.has(id) or diff.y>1.4 or absf(delta.length()-f.radius)>0.95: continue
+			if delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))>cos(Rules.GAP): continue
+			game.hurt(id,20,delta.normalized()*10+Vector3.UP*5)
+			f.hit[id] = true
+		return
+	f.tick -= dt
+	if f.tick>0: return
+	f.tick = 0.32
+	for e in enemies.values():
+		if e.pos.distance_squared_to(f.pos)>f.radius*f.radius: continue
+		if f.type==Rules.GREASE: e.oil = 3.0
+		elif f.type==Rules.GAS:
+			e.toxic = 2.8
+			e.venom = 9*f.power
+		else:
+			e.burn = 2.25
+			e.heat = 16*f.power
+
+func _die(e):
+	enemies.erase(e.id)
+	kills += 1
+	var boss = e.id==boss_id
+	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
+	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
+	if boss or kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
+	if boss:
+		boss_name = ""
+		boss_ratio = 0
+		boss_id = -1
+		if e.final and not game.endless: game.win()
+
+func _drop(pos:Vector3,type:int,amount:int):
+	if drops.size()>=MAX_DROPS:
+		for item in drops.values():
+			if item.type==Rules.XP:
+				game.award(item.amount)
+				drops.erase(item.id)
+				break
+		if drops.size()>=MAX_DROPS: return
+	var id = _id()
+	drops[id] = {"id":id,"pos":pos+Vector3.UP*0.48,"type":type,"amount":amount,"age":0.0}
+
+func _collect(item,dt:float):
+	item.age += dt
+	var id = _nearest(item.pos)
+	if id<0: return
+	var p = game.players[id]
+	var target = p.position+Vector3.UP*0.7
+	var distance = item.pos.distance_to(target)
+	if item.type==Rules.HEART and p.hp>=p.max_hp:
+		if item.age>24: drops.erase(item.id)
+		return
+	if distance<8 or item.age>8: item.pos = item.pos.move_toward(target,dt*24)
+	if distance<1.15:
+		if item.type==Rules.XP: game.award(item.amount)
+		else: p.hp = minf(p.max_hp,p.hp+20)
+		drops.erase(item.id)
+		_vfx("pickup",target,item.type,0.45)
+
+# Each group has a fixed stride. Coordinates use half floats (about 3 cm
+# precision at the edge of the park). Only the host needs HP and damage timers.
+const STRIDE = [15,15,13,9]
+
+func snapshot() -> Array:
+	var data = [kills,boss_name,boss_ratio,manual_cooldowns.duplicate()]
+	var groups = [enemies,shots,fields,drops]
+	for k in 4:
+		var buf = PackedByteArray()
+		buf.resize(groups[k].size()*STRIDE[k])
+		var i = 0
+		for obj in groups[k].values():
+			buf.encode_u16(i,obj.id)
+			buf[i+2] = obj.type
+			buf.encode_half(i+3,obj.pos.x)
+			buf.encode_half(i+5,obj.pos.y)
+			buf.encode_half(i+7,obj.pos.z)
+			match k:
+				0:
+					buf.encode_half(i+9,obj.face)
+					buf[i+11] = obj.action
+					buf.encode_half(i+12,obj.wind)
+					var mask = 0
+					for b in 6:
+						if obj[STATUS[b]]>0: mask |= 1<<b
+					buf[i+14] = mask
+				1:
+					buf.encode_half(i+9,obj.vel.x)
+					buf.encode_half(i+11,obj.vel.y)
+					buf.encode_half(i+13,obj.vel.z)
+				2:
+					buf.encode_half(i+9,obj.face)
+					buf.encode_half(i+11,obj.radius)
+			i += STRIDE[k]
+		data.append(buf)
+	return data
+
+const STATUS = ["wet","oil","ice","toxic","burn","flash"]
+
+func apply_snapshot(data:Array):
+	if game.host: return
+	kills = data[0]
+	boss_name = data[1]
+	boss_ratio = data[2]
+	manual_cooldowns = data[3]
+	var groups = [enemies,shots,fields,drops]
+	for k in 4:
+		var buf:PackedByteArray = data[k+4]
+		var group:Dictionary = groups[k]
+		var fresh = {}
+		for i in range(0,buf.size(),STRIDE[k]):
+			var id = buf.decode_u16(i)
+			var pos = Vector3(buf.decode_half(i+3),buf.decode_half(i+5),buf.decode_half(i+7))
+			var obj = group.get(id,{"id":id,"pos":pos})
+			obj.type = buf[i+2]
+			obj.goal = pos
+			match k:
+				0:
+					obj.face = buf.decode_half(i+9)
+					obj.action = buf[i+11]
+					obj.wind = buf.decode_half(i+12)
+					for b in 6: obj[STATUS[b]] = buf[i+14] & (1<<b)
+				1: obj.vel = Vector3(buf.decode_half(i+9),buf.decode_half(i+11),buf.decode_half(i+13))
+				2:
+					obj.face = buf.decode_half(i+9)
+					obj.radius = buf.decode_half(i+11)
+			fresh[id] = obj
+		group.clear()
+		group.merge(fresh)
+	enemy_count = enemies.size()
