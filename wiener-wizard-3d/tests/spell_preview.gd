@@ -38,6 +38,8 @@ func _run():
 		var pos:Vector3 = target+offset
 		pos.y = park.ground_height(pos)
 		combat._spawn(R.BRUTE,pos).face = PI
+	# The preview skips the normal movement tick. Index its stationary targets once.
+	combat._index_enemies(combat.enemies.values())
 	var origin := wizard.position+Vector3.UP*1.17
 	var aim := (target+Vector3.UP*1.15-origin).normalized()
 	var casts := {62:R.WATER,157:R.WATER,194:R.SNOW} if lightning else CASTS

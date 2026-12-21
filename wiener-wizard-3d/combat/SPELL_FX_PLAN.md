@@ -2,7 +2,7 @@
 
 ## Running the first implementation
 
-From the repository root, run the preview with the Godot 4.6.1 executable in `GODOT`.
+From the repository root, run the preview with the Godot 4.8 executable in `GODOT`.
 
 ```sh
 "$GODOT" --path wiener-wizard-3d --script tests/spell_preview.gd
@@ -93,7 +93,7 @@ Add a session-owned `SpellFX` child to [Parade](parade.gd). Use its existing `dr
 
 ## Performance and verification
 
-Reserve capacity for shot heads, active boundaries and gameplay cues. Keep spell decoration out of the shared crowd and warning batches. Start from the existing limits of 96 shots, 30 fields and 88 enemies. Bound trail samples, active bursts and transparent screen coverage. Drop distant wisps and extra sparks first, then shorten trails. Count dropped layers and peak usage in the preview. Add flipbooks, smoke and lights only where captures show a readability benefit.
+Reserve capacity for shot heads, active boundaries and gameplay cues. Keep spell decoration out of the shared crowd and warning batches. Allow for 96 shots, 30 fields and 384 enemies. Bound trail samples, active bursts and transparent screen coverage. Drop distant wisps and extra sparks first, then shorten trails. Count dropped layers and peak usage in the preview. Add flipbooks, smoke and lights only where captures show a readability benefit.
 
 For each runtime change, take fresh three-trial CPU and rendered 1080p or 800p baselines before editing. Extend [combat tests](test_combat.gd) for the handoff cases, pool saturation, cleanup, and unchanged simulation results with FX enabled or disabled. Run `python3 tools/ww.py check --network` and repeat both profiles against their matching baselines. Follow the [benchmark guide](../../benchmarks/README.md) and keep the preview outside timed scenarios.
 
