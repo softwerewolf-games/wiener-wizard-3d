@@ -1,5 +1,7 @@
 extends Node
 
+const SFX_ENABLED := false
+
 # Each note sweeps from the first frequency to the second in the given milliseconds.
 const NOTES = {
 	"move": [[520,710,52]],
@@ -21,6 +23,8 @@ var voices := {}
 var last := {}
 
 func _ready():
+	if not SFX_ENABLED:
+		return
 	var noise := RandomNumberGenerator.new()
 	noise.seed = 174
 	for cue in NOTES:

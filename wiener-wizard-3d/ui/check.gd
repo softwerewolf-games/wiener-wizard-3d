@@ -142,9 +142,10 @@ func _exercise():
 	mode = "playing"
 	paused = true
 	await _frame("pause",5)
-	for cue in ui.audio.voices:
+	for cue in ui.audio.NOTES:
 		ui.play_sound(cue)
-		assert(ui.audio.voices[cue].stream.get_length()>0.04)
+	assert(ui.audio.voices.is_empty())
+	assert(ui.audio.get_child_count() == 0)
 	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
 	await create_timer(1.1).timeout
 	ui.queue_free()
