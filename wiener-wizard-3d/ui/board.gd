@@ -9,8 +9,42 @@ var c: Vector2
 var last_hp := 0.0
 var hurt := 0.0
 
-func _draw():
+const UPGRADE_SIZE := Vector2(1050,403)
+const CARD_LIFT := 8.0
+
+func _pause_size() -> Vector2:
+	return Vector2(620,520 if game.steam.active else 436)
+
+# A press can arrive between a state change and the next canvas draw.
+# Use the same rectangles for input and painting throughout that transition.
+func layout_overlay():
 	actions.clear()
+	if ui.page=="upgrade":
+		var p := (size-UPGRADE_SIZE)*0.5
+		for i in game.choices.size():
+			actions.append({"rect":Rect2(p.x+41+i*327,p.y+161,312,191),"action":"pick"+str(i)})
+	elif ui.page=="pause":
+		var x := size.x*0.5-205
+		var y := (size.y-_pause_size().y)*0.5
+		if game.steam.active:
+			actions.append({"rect":Rect2(x-30,y+203,221,54),"action":"copy","label":"Copy code","symbol":""})
+			actions.append({"rect":Rect2(x+223,y+203,221,54),"action":"invite","label":"Invite friends","symbol":""})
+			y += 82
+		actions.append({"rect":Rect2(x,y+192,410,52),"action":"resume","label":"Resume","symbol":"solo"})
+		actions.append({"rect":Rect2(x,y+260,410,52),"action":"guide","label":"How to play","symbol":"guide"})
+		actions.append({"rect":Rect2(x,y+328,410,52),"action":"leave","label":"End session" if game.kind=="host" else "Leave run","symbol":"quit"})
+
+func action_at(point:Vector2) -> int:
+	for i in actions.size():
+		var r:Rect2 = actions[i].rect
+		if ui.page=="upgrade" and ui.focus==i:
+			# Keep the bottom edge clickable when hovering lifts the card.
+			r = r.grow_side(SIDE_TOP,CARD_LIFT)
+		if r.has_point(point): return i
+	return -1
+
+func _draw():
+	if ui.page not in ["upgrade","pause"]: actions.clear()
 	c = size*0.5
 	match ui.page:
 		"menu": _title()
@@ -28,9 +62,13 @@ func _draw():
 		centered(ui.toast,c.x,y,20,PAPER,width-25)
 
 func _button(id: String,label: String,r: Rect2,symbol := "",mini := false):
-	var active: bool = actions.size()==ui.focus
-	var pushed: bool = actions.size()==ui.pressed
 	actions.append({"rect":r,"action":id})
+	_paint_button(actions.size()-1,label,symbol,mini)
+
+func _paint_button(index:int,label:String,symbol:String,mini:=false):
+	var r:Rect2 = actions[index].rect
+	var active:bool = index==ui.focus
+	var pushed:bool = index==ui.pressed
 	var depth := 5.0 if not mini else 3.0
 	if active and not mini: r = r.grow(2)
 	box(Rect2(r.position+Vector2(0,depth),r.size),INK,15)
@@ -123,18 +161,15 @@ func _dialog():
 			_button("exit","Quit game",Rect2(x,c.y+43,410,54),"quit")
 		"pause":
 			var online:bool = game.steam.active
-			var p := _panel(620,520 if online else 436,"Paused" if game.kind=="solo" else "Run in progress")
+			var panel := _pause_size()
+			var p := _panel(panel.x,panel.y,"Paused" if game.kind=="solo" else "Run in progress")
 			_note("Survive for 20 minutes and beat the final boss." if game.kind=="solo" else "Co-op keeps running while this menu is open.",p.y+119)
 			if online:
 				centered(game.steam.code,c.x,p.y+165,30,MINT,485)
-				_button("copy","Copy code",Rect2(x-30,p.y+203,221,54))
-				_button("invite","Invite friends",Rect2(x+223,p.y+203,221,54))
-				p.y+=82
 			elif game.kind=="host":
 				_note("LAN   "+ui.lan+"   •   UDP 28462" if ui.lan else "Hosting on UDP 28462",p.y+155,490,MINT)
-			_button("resume","Resume",Rect2(x,p.y+192,410,52),"solo")
-			_button("guide","How to play",Rect2(x,p.y+260,410,52),"guide")
-			_button("leave","End session" if game.kind=="host" else "Leave run",Rect2(x,p.y+328,410,52),"quit")
+			for i in actions.size():
+				_paint_button(i,actions[i].label,actions[i].symbol)
 		"victory","defeat":
 			var won: bool = ui.page=="victory"
 			var p := _panel(640,444,"Well done!" if won else "You’re toast!")
@@ -191,14 +226,13 @@ func _guide():
 	_button("back","Back",Rect2(c.x-134,p.y+606,268,47),"back")
 
 func _upgrades():
-	var p := _panel(1050,403,"Level up!")
+	var p := _panel(UPGRADE_SIZE.x,UPGRADE_SIZE.y,"Level up!")
 	_note("Pick one upgrade",p.y+115)
 	for i in game.choices.size():
 		var data = game.choices[i]
-		var r := Rect2(p.x+41+i*327,p.y+161,312,191)
+		var r:Rect2 = actions[i].rect
 		var selected: bool = ui.focus==i
-		actions.append({"rect":r,"action":"pick"+str(i)})
-		if selected: r.position.y -= 8
+		if selected and ui.pressed!=i: r.position.y -= CARD_LIFT
 		box(Rect2(r.position+Vector2(0,7),r.size),INK,17)
 		box(r,GOLD if selected else PAPER,17,4)
 		var center := r.get_center()

@@ -40,6 +40,8 @@ func setup(owner_game):
 	address.add_theme_font_override("font",board.body)
 	address.add_theme_font_size_override("font_size",23)
 	address.text_submitted.connect(func(_value): _activate("connect"))
+	get_viewport().size_changed.connect(_resize_board)
+	_resize_board()
 	_sync()
 
 func show_message(message: String):
@@ -53,12 +55,16 @@ func _process(dt):
 	if not game: return
 	lifetime = maxf(0,lifetime-dt)
 	_sync()
+	board.t += dt
+	board.queue_redraw()
+
+func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size
+	if viewport.x<=0 or viewport.y<=0: return
 	var zoom := minf(1.2,minf(viewport.x/1230.0,viewport.y/810.0))
 	board.scale = Vector2.ONE*zoom
 	board.size = viewport/zoom
-	board.t += dt
-	board.queue_redraw()
+	if page in ["pause","upgrade"]: board.layout_overlay()
 
 func _sync():
 	var state: String = game.mode
@@ -67,6 +73,9 @@ func _sync():
 		elif game.paused: state = "pause"
 		elif not game.choices.is_empty(): state = "upgrade"
 	if section == state: return
+	# Command-line hosts skip the host screen. Avoid network queries on pause.
+	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
+		lan = _local_address()
 	section = state
 	if state=="victory": play_sound("victory")
 	if state=="defeat": play_sound("down")
@@ -74,7 +83,7 @@ func _sync():
 
 func _open(next: String, initial := 0):
 	page = next
-	board.actions.clear()
+	board.layout_overlay()
 	pressed = -1
 	focus = initial
 	if page=="menu": host_password = ""
@@ -88,8 +97,7 @@ func _open(next: String, initial := 0):
 	if address.visible and not pad:
 		address.grab_focus()
 		address.select_all()
-	if page == "host" or (page == "pause" and game.kind == "host"):
-		lan = _local_address()
+	if page=="host": lan = _local_address()
 
 func _local_address() -> String:
 	for ip in IP.get_local_addresses():
@@ -192,12 +200,9 @@ func _input(event):
 		pad = false
 	if page=="playing": return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
-		var loc: Vector2 = event.position/board.scale
-		var hit := -1
-		for i in board.actions.size():
-			if board.actions[i].rect.has_point(loc): hit = i
+		var hit:int = board.action_at(event.position/board.scale)
 		if event is InputEventMouseMotion:
-			if event.relative.length_squared()>0: _highlight(hit)
+			if not pad or event.relative.length_squared()>0: _highlight(hit)
 		elif event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				pressed = hit
