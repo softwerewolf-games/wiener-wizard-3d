@@ -51,7 +51,6 @@ var _air_jump := 1
 var _dash_time := 0.0
 var dash_cooldown := 0.0
 var _slide_cooldown := 0.0
-var _casting := false
 var _costume
 var _effects
 var _last_vy := 0.0
@@ -77,7 +76,7 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	add_child(collider)
 	_costume = COSTUME.new()
 	add_child(_costume)
-	_costume.build(game.colors[color_index], preview)
+	_costume.build(game.colors[color_index], shape)
 	if preview:
 		yaw = PI
 		_costume.rotation.y = yaw
@@ -188,7 +187,6 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	if Vector2(aim.x, aim.z).length_squared() > 0.0001:
 		yaw = atan2(-aim.x, -aim.z)
 	var alive := hp > 0
-	_casting = alive and cmd.cast
 	var move: Vector2 = cmd.move if alive else Vector2.ZERO
 	var wish := Vector3(move.x, 0, move.y).rotated(Vector3.UP, yaw)
 	var flat := Vector3(velocity.x, 0, velocity.z)
@@ -275,7 +273,7 @@ func _recover() -> void:
 		velocity -= normal * maxf(0, velocity.dot(normal) + 1.5)
 
 func wand_tip() -> Vector3:
-	return _costume.wand_tip()
+	return global_position + Vector3.UP * 1.3 + aim * 0.55
 
 func _camera_step(delta: float, speed: float) -> void:
 	var view := _view_basis()
@@ -300,7 +298,6 @@ func _process(delta: float) -> void:
 	if local:
 		if not game.controls_enabled():
 			_clear_edges()
-			_casting = false
 		_camera_step(delta, Vector2(velocity.x, velocity.z).length())
 	if not preview and game.paused and game.kind == "solo":
 		return
@@ -308,10 +305,9 @@ func _process(delta: float) -> void:
 		var landed := _last_vy < -3.0 and absf(velocity.y) < 0.6
 		if landed:
 			_effects.burst(global_position, false)
-			_costume.squash = 1.0
 		_last_vy = velocity.y
 		_effects.step(delta, velocity, sliding, hp > 0)
 		if hp < _last_hp:
 			_costume.hurt = 1.0
 		_last_hp = hp
-	_costume.animate(delta, yaw, aim, velocity, sliding, _casting, hp <= 0, Book.SPELLS[selected].style)
+	_costume.animate(delta, yaw, hp <= 0)

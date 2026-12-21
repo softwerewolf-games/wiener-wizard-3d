@@ -204,8 +204,8 @@ func _crowd():
 		if e.pos.length()<4: nearby += 1
 	_check(damage.has(1) and nearby<Director.MAX_MOBS/2,"front row attacks without collapsing the horde")
 	var parade = combat.parade
-	var walkers = parade.batches[parade.WALKERS+R.GRUNT]
-	_check(walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
+	var walkers = parade.batches[parade.CAPSULE]
+	_check(walkers.mesh is CapsuleMesh and walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
 	for e in combat.enemies.values():
 		e.action = R.BITE
 		e.wind = 0.25

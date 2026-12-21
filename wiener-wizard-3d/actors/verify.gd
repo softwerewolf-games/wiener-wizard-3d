@@ -56,6 +56,7 @@ func _start() -> void:
 	preview.setup(self,1,0,false)
 	preview._process(1.0 / 60)
 	_test(preview.camera == null and preview._costume.visible and -preview._costume.basis.z.z > 0,"menu faces +Z and leaves camera alone")
+	_test(preview._costume.mesh is CapsuleMesh and preview._costume.material_override.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,"flat capsule preview")
 	preview.queue_free()
 	mode = "playing"
 	player = PLAYER.new()

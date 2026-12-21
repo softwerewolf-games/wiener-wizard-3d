@@ -58,8 +58,8 @@ func _run():
 		await physics_frame
 		var dir := scene._rad(Park.LONG_TRACK.x)
 		if i==32:
-			if not _check_routes() or scene.wheel.rotation.z<=0.01:
-				printerr("Arena route or animation test failed")
+			if not _check_routes() or scene.lights.position.y<=0.24 or scene.lights.multimesh.instance_count!=51:
+				printerr("Arena route or launch pad effect test failed")
 				quit(1)
 				return
 			if not player.is_on_floor() or absf(player.position.y)>0.03:
