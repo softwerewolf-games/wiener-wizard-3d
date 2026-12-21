@@ -7,7 +7,7 @@ const DIRECTOR = preload("res://combat/director.gd")
 const UI = preload("res://ui/interface.gd")
 const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "auto_spell", "auto_extra", "level", "xp", "pending", "revive"]
 const SPAWNS = [-3.0, -1.0, 1.0, 3.0]
-var spells = ["Chili Blast", "Fryer Grease", "Hotdog Water", "Shock Mustard", "Snow Cone", "Expired Kraut"]
+const Book = preload("res://combat/spellbook.gd")
 var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
 var players := {}
 var order := []
@@ -301,7 +301,7 @@ func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,ca
 	if seq <= last_input.get(id,[0,0])[0]: return
 	last_input[id] = [seq,frame]
 	var prev = inputs.get(id,{})
-	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":cast,"spell":clampi(spell,0,5)}
+	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":cast,"spell":clampi(spell,0,Book.SPELLS.size()-1)}
 
 func _snapshot_roster() -> Dictionary:
 	var roster = {}
@@ -410,6 +410,7 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
 	var p = players[id]
 	if p.hp <= 0: return
 	p.hp = maxf(0,p.hp-amount)
+	combat.arsenal.on_hurt(combat,id,p)
 	invulnerable[id] = elapsed + 0.45
 	if impulse: boost(id,impulse)
 	if id == me: sound("hit" if p.hp > 0 else "down")
@@ -460,7 +461,10 @@ func _offer(id):
 	pool.resize(3)
 	if p.auto_extra < 0:
 		var extra = [1,0,3,2,2,0][p.auto_spell]
-		pool[0] = {"key":"extra","title":spells[extra],"description":"Add a second automatic spell","spell":extra}
+		pool[0] = {"key":"extra","title":Book.SPELLS[extra].title,"description":"Add a second automatic spell","spell":extra}
+	if p.selected>=Book.CLEAVE and p.selected!=p.auto_extra:
+		pool[1] = {"key":"extra","title":Book.SPELLS[p.selected].title,
+			"description":"Equip in second auto slot","spell":p.selected}
 	offers[id] = pool
 	invulnerable[id] = maxf(elapsed+3,invulnerable.get(id,0))
 	if id == me: _present(pool)
@@ -548,6 +552,8 @@ func _bot_command(p):
 	c.dash = frame%100==35
 	c.slide = frame%100>80
 	c.spell = int(test_clock*1.6)%6
+	if kind=="join" and test_clock>4:
+		c.spell = [Book.STORM_RANGED,Book.FROST_PIERCE,Book.FLAME_BEAM,Book.FERMENT][int(test_clock+slot(me))%4]
 	return c
 
 func _test(dt):

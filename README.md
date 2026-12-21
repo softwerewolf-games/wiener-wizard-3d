@@ -46,20 +46,22 @@ The host runs the simulation. Leaving as host ends the session. Co-op keeps runn
 
 ## First run
 
-Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **1–6**, **Q/E** or the wheel to switch spells. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it.
+Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **Tab / Shift+Tab** to browse the [61-spell book](wiener-wizard-3d/combat/SPELL_ROSTER.md). Use **1–6**, **Q/E** or the wheel to switch spells on that page. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it. Select a spell outside the Classics page before leveling to get an offer to equip it in the second automatic slot.
 
 Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
 | Cast | Result |
 |---|---|
 | Fryer Grease → Chili Blast | Ignite the slick and burn the crowd |
-| Hotdog Water → Shock Mustard | Triple damage on soaked targets and chain lightning |
+| Hotdog Water → Shock Mustard | Each soaked target takes triple lightning damage and dries off |
 | Hotdog Water → Snow Cone | A longer freeze |
-| Snow Cone → a different spell | Shatter frozen enemies for extra damage |
+| Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
 | Chili Blast at your feet | Launch yourself and nearby allies without friendly damage |
 
-Teammates can complete each other's combinations. Hunt for three chests marked with spinning stars on the ramps. Each grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+**Shock Mustard** casts instant chain lightning. Aim at the first enemy or let the spell pick the nearest one within 27 metres. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+
+Teammates can complete each other's combinations. Hunt for three chests marked with spinning stars on the ramps. Each grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile (or a second chain to unstruck enemies), Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 

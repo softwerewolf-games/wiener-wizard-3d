@@ -7,7 +7,6 @@ var mode := "menu"
 var players := {}
 var order := [1,2,3,4]
 var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
-var spells := ["Chili Blast","Fryer Grease","Hotdog Water","Shock Mustard","Snow Cone","Expired Kraut"]
 var combat := {"manual_cooldowns":{1:0.21},"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
 var choices := []
 var me := 1
@@ -99,6 +98,10 @@ func _exercise():
 	await _frame("menu",5)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
+	for page in preload("res://combat/spellbook.gd").PAGES:
+		players[1].selected = page.start+page.count-1
+		await _frame("playing",0)
+	players[1].selected = 1
 	elapsed = 4
 	combat.boss_name = ""
 	await _frame("playing",0)
