@@ -24,3 +24,6 @@ environment/defaults/default_clear_color=Color(0.35,0.72,0.86,1)
 
 [physics]
 common/physics_ticks_per_second=60
+
+[steam]
+app_id=480

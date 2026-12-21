@@ -77,38 +77,59 @@ func _dialog():
 	var x := c.x-205
 	match ui.page:
 		"host":
-			var p := _panel(620,480,"Host co-op")
-			_note("Up to 4 wizards   •   UDP 28462",p.y+125)
-			_note("Share your LAN address with friends.",p.y+172)
-			centered(ui.lan if ui.lan else "Use your local IP address",c.x,p.y+216,30,MINT)
-			_note("The run starts now. Friends can join mid-run.",p.y+265)
-			_button("start","Start hosting",Rect2(x,p.y+306,410,56),"host")
-			_button("back","Back",Rect2(x,p.y+380,410,56),"back")
-		"join":
-			var p := _panel(600,636 if ui.pad else 410,"Join co-op")
-			_note("Host address   •   UDP 28462",p.y+120)
-			var r := Rect2(x,p.y+153,410,54)
+			var p := _panel(640,564,"Host co-op")
+			_note("Invite up to three friends with a Steam code.",p.y+124)
+			_button("steam","Create Steam lobby",Rect2(x,p.y+163,410,58),"host")
+			_button("host_password","Edit Steam password" if ui.host_password else "Set password (optional)",Rect2(x,p.y+240,410,52))
+			_note("LAN   •   "+ui.lan if ui.lan else "Local network   •   UDP 28462",p.y+340,510,MINT)
+			_button("start","Host on LAN",Rect2(x,p.y+372,410,56),"host")
+			_button("back","Back",Rect2(x,p.y+448,410,56),"back")
+		"join","password","host_password":
+			var editing:bool = ui.page=="host_password"
+			var p := _panel(680,690 if ui.keypad else 410,"Steam password" if ui.address.secret else "Join co-op")
+			var hint := "Leave blank to allow anyone with the code." if editing else "Enter the password from your host."
+			_note(hint if ui.address.secret else "Steam join code or LAN address",p.y+120)
+			var r := Rect2(x-56,p.y+153,522,54)
 			box(r,PAPER,13,4,MINT if ui.address.has_focus() else INK)
 			ui.address.position = r.position+Vector2(15,5)
 			ui.address.size = r.size-Vector2(30,10)
-			_button("connect","Connect",Rect2(x,p.y+237,410,53),"join")
+			_button("connect","Save" if editing else "Connect",Rect2(x,p.y+237,410,53),"join")
 			_button("back","Back",Rect2(x,p.y+306,410,53),"back")
 			if ui.keypad:
-				for i in 12:
-					var ch: String = ["1","2","3","4","5","6","7","8","9",".","0","DEL"][i]
-					_button("delete" if i==11 else "key"+ch,ch,Rect2(x+(i%3)*140,p.y+380+floori(i/3.0)*55,130,44),"",true)
+				for i in 35:
+					var ch: String = ui.KEYS[i] if i<33 else ("DEL" if i==33 else "Paste")
+					_button(("key"+ch) if i<33 else ("delete" if i==33 else "paste"),ch,Rect2(c.x-286+(i%7)*83,p.y+375+floori(i/7.0)*54,74,43),"",true)
+			else:
+				_button("paste","Paste",Rect2(x+222,p.y+237,90,53),"",true)
 		"connecting":
 			_panel(560,290,"Connecting"+".".repeat(int(t*3)%4))
-			_note("Waiting for the host",c.y-7)
+			_note("Starting the Steam host" if game.host else "Waiting for the host",c.y-7)
 			_button("leave","Cancel",Rect2(x,c.y+44,410,55),"back")
+		"lobby":
+			var p := _panel(660,493,"Steam co-op")
+			_note("Wizards ready   •   %d / 4"%game.lobby_count,p.y+125)
+			centered(game.steam.code,c.x,p.y+187,40,MINT,540,4)
+			_button("copy","Copy code",Rect2(x-30,p.y+238,221,54))
+			_button("invite","Invite friends",Rect2(x+223,p.y+238,221,54))
+			if game.host:
+				_button("launch","Start run",Rect2(x,p.y+320,410,55),"solo")
+			else:
+				_note("Waiting for the host to start",p.y+346)
+			_button("leave","Leave lobby",Rect2(x,p.y+391,410,55),"back")
 		"quit":
 			_panel(560,296,"Leave the fair?")
 			_button("back","Stay",Rect2(x,c.y-30,410,54),"back")
 			_button("exit","Quit game",Rect2(x,c.y+43,410,54),"quit")
 		"pause":
-			var p := _panel(600,436,"Paused" if game.kind=="solo" else "Run in progress")
+			var online:bool = game.steam.active
+			var p := _panel(620,520 if online else 436,"Paused" if game.kind=="solo" else "Run in progress")
 			_note("Survive for 20 minutes and beat the final boss." if game.kind=="solo" else "Co-op keeps running while this menu is open.",p.y+119)
-			if game.kind=="host":
+			if online:
+				centered(game.steam.code,c.x,p.y+165,30,MINT,485)
+				_button("copy","Copy code",Rect2(x-30,p.y+203,221,54))
+				_button("invite","Invite friends",Rect2(x+223,p.y+203,221,54))
+				p.y+=82
+			elif game.kind=="host":
 				_note("LAN   "+ui.lan+"   •   UDP 28462" if ui.lan else "Hosting on UDP 28462",p.y+155,490,MINT)
 			_button("resume","Resume",Rect2(x,p.y+192,410,52),"solo")
 			_button("guide","How to play",Rect2(x,p.y+260,410,52),"guide")

@@ -1,0 +1,14 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.6"
+reloadable = false
+
+[libraries]
+macos = "res://net/native/libwizard_steam.dylib"
+linux.x86_64 = "res://net/native/libwizard_steam.so"
+windows.x86_64 = "res://net/native/wizard_steam.dll"
+
+[dependencies]
+macos = { "res://net/native/libsteam_api.dylib": "" }
+linux.x86_64 = { "res://net/native/libsteam_api.so": "" }
+windows.x86_64 = { "res://net/native/steam_api64.dll": "" }

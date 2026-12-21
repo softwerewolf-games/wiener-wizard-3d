@@ -14,6 +14,8 @@ var order := []
 var slots := {}
 var me := 1
 var host := true
+var steam = preload("res://net/steam_room.gd").new()
+var lobby_count := 1
 var kind := "solo"
 var mode := "menu"
 var duration := 1200.0
@@ -63,10 +65,19 @@ func _ready():
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(_failed)
 	multiplayer.server_disconnected.connect(_failed)
+	steam.setup(self)
 	for option in test_flags:
 		if option in ["--solo","--host","--join"]:
 			start_run(option.substr(2))
 			break
+
+func _process(_dt):
+	steam.update()
+
+func _exit_tree():
+	if steam.active:
+		if steam.peer: steam.peer.close()
+		steam.stop()
 
 func _show_preview():
 	menu_camera.current = true
@@ -115,19 +126,23 @@ func _begin():
 func _connected():
 	if mode != "connecting": return
 	_begin()
+	if steam.active: mode = "lobby"
 	_request_seat.rpc_id(1)
 
 func _failed():
 	if mode == "menu": return
+	var online = steam.active
 	leave()
-	toast("Connection lost. Check the host address and UDP port %d." % PORT)
+	toast("Steam connection failed. Check the code and available seats." if online else "Connection lost. Check the host address and UDP port %d." % PORT)
 
 func leave():
 	mode = "menu"
 	paused = false
-	if kind != "solo":
+	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	steam.stop()
+	lobby_count = 1
 	for p in players.values(): p.queue_free()
 	for d in [players,slots,inputs,last_input,targets,predictions,invulnerable,offers]: d.clear()
 	order.clear()
@@ -174,20 +189,46 @@ func _spawn(id:int,index:int):
 func _request_seat():
 	var id = multiplayer.get_remote_sender_id()
 	if not host or players.has(id): return
-	if mode != "playing" or players.size() >= 4:
+	if mode not in ["playing","lobby"] or players.size() >= 4:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
 	for i in 4:
 		if not slots.values().has(i):
 			_spawn(id,i)
+			if steam.active:
+				if mode=="lobby": _update_lobby()
+				else: _launch.rpc_id(id)
 			toast("Wizard %d joined!" % (i+1))
 			return
+
+func _update_lobby():
+	lobby_count = order.size()
+	for id in order:
+		if id!=1: _seats.rpc_id(id,lobby_count)
+
+@rpc("authority","reliable")
+func _seats(count:int):
+	lobby_count = count
+
+func launch_lobby():
+	if not host or mode!="lobby": return
+	for id in order:
+		if id!=1: _launch.rpc_id(id)
+	_launch()
+
+@rpc("authority","reliable")
+func _launch():
+	if mode!="lobby": return
+	mode = "playing"
+	connection_time = 0.0
+	_refresh_mouse()
 
 func _peer_left(id):
 	if not host or not players.has(id): return
 	players[id].queue_free()
 	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
 	order.erase(id)
+	if mode=="lobby": _update_lobby()
 	toast("A wizard left the run")
 
 func controls_enabled() -> bool:
@@ -201,7 +242,7 @@ func _input(event):
 		if mode == "playing":
 			paused = not paused
 			_refresh_mouse()
-		elif mode == "connecting": leave()
+		elif mode in ["connecting","password","lobby"]: leave()
 		get_viewport().set_input_as_handled()
 
 func resume():
@@ -214,9 +255,9 @@ func _idle(p) -> Dictionary:
 func _physics_process(dt):
 	if "--bot" in test_flags:
 		_test(dt)
-	if mode == "connecting" or (mode == "playing" and not players.has(me)):
+	if mode in ["connecting","password"] or (mode == "playing" and not players.has(me)):
 		connection_time += dt
-		if connection_time > 9: _failed()
+		if connection_time > (35 if steam.active else 9): _failed()
 		return
 	if mode != "playing" or ((paused or not choices.is_empty()) and kind == "solo"): return
 	frame += 1

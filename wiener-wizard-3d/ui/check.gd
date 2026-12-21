@@ -12,6 +12,8 @@ var combat := {"manual_cooldowns":{1:0.21},"boss_name":"Bill the Grillmaster •
 var choices := []
 var me := 1
 var host := true
+var steam := {"active":false, "code":"02G0-0000-00001"}
+var lobby_count := 3
 var endless := false
 var elapsed := 126.6
 var duration := 1200.0
@@ -78,16 +80,17 @@ func _exercise():
 	await _frame("menu",5)
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
-	await _frame("host",2)
+	await _frame("host",4)
 	_press(KEY_ESCAPE)
 	await _frame("menu",5)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
-	await _frame("join",14)
+	await _frame("join",37)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
 	assert(ui.address.text=="1")
+	ui.address.text = "127.0.0.1"
 	_pad(JOY_BUTTON_DPAD_UP)
 	_pad(JOY_BUTTON_DPAD_UP)
 	_pad(JOY_BUTTON_A)
@@ -122,12 +125,20 @@ func _exercise():
 	root.size = Vector2i(1024,768)
 	await _frame("menu",5)
 	ui._activate("join")
-	await _frame("join",2)
+	await _frame("join",3)
 	ui._activate("back")
 	ui._activate("guide")
 	await _frame("guide",1)
 	ui._activate("quit")
 	await _frame("quit",2)
+	steam.active = true
+	mode = "lobby"
+	await _frame("lobby",4)
+	host = false
+	await _frame("lobby",3)
+	mode = "playing"
+	paused = true
+	await _frame("pause",5)
 	for cue in ui.audio.voices:
 		ui.play_sound(cue)
 		assert(ui.audio.voices[cue].stream.get_length()>0.04)

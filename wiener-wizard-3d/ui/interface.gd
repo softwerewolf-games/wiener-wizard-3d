@@ -2,6 +2,8 @@ extends CanvasLayer
 
 const Board = preload("res://ui/board.gd")
 const Arcade = preload("res://ui/arcade.gd")
+const Code = preload("res://net/join_code.gd")
+const KEYS = "1234567890ABCDEFGHJKMNPQRSTVWXYZ."
 var game
 var board
 var audio
@@ -14,6 +16,7 @@ var pad := false
 var keypad := false
 var axes := [false,false]
 var lan := ""
+var host_password := ""
 var toast := ""
 var lifetime := 0.0
 
@@ -28,7 +31,7 @@ func setup(owner_game):
 	board.add_child(address)
 	address.visible = false
 	address.max_length = 253
-	address.placeholder_text = "127.0.0.1"
+	address.placeholder_text = "XXXX-XXXX-XXXXX"
 	address.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	address.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
 	address.add_theme_color_override("font_color",board.INK)
@@ -74,8 +77,14 @@ func _open(next: String, initial := 0):
 	board.actions.clear()
 	pressed = -1
 	focus = initial
-	keypad = pad and page=="join"
-	address.visible = page == "join"
+	if page=="menu": host_password = ""
+	address.visible = page in ["join","password","host_password"]
+	keypad = pad and address.visible
+	if address.secret: address.clear()
+	address.secret = page in ["password","host_password"]
+	address.max_length = 32 if address.secret else 253
+	address.placeholder_text = "Password" if address.secret else "XXXX-XXXX-XXXXX"
+	if page=="host_password": address.text = host_password
 	if address.visible and not pad:
 		address.grab_focus()
 		address.select_all()
@@ -94,22 +103,51 @@ func _activate(action: String):
 	pressed = -1
 	match action:
 		"solo": game.start_run("solo")
-		"host","join","guide","quit": _open(action)
+		"host","join","guide","quit","host_password": _open(action)
 		"back":
 			if page=="guide": _open(section,3 if section=="menu" else 1)
+			elif page=="host_password": _open("host",1)
+			elif page=="password": game.leave()
 			elif page=="join": _open("menu",2)
 			elif page=="quit": _open("menu",4)
 			else: _open("menu",1)
 		"exit": get_tree().quit()
+		"steam": game.steam.begin(true,"",host_password)
 		"start": game.start_run("host")
-		"connect": game.start_run("join",address.text.strip_edges())
+		"launch": game.launch_lobby()
+		"copy":
+			DisplayServer.clipboard_set(game.steam.code)
+			game.toast("Join code copied")
+		"invite": game.steam.invite()
+		"paste":
+			address.text = DisplayServer.clipboard_get().strip_edges()
+			address.caret_column = address.text.length()
+		"connect":
+			if page=="host_password":
+				host_password = address.text
+				_open("host")
+				return
+			if page=="password":
+				game.steam.submit_password(address.text)
+				_sync()
+				return
+			var entry := address.text.strip_edges()
+			if entry.is_valid_ip_address() or entry=="localhost":
+				game.start_run("join",entry)
+			elif Code.decode(entry)!=0:
+				game.steam.begin(false,entry)
+			else:
+				game.toast("Enter a Steam code or a LAN address.")
 		"resume": game.resume()
 		"leave": game.leave()
 		"endless": game.continue_endless()
 		"again":
 			var kind: String = game.kind
+			var steam_host:bool = game.steam.active
+			var password:String = game.steam.password
 			game.leave()
-			game.start_run(kind)
+			if steam_host: game.steam.begin(true,"",password)
+			else: game.start_run(kind)
 		"delete": address.text = address.text.left(-1)
 		_:
 			if action.begins_with("pick"):
@@ -129,12 +167,12 @@ func _step(direction: int,vertical: bool):
 	if board.actions.is_empty(): return
 	if keypad:
 		if vertical:
-			if focus<2: _highlight(11 if focus+direction<0 else focus+direction)
-			elif direction<0 and focus<5: _highlight(1)
-			elif direction>0 and focus>=11: _highlight(0)
-			else: _highlight(focus+direction*3)
+			if focus<2: _highlight(30 if focus+direction<0 else focus+direction)
+			elif direction<0 and focus<9: _highlight(1)
+			elif direction>0 and focus>=30: _highlight(0)
+			else: _highlight(focus+direction*7)
 		elif focus>=2:
-			_highlight(focus+posmod(focus-2+direction,3)-(focus-2)%3)
+			_highlight(focus+posmod(focus-2+direction,7)-(focus-2)%7)
 		else: _highlight(1-focus)
 	else:
 		_highlight(posmod(focus+direction,board.actions.size()))
@@ -148,7 +186,7 @@ func _input(event):
 		axes[event.axis] = true
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>0.6):
 		if address.has_focus(): address.release_focus()
-		if page=="join": keypad = true
+		if address.visible: keypad = true
 		pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
@@ -184,14 +222,14 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["guide","join","host","quit"]: _activate("back")
-		elif page=="connecting": _activate("leave")
+		if page in ["guide","join","host","quit","host_password","password"]: _activate("back")
+		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return
 	elif board.actions.is_empty(): return
 	elif key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_TAB]:
 		if address.has_focus(): address.release_focus()
-		elif page=="join" and key==KEY_UP and focus==0 and not pad:
+		elif address.visible and key==KEY_UP and focus==0 and not pad:
 			address.grab_focus()
 			address.select_all()
 		else: _step(-1 if key in [KEY_UP,KEY_LEFT,KEY_W,KEY_A] else 1,key in [KEY_UP,KEY_DOWN,KEY_W,KEY_S,KEY_TAB])

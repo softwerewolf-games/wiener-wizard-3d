@@ -28,8 +28,12 @@ jobs:
         run: |
           python tools/setup_godot.py
           python -c 'from tools.ww import engine; print("GODOT=" + engine())' >> "$GITHUB_ENV"
+      - name: Build native Steam extension
+        run: python tools/build_steam.py
       - name: Run unit and gameplay checks
         run: python tools/ww.py check --out artifacts/check
+      - name: Verify native Steam class registration
+        run: grep -F "PASS native Steam extension loaded" artifacts/check/tests-steam.txt
       - name: Four-process ENet smoke test
         if: runner.os == 'Linux'
         run: bash wiener-wizard-3d/tests/session.sh

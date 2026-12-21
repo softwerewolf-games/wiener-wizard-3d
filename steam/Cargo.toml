@@ -1,0 +1,15 @@
+[package]
+name = "wizard-steam"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+relay-test = []
+
+[dependencies]
+godot = { version = "=0.5.6", default-features = false, features = ["api-4-6"] }
+steamworks = "=0.13.1"

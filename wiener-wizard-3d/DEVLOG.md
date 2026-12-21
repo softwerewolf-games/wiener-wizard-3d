@@ -1,10 +1,26 @@
 # Wiener Wizard 3D
 
+## Steam co-op, December 21
+
+Added Boxel-style Steam server codes, optional passwords, four-seat waiting rooms, rich presence and invite handling. The host runs the server in-process. Solo and direct LAN remain available without Steam. See [Steam setup and verification](../steam/README.md).
+
+On an Apple M5 Ultra, four Godot processes filled a password-protected room over Steam's relay with anonymous test identities on App ID 480. All saw four players and reached at least level 4. Offline checks exercised wrong passwords, invite handling, late joins, seat reuse, disconnects and hosting again. The standard extension excludes the test client. The signed-in overlay and actual Steam launches still need a two-account test.
+
+Local benchmark medians across three trials per side, in milliseconds. These scenarios measure game workloads independently of live network latency.
+
+| Scenario | CPU tick p95 before → after | 800p frame p95 before → after |
+|---|---|---|
+| Movement | 0.103 → 0.104 | 3.677 → 3.703 |
+| Horde | 0.854 → 0.857 | 5.567 → 5.624 |
+| Squad | 1.593 → 1.598 | 8.404 → 8.291 |
+
+Both profiles passed budget and regression gates. Local reports live under `artifacts/steam-before`, `artifacts/steam-final`, `artifacts/steam-ui-before` and `artifacts/steam-ui-final`.
+
 ## First build, December 21
 
 Separate local Godot 4.6.1 project. The original mobile repository remains untouched. The mobile game's elemental spell names and fairground theme carry over. Vertical traversal, free aim and network play need a new simulation, so the first version uses GDScript throughout. No Rust extension or Steam account is needed for development.
 
-The host owns movement, combat and upgrades. Clients send inputs, predict movement and reconcile against the host. World snapshots run at 15 Hz. Solo shares the host simulation. Direct ENet uses UDP 28462 for development. Steam invites and relay support are pending.
+The host owns movement, combat and upgrades. Clients send inputs, predict movement and reconcile against the host. World snapshots run at 15 Hz. Solo shares the host simulation. Direct ENet uses UDP 28462 for development.
 
 ## Integration
 
@@ -44,6 +60,6 @@ GODOT="../build/mac/Wiener Wizard.app/Contents/MacOS/Wiener Wizard 3D" CAPTURE=1
 ## Next playtest
 
 1. Tune crowd pressure, healing and upgrade frequency. A bot moving in circles and prioritizing damage won with full health. Test with new players and with a coordinated group.
-2. Play on separate machines. Check latency, packet loss, real controller sensitivity and sound mix. The current co-op test uses loopback, scripted input and dummy audio.
-3. Add Steam lobby discovery, invites and transport, then validate Windows and Steam Deck builds on hardware. The Mac build uses local ad hoc signing.
+2. Play on separate machines. Check latency, packet loss, real controller sensitivity and sound mix. Automated co-op tests use scripted input and dummy audio.
+3. Validate signed-in Steam invites and launch behavior on Windows and Steam Deck hardware. The Mac build uses local ad hoc signing.
 4. Expand the spell roster and upgrade combinations from the mobile prototype. There is no persistent unlock progression yet.

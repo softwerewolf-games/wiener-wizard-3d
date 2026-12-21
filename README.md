@@ -16,11 +16,17 @@ The binaries, tools and screenshots are local artifacts excluded from Git. This 
 
 ## Play together
 
-1. On one computer, choose **Host co-op** and note the LAN address. Select **Start hosting**. The run starts immediately.
-2. On up to three other computers on the same network, choose **Join co-op**, enter the host address, then select **Connect**. Use the same build on all devices. For additional instances on the host machine, use `127.0.0.1`.
-3. Collect XP as a team. Each wizard gets a separate choice of upgrades. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
+Use the same build on all devices. Unzip the entire package so the Steam libraries stay with the game.
 
-The host runs the simulation on UDP 28462. Leaving as host ends the session. Co-op keeps running through menus. Play on a trusted local network. This prototype has no authentication, Steam relay, invites, host migration or split screen. Steam is the intended distribution platform.
+1. Sign in to Steam on each computer. Choose **Host co-op**, optionally set a room password, then choose **Create Steam lobby**.
+2. Use **Copy code** to share the 13-character code with up to three friends. They select **Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
+3. Choose **Start run** when everyone is ready. Friends can join mid-run if a seat is open. The pause menu shows the code again. A new lobby gets a new code.
+
+This development build uses Steam test App ID 480. For playtests, have everyone launch Wiener Wizard first and use the code. See [Steam setup and testing](steam/README.md) for the native build and invite limitations.
+
+**Without Steam**, choose **Host co-op → Host on LAN** for immediate play. On a trusted local network, enter the displayed IPv4 address in **Join co-op**. Use `127.0.0.1` for additional instances on the same computer. LAN uses UDP 28462 and has no password.
+
+The host runs the simulation. Leaving as host ends the session. Co-op keeps running through menus. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
 
 ## First run
 
@@ -46,6 +52,9 @@ Read [AGENTS.md](AGENTS.md) for the iteration loop and [Performance checks](benc
 ```sh
 # First checkout only, if Godot 4.6.1 is missing
 python3 tools/setup_godot.py
+
+# Optional for solo and LAN. Required for Steam co-op.
+python3 tools/build_steam.py
 
 python3 tools/ww.py check
 python3 tools/ww.py bench

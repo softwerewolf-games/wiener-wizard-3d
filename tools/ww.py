@@ -19,8 +19,9 @@ CHECKS = {
     "actors/verify": "errors 0",
     "arena/check": "Pad peak",
     "combat/test_combat": "COMBAT_TEST PASS",
-    "ui/check": "UI_CHECK 18 states",
+    "ui/check": "UI_CHECK 21 states",
     "tests/integration": "PASS new run resets powerups",
+    "tests/steam": "STEAM_TEST PASS",
 }
 SCHEMA = 1
 GODOT = "4.6.1"

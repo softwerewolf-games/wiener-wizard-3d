@@ -18,7 +18,10 @@ This checkout contains the standalone Godot 4.6.1 game. The mobile prototype liv
 | Park geometry, physics, prizes | arena/ | arena/check.gd |
 | Spells, enemies, serialization, visuals | combat/director.gd, rules.gd, parade.gd | combat/test_combat.gd |
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
+| Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |
 | HUD, menus, generated sounds | ui/ | ui/check.gd |
 | Workloads and gates | tests/benchmark.gd, tools/ww.py, benchmarks/policy.json | python3 -m unittest discover -s tools |
 
 The host owns damage, upgrades, pickups and enemy state. Keep solo on the host path. Preserve the 60 Hz gameplay tick and 15 Hz replication cadence unless explicitly redesigning them. Exercise both ends when changing packet layout. Keep benchmark drivers under tests/ and use production code for timed work. Keep Godot UID sidecars with scripts. Generated builds, .godot, .tools and raw artifacts stay out of Git.
+
+For Steam changes run `python3 tools/build_steam.py` before `python3 tools/ww.py check --network`. Confirm `PASS native Steam extension loaded` in `tests-steam.txt`. Normal checks substitute an in-memory Steam service and exercise the real Godot peers. Never export a build staged with `--relay-test`. Keep solo and LAN usable on a checkout without Rust or Steam.
