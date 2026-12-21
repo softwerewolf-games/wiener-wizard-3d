@@ -41,4 +41,17 @@ Teammates can complete each other's combinations. Hunt for three chests marked w
 
 ## Development
 
+Read [AGENTS.md](AGENTS.md) for the iteration loop and [Performance checks](benchmarks/README.md) for device profiles and failure thresholds. Run these commands from the repository root with Python 3.9+.
+
+```sh
+# First checkout only, if Godot 4.6.1 is missing
+python3 tools/setup_godot.py
+
+python3 tools/ww.py check
+python3 tools/ww.py bench
+python3 tools/ww.py bench --profile 1080p
+```
+
+Each benchmark saves a Markdown summary, raw samples, device details and a JSON report in `artifacts/`. Add `--baseline path/to/report.json` to check for regressions on matching hardware. See [local reference measurements](benchmarks/baselines/m5-ultra/README.md). The [CI workflow](.github/workflows/game.yml) runs headless checks on Linux, Windows and macOS.
+
 The game uses Godot 4.6.1 and GDScript. From a fresh checkout, open the project once in Godot to import assets or run `godot --headless --import` inside `wiener-wizard-3d`. Export presets reference the matching official release templates in `.tools/templates` at repository root. See the [development log](wiener-wizard-3d/DEVLOG.md) for verification and limitations.

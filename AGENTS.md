@@ -1,0 +1,24 @@
+# Working on Wiener Wizard 3D
+
+This checkout contains the standalone Godot 4.6.1 game. The mobile prototype lives elsewhere. Work from the repository root. See [README](README.md) for the game and [performance guide](benchmarks/README.md) for methodology and budgets.
+
+## Iteration loop
+
+1. Check `git status --short` and scope the change. Keep unrelated work intact. On a fresh machine run `python3 tools/setup_godot.py` or set `GODOT` to the 4.6.1 editor executable.
+2. For runtime changes measure the unmodified checkout first. Run `python3 tools/ww.py bench --out artifacts/before`. Choose a fresh output path for each run. Add a rendered before/after pair with the same `--profile 1080p` or `--profile 800p` for visual, camera, HUD, effects, arena or crowd changes when a display is available.
+3. Make a focused change and extend the relevant test. Run `python3 tools/ww.py check`. Add `--network` for changes to inputs, authority, session state, upgrades or replication. It uses Bash and UDP 28462. Keep the gameplay loop and benchmark deterministic where possible.
+4. Run `python3 tools/ww.py bench --baseline artifacts/before/report.json --out artifacts/after` on the same hardware. Inspect the full summary and trial spread. A one-trial run is useful while editing. Use three trials per side for decisions. Record missing hardware coverage explicitly.
+5. Report what changed, tests run, profile and device, p95 before and after, remaining risks and the results path. Investigate red gates. Keep evidence of noisy runs. Changes to budgets, scenario load or tracked baselines deserve their own rationale and review. Never replace a baseline just to clear a failure.
+
+## Code map
+
+| Area | Owner files | Fast checks under wiener-wizard-3d |
+|---|---|---|
+| Movement, camera, costume | actors/ | actors/verify.gd |
+| Park geometry, physics, prizes | arena/ | arena/check.gd |
+| Spells, enemies, serialization, visuals | combat/director.gd, rules.gd, parade.gd | combat/test_combat.gd |
+| Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
+| HUD, menus, generated sounds | ui/ | ui/check.gd |
+| Workloads and gates | tests/benchmark.gd, tools/ww.py, benchmarks/policy.json | python3 -m unittest discover -s tools |
+
+The host owns damage, upgrades, pickups and enemy state. Keep solo on the host path. Preserve the 60 Hz gameplay tick and 15 Hz replication cadence unless explicitly redesigning them. Exercise both ends when changing packet layout. Keep benchmark drivers under tests/ and use production code for timed work. Keep Godot UID sidecars with scripts. Generated builds, .godot, .tools and raw artifacts stay out of Git.
