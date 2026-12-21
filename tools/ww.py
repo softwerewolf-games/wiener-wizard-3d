@@ -52,7 +52,8 @@ def run(binary, folder, name, flags):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
     out = result.stdout
     path.write_text(out, encoding="utf-8")
-    if result.returncode or "ERROR:" in out or "Assertion failed" in out:
+    if result.returncode or any(marker in out for marker in
+                                ("ERROR:", "Assertion failed", "ObjectDB instances leaked")):
         raise ValueError(f"{name} failed ({result.returncode}). See {path}\n{out[:1000]}")
     return out
 

@@ -5,12 +5,14 @@ extends SceneTree
 const SEED := 47173
 const WARMUP := 120
 const SAMPLES := 360
-const RULES = preload("res://combat/rules.gd")
 
 class Session extends "res://main.gd":
 	var population := 0
 
 	func _refresh_mouse():
+		pass
+
+	func sound(_cue:String):
 		pass
 
 	func award(_amount:int):
