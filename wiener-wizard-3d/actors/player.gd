@@ -101,8 +101,18 @@ func _look(turn: Vector2) -> void:
 	_view_yaw = wrapf(_view_yaw - turn.x, -PI, PI)
 	_pitch = clampf(_pitch - turn.y, -1.31, 1.09)
 
+const Book = preload("res://combat/spellbook.gd")
+
+func _requested() -> int:
+	return selected if _spell_request < 0 else _spell_request
+
 func _cycle(direction: int) -> void:
-	_spell_request = posmod((selected if _spell_request < 0 else _spell_request) + direction, 6)
+	_spell_request = Book.next_slot(_requested(),direction)
+
+func _page(direction:int):
+	var index := posmod(Book.page_for(_requested())+direction,Book.PAGES.size())
+	_spell_request = Book.PAGES[index].start
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not local or not game.controls_enabled():
@@ -117,13 +127,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_SPACE: _jump_pressed = true
 			KEY_SHIFT: _dash_pressed = true
+			KEY_TAB: _page(-1 if event.shift_pressed else 1)
 			KEY_Q: _cycle(-1)
 			KEY_E: _cycle(1)
 			_:
 				if key >= KEY_1 and key <= KEY_6:
-					_spell_request = key - KEY_1
+					var page = Book.PAGES[Book.page_for(_requested())]
+					if key - KEY_1 < page.count: _spell_request = page.start + key - KEY_1
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
+			JOY_BUTTON_Y: _page(1)
+			JOY_BUTTON_X: _page(-1)
 			JOY_BUTTON_A: _jump_pressed = true
 			JOY_BUTTON_B: _dash_pressed = true
 			JOY_BUTTON_LEFT_SHOULDER: _cycle(-1)
@@ -260,6 +274,9 @@ func _recover() -> void:
 		position += normal * (RIM - radial.length())
 		velocity -= normal * maxf(0, velocity.dot(normal) + 1.5)
 
+func wand_tip() -> Vector3:
+	return _costume.wand_tip()
+
 func _camera_step(delta: float, speed: float) -> void:
 	var view := _view_basis()
 	var pivot := global_position + Vector3.UP * 1.32
@@ -297,4 +314,4 @@ func _process(delta: float) -> void:
 		if hp < _last_hp:
 			_costume.hurt = 1.0
 		_last_hp = hp
-	_costume.animate(delta, yaw, aim, velocity, sliding, _casting, hp <= 0, selected)
+	_costume.animate(delta, yaw, aim, velocity, sliding, _casting, hp <= 0, Book.SPELLS[selected].style)

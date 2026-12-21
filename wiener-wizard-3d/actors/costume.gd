@@ -243,6 +243,9 @@ func _make_limbs() -> void:
 			_badge(_star,Vector3.ZERO,0.251,MUSTARD)
 			_jewel = _oval(_star, Vector3.ZERO, Vector3.ONE*0.106, MINT)
 
+func wand_tip() -> Vector3:
+	return _star.global_position
+
 func animate(dt: float, facing: float, direction: Vector3, motion: Vector3, slide: bool, casting: bool, down: bool, spell: int) -> void:
 	_time += dt
 	var follow := 1 - exp(-14*dt)

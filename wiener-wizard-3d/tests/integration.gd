@@ -31,6 +31,11 @@ func _check_run():
 	check(game.elapsed == clock and game.choices.size()==3,"solo upgrade stops the clock")
 	game.choose(0)
 	check(p.auto_extra == 1 and p.pending == 0,"equip complementary automatic spell")
+	p.selected = game.Book.STORM_RANGED
+	p.pending = 1
+	game._offer(1)
+	game.choose(1)
+	check(p.auto_extra==p.selected and p.pending==0,"equip spellbook selection in second auto slot")
 	p.level = 1
 	game._spawn(23,1)
 	var mate = game.players[23]

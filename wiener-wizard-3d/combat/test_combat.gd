@@ -60,12 +60,18 @@ func _run():
 	if "--lineup" in OS.get_cmdline_user_args():
 		_lineup()
 		return
+	_test_roster()
+	_reset()
+	_test_spell_fx()
+	_test_chain()
+	_test_discharge()
+	_reset()
 	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	var b = combat._spawn(R.BRUTE,Vector3.RIGHT*6)
 	combat._impact(R.WATER,a.pos,1,1)
 	var old = a.hp
-	combat._impact(R.SHOCK,a.pos,1,2)
-	_check(old-a.hp==54 and b.full-b.hp==18 and a.wet==0,"wet shock triple damage & dry chain")
+	combat._chain(players[2],Vector3.UP,a,1,{})
+	_check(old-a.hp==54 and is_equal_approx(b.full-b.hp,14.4) and a.wet==0,"wet shock triple damage & dry chain")
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -122,7 +128,7 @@ func _run():
 		enemy.action = action
 		enemy.wind = 0.25
 		enemy.ice = 0.4
-	for spell in 7:
+	for spell in [R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS,R.GLOB]:
 		combat._shoot(spell,Vector3.UP,Vector3.RIGHT,1,1)
 		if spell in [R.GREASE,R.GAS]: combat._field(spell,Vector3.ZERO,1)
 	combat.effect(combat.events)
@@ -224,6 +230,7 @@ func _packed_snapshot():
 		combat._spawn(i%4,combat._spawn_point(i,30.0))
 	combat._shoot(R.SHOCK,Vector3(253,2.75,-1),Vector3(-5,3,1),1,1)
 	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84)
+	var summon = combat._make_field(Director.Arsenal.OBJECT+Book.ROT_RANGED,Vector3(-220,0,-90),1,0,4,7)
 	combat._drop(Vector3(-9,1,4),R.HEART,1)
 	var packet = var_to_bytes(combat.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
 	var replica = Director.new()
@@ -241,6 +248,8 @@ func _packed_snapshot():
 	_check(shot.goal.distance_to(Vector3(253,2.75,-1))<0.03 and shot.vel.dot(Vector3(-5,3,1).normalized())>0.999,"projectile position and direction")
 	var field = replica.fields.values()[0]
 	_check(field.radius==1 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave size, gap and terrain")
+	var ally = replica.fields[summon.id]
+	_check(ally.type==summon.type and ally.goal==summon.pos,"summon ID preserves signed outer park coordinates")
 	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
 	replica.free()
 	host = true
@@ -264,6 +273,13 @@ func _outer_combat():
 	combat._shoot(R.WATER,Vector3(180,2,0),Vector3.RIGHT*36,1,1)
 	combat._fly(combat.shots.values()[0],1.0/60)
 	_check(not combat.shots.is_empty(),"spell travel beyond the central court")
+	var wizard = players[2]
+	wizard.position = Vector3.LEFT*220
+	for spell in [Book.SENTRY,Book.TORNADO]:
+		combat.arsenal.cast(combat,2,wizard,spell,wizard.position,Vector3.LEFT,null,1)
+		var field = combat.fields.values().back()
+		combat._field_step(field,0.1)
+		_check(field.pos.x < -222 and field.pos.x > -227,"outer park constructs stay near caster")
 	combat.terrain = func(pos): return (pos.x-180)*0.6
 	players[1].position = Vector3(184,2.4,0)
 	players[2].position = Vector3(176,0,0)
@@ -281,6 +297,247 @@ func _swept_hit():
 	combat._shoot(R.WATER,Vector3(-3,1.5,0),Vector3.RIGHT*36,1,1)
 	combat.tick(0.25,{})
 	_check(target.wet>0 and combat.shots.is_empty(),"swept hit across multiple grid cells")
+
+const Book = preload("spellbook.gd")
+
+func _test_roster():
+	const STEP = 1.0/60
+	var seen := {}
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	for page in Book.PAGES:
+		for slot in page.count:
+			var index:int = page.start+slot
+			var entry = Book.SPELLS[index]
+			_check(not seen.has(entry.id) and index==seen.size() and entry.style<=R.GAS,"unique playable "+entry.id)
+			seen[entry.id] = true
+			_check(Book.next_slot(index,page.count)==index,"wrap "+entry.id)
+			combat.enemies.clear()
+			combat.shots.clear()
+			combat.fields.clear()
+			combat.events.clear()
+			combat.shared_cooldowns.clear()
+			elapsed += 10
+			var p = players[1]
+			p.selected = index
+			p.auto_spell = -1
+			p.hp = 80
+			p.velocity = Vector3.RIGHT*6
+			var near = combat._spawn(R.BRUTE,Vector3.FORWARD*2)
+			var far = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
+			combat._index_enemies(combat.enemies.values())
+			combat.arsenal.blood.clear()
+			combat.arsenal.on_death(near.pos,elapsed)
+			combat._cast_step(1,p,STEP,{"cast":true})
+			if index==Book.BACKSPLASH:
+				_check(combat.shots.is_empty(),"backsplash waits for damage")
+				combat.arsenal.on_hurt(combat,1,p)
+				_check(combat.shots.size()==8,"backsplash returns grease")
+			else:
+				_check(combat.manual_cooldowns[1]>0,"accepted "+entry.id)
+			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
+			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
+			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
+			if index==Book.NECROMANCY: _check(combat.arsenal.blood.is_empty(),"consume recent death")
+			host = false
+			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+			replica.parade.draw_frame(STEP)
+			host = true
+			_check(replica.fields.size()==combat.fields.size() and replica.shots.size()==combat.shots.size(),"replicate "+entry.id)
+			for field in combat.fields.values():
+				var remote = replica.fields[field.id]
+				_check(remote.type==field.type and remote.goal.distance_to(field.pos)<0.05,"field type and location "+entry.id)
+			for frame in 60:
+				for shot in combat.shots.values(): combat._fly(shot,STEP)
+				for field in combat.fields.values(): combat._field_step(field,STEP)
+				if frame%6==0:
+					combat.effect(combat.events)
+					combat.events.clear()
+					combat.parade.draw_frame(0.1)
+			match index:
+				Book.STONE_SHOT: _check(near.hp<near.full and far.hp==far.full,"single victim")
+				Book.KINETIC_PIERCE,Book.RICOCHET,Book.STORM_BEAM:
+					_check(near.hp<near.full and far.hp<far.full,"multi-target "+entry.id)
+				Book.BLOOD_PRICE: _check(p.hp==79,"blood price heals once")
+				Book.FROST_AURA,Book.FROST_RANGED,Book.FROST_STRIKE: _check(near.ice>0,"freeze "+entry.id)
+				Book.KINETIC_TRAP: _check(near.stuck>0 and combat.fields.is_empty(),"snap trap fires once")
+				Book.STICKY_THRUST: _check(near.push.z>0,"pull toward wizard")
+				Book.GRISTLE_AURA: _check(p.hp>80,"leech")
+				Book.BUSTED_KEG: _check(near.wet>0,"water emitter")
+				Book.GRISTLE_TANK: _check(far.push.z>0,"tank draws nearby enemies")
+	_reset()
+	var wizard = players[1]
+	wizard.auto_spell = -1
+	wizard.selected = Book.FLAME_RANGED
+	combat._cast_step(1,wizard,STEP,{"cast":true})
+	wizard.selected = Book.CLEAVE
+	elapsed += 0.6
+	combat._cast_step(1,wizard,0.6,{})
+	_check(combat.manual_cooldowns[1]==0,"summon cooldown leaves melee available")
+	wizard.selected = Book.FLAME_RANGED
+	combat._cast_step(1,wizard,STEP,{})
+	_check(combat.manual_cooldowns[1]>5,"switching back preserves summon cooldown")
+	var slick = combat._field(R.GREASE,Vector3.ZERO,1)
+	combat.arsenal._area(combat,1,Book.FLAME_TRAP,Vector3.ZERO,3,1,1)
+	_check(slick.type==R.INFERNO,"flame trap ignites grease")
+	combat._impact(R.SNOW,Vector3.ZERO,1,1)
+	_check(not combat.fields.has(slick.id),"snow cone extinguishes burning ground")
+	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
+	replica.free()
+	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_chain():
+	const DT = 1.0/60
+	_reset()
+	var p = players[1]
+	p.selected = R.SHOCK
+	p.auto_spell = -1
+	combat._spawn(R.BRUTE,Vector3.FORWARD*33)
+	combat._cast_step(1,p,DT,{"cast":true})
+	_check(combat.events.is_empty() and combat.manual_cooldowns[1]==0,"no target wastes no cooldown")
+	combat.enemies.clear()
+	# Reverse insertion order. The nearest target is off-axis and must wait.
+	var bodies := []
+	for i in range(6,-1,-1):
+		bodies.push_front(combat._spawn(R.BRUTE,Vector3(1.05+i*3,0,-10)))
+	var near = combat._spawn(R.BRUTE,Vector3.BACK*3)
+	combat._cast_step(1,p,DT,{"cast":true})
+	var bolts = combat.events.filter(func(event): return event[0]=="arc")
+	_check(bolts.size()==6 and combat.shots.is_empty(),"dry manual lightning has six links and no projectile")
+	var shares := [1.0,0.8,0.64,0.512,0.4096,0.35]
+	var start := Vector3.UP*1.17
+	for i in bolts.size():
+		var body = bodies[i]
+		var end = combat._center(body)
+		_check(bolts[i][1].is_equal_approx(start) and bolts[i][4]==end,"continuous arc endpoints")
+		_check(is_equal_approx(body.full-body.hp,18*1.18*shares[i]),"falloff and floor on link "+str(i))
+		start = end
+	_check(bodies.back().hp==bodies.back().full and near.hp==near.full,"aim priority and chain cap")
+	combat.events.clear()
+	combat._cast_step(1,p,DT,{"cast":true})
+	_check(combat.events.is_empty(),"cooldown still applies")
+	_reset()
+	p = players[1]
+	p.auto_spell = R.SHOCK
+	var first = combat._spawn(R.GRUNT,Vector3.LEFT*2)
+	first.hp = 1
+	var dead = combat._spawn(R.GRUNT,Vector3.LEFT*3)
+	dead.hp = 0
+	var next = combat._spawn(R.BRUTE,Vector3.LEFT*8)
+	next.wet = 1
+	next.ice = 1
+	next.hp = 300
+	var far = combat._spawn(R.BRUTE,Vector3.LEFT*17)
+	combat._cast_step(1,p,0.1,{})
+	_check(first.hp<=0 and dead.hp==0 and far.hp==far.full,"lethal strike continues, skips dead, stops at gap")
+	_check(is_equal_approx(next.hp,300-(18*0.8+27)*3) and next.wet==0 and next.ice==0,"wet and frozen reactions on later links")
+	_check(combat.shots.is_empty() and combat.automatic[1][0]>0,"automatic shock is instant")
+	_reset()
+	p = players[1]
+	p.selected = R.SHOCK
+	combat.twin = true
+	var left = combat._spawn(R.BRUTE,Vector3.LEFT*5)
+	var right = combat._spawn(R.BRUTE,Vector3.RIGHT*6)
+	combat._cast_step(1,p,DT,{"cast":true})
+	_check(is_equal_approx(left.full-left.hp,18*1.18) and is_equal_approx(right.full-right.hp,18*0.72),"twin targets distinct packs on aim fallback")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.effect(bytes_to_var(var_to_bytes(combat.events)))
+	replica._process(DT)
+	var rendered = replica.parade.spell_fx
+	_check(rendered.bursts.size()==2 and rendered.accents.peak>0 and rendered.bolts.peak==2 and rendered.coronas.peak==2,"replica draws both bolts and jolts without target snapshots")
+	replica.free()
+	host = true
+
+func _test_discharge():
+	_reset()
+	var v = combat.parade.spell_fx
+	var mesh = v.bolts.multimesh.mesh
+	var branch = false
+	for point in mesh.centres:
+		if absf(point.y)>0.01 and absf(point.z)>0.01: branch = true
+	_check(branch and Vector3.ZERO in mesh.centres and Vector3.RIGHT in mesh.centres,"3D channel has depth and exact ends")
+	for delta in [Vector3.UP*8,Vector3.FORWARD*27,Vector3(0.1,-0.1,0.1)]:
+		var frame:Basis = v.Discharge.basis_for(delta,0.82)
+		_check(frame.is_finite() and frame.determinant()>0 and frame*Vector3.RIGHT==delta,"vertical, long and short bolt transforms")
+	var rng_before = combat.rng.state
+	for i in v.MAX_BURSTS:
+		var end:Vector3 = Vector3.UP*(i%7)
+		v.burst("arc",Vector3.ZERO,R.SHOCK,1,end)
+	combat.parade.draw_frame(0.016)
+	_check(v.bolts.peak==v.MAX_BURSTS-ceili(v.MAX_BURSTS/7.0) and v.coronas.peak==v.MAX_BURSTS,"coincident hits skip the tube and still spark")
+	_check(v.accents.dropped==0 and v.bolts.dropped==0,"bounded contact effects and batched accents")
+	combat.parade.draw_frame(0.32)
+	combat.parade.draw_frame(0.016)
+	_check(v.bursts.is_empty() and v.free_bursts.size()==v.MAX_BURSTS,"lightning recycles on expiry")
+	_check(combat.rng.state==rng_before,"lightning uses no gameplay RNG")
+
+func _test_spell_fx():
+	const DT = 1.0/60
+	var fx_view = combat.parade.spell_fx
+	combat.effect([["blast",Vector3.ZERO,0,4.0],["blast",Vector3.ZERO,R.PAN,4.0,Vector3.ZERO]])
+	_check(fx_view.bursts.is_empty() and combat.parade.sparks.size()==2,"chest and boss keep original renderer")
+	combat._impact(R.GREASE,Vector3.ZERO,1,1)
+	var slick = combat.snapshot()
+	var id = combat.fields.keys()[0]
+	combat.parade.draw_frame(DT)
+	var surface = fx_view.grounds.active[id]
+	combat._impact(R.FIRE,Vector3.ZERO,1,2)
+	var burning = combat.snapshot()
+	combat.parade.draw_frame(DT)
+	_check(surface==fx_view.grounds.active[id] and fx_view.bursts.size()==1 and fx_view.bursts[0].kind=="ignite","one flare on the same footprint")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	var remote = replica.parade.spell_fx
+	replica.apply_snapshot(slick)
+	replica._process(DT)
+	for i in 2:
+		replica.apply_snapshot(burning)
+		replica._process(DT)
+	_check(remote.bursts.size()==1 and remote.bursts[0].kind=="ignite","snapshot ignition without events, no replay")
+	replica.fields.clear()
+	replica._process(0.6)
+	_check(remote.grounds.active.is_empty() and remote.grounds.unused.size()==Director.MAX_FIELDS,"release expired fields")
+	replica.apply_snapshot(burning)
+	replica._process(DT)
+	_check(remote.bursts.is_empty() and remote.grounds.active[id].material_override==remote.grounds.materials[R.INFERNO],"late join directly into fire")
+	replica.free()
+	host = true
+	_reset()
+	fx_view = combat.parade.spell_fx
+	_check(fx_view.bursts.is_empty() and fx_view.grounds.active.is_empty(),"session cleanup")
+	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
+	a.hp = 300
+	combat._spawn(R.BRUTE,Vector3.RIGHT*6)
+	for spell in [R.WATER,R.SNOW]: combat._impact(spell,a.pos,1,1)
+	combat._chain(players[1],Vector3.UP,a,1,{})
+	combat.effect(combat.events)
+	var kinds = fx_view.bursts.map(func(b): return b.kind)
+	_check(kinds.count("blast")==2 and kinds.count("shard")==1 and kinds.count("arc")==2,"wet frozen shock composes independent cues")
+	var before = var_to_bytes(combat.snapshot())
+	var rng_state = combat.rng.state
+	combat.parade.draw_frame(DT)
+	_check(fx_view.bolts.peak==1 and fx_view.accents.peak>0,"first bolt and contact before the second link")
+	for i in 3: combat.parade.draw_frame(DT)
+	_check(fx_view.bolts.peak==2 and fx_view.coronas.peak==2 and fx_view.strips.peak==0,"delayed links use their own mesh batch")
+	_check(before==var_to_bytes(combat.snapshot()) and rng_state==combat.rng.state,"drawing preserves simulation")
+	for i in fx_view.MAX_BURSTS+1: fx_view.burst("blast",Vector3.ZERO,R.FIRE,2)
+	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.dropped_bursts>0,"bounded bursts")
+	for i in Director.MAX_SHOTS: combat._shoot([R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS][i%5],Vector3.UP,Vector3.RIGHT*36,1,1)
+	combat.parade.draw_frame(DT)
+	for shot in combat.shots.values(): shot.pos.x += 0.6
+	combat.parade.draw_frame(DT)
+	_check(fx_view.heads.peak==Director.MAX_SHOTS and fx_view.strips.peak>=Director.MAX_SHOTS,"shot heads and trails survive saturation")
+	combat.shots.clear()
+	combat.parade.draw_frame(DT)
+	_check(fx_view.trails.size()==Director.MAX_SHOTS,"trails drain after shots leave")
+	combat.parade.draw_frame(0.6)
+	_check(fx_view.trails.is_empty() and fx_view.bursts.is_empty(),"expired transients cleaned up")
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.
 func _lineup():

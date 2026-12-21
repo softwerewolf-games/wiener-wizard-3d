@@ -92,6 +92,16 @@ func _physics_process(dt: float) -> bool:
 		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 		player._unhandled_input(wheel)
 		_test(player.read_input(dt).spell == 0,"number and wheel wrap before next frame")
+		key.keycode = KEY_TAB
+		player._unhandled_input(key)
+		key.keycode = KEY_3
+		player._unhandled_input(key)
+		_test(player.read_input(dt).spell == player.Book.FROST_SWEEP,"page and number before next frame")
+		button.button_index = JOY_BUTTON_X
+		player._unhandled_input(button)
+		key.keycode = KEY_6
+		player._unhandled_input(key)
+		_test(player.read_input(dt).spell == player.Book.GRISTLE_ON_HIT,"previous page wraps and ignores empty slot")
 		paused = true
 		key.keycode = KEY_SPACE
 		player._unhandled_input(key)

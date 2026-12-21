@@ -1,6 +1,8 @@
 extends Node3D
 const R = preload("res://combat/rules.gd")
 const Paint = preload("res://arena/paint.gd")
+const Book = preload("res://combat/spellbook.gd")
+const Arsenal = preload("arsenal.gd")
 const INK = Color("321e42")
 const WHITE = Color("fff6dc")
 const RED = Color("ec2943")
@@ -13,6 +15,7 @@ const HAIR = [Color("703243"),Color("422939"),Color("f98329"),Color("2b2032")]
 
 enum { BOX, BALL, DISC, RING, SPIKE, LIGHT, WALKERS }
 var director
+var spell_fx := preload("fx/spell_fx.gd").new()
 var batches:Array[MultiMesh] = []
 var counts := PackedInt32Array()
 var frame := Transform3D.IDENTITY
@@ -23,6 +26,8 @@ var caption_age := 0.0
 
 func setup(source):
 	director = source
+	add_child(spell_fx)
+	spell_fx.setup(source.MAX_SHOTS,source.MAX_FIELDS)
 	var sphere = SphereMesh.new()
 	sphere.radial_segments = 10
 	sphere.rings = 6
@@ -98,13 +103,53 @@ func _line(a:Vector3,b:Vector3,width:float,color:Color,kind:=LIGHT):
 func _ring(p:Vector3,r:float,color:Color):
 	_part(RING,p,Vector3(r,0.68,r),color)
 
+func _construct(f):
+	var spell:int = f.type-Arsenal.OBJECT
+	var entry = Book.SPELLS[spell]
+	var color:Color = R.HUE[entry.style]
+	var pos:Vector3 = f.pos+Vector3.UP*0.16
+	match entry.kind:
+		"Beam": return # The pulses themselves use the FX ribbon batch.
+		"Orbit":
+			_ring(pos,0.62,SUN)
+			_ring(pos,0.47,WHITE)
+		"Drift":
+			for i in 6:
+				var radius := 0.6+i*0.49
+				_ring(pos+Vector3.UP*i*0.48,radius,color)
+				_part(BALL,pos+Vector3.UP*i*0.48+Vector3.RIGHT.rotated(Vector3.UP,clock*7+i)*radius,Vector3.ONE*0.4,WHITE)
+		"Trap":
+			_ring(pos,1.8,color)
+			for i in 8:
+				_part(SPIKE,pos+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*1.6,Vector3(0.42,0.68,0.42),color)
+		"Deployable":
+			_part(BOX,pos+Vector3.UP*0.4,Vector3(1.35,1,1),INK)
+			_part(DISC,pos+Vector3.UP,Vector3(1.45,0.35,1.45),color)
+			_ring(pos,f.radius,color)
+		"Summon":
+			var scale := 1.65 if spell==Book.GRISTLE_TANK else 1.0
+			pos.y += scale*(0.9+sin(clock*5+f.id)*0.14)
+			_part(BALL,pos,Vector3(1.2,1.35,1.2)*scale,color)
+			_part(SPIKE,pos+Vector3.UP*scale*0.76,Vector3(1.1,0.9,1.1)*scale,INK)
+			for side in [-1,1]:
+				_part(BALL,pos+Vector3(0.21*side,0.13,0.54)*scale,Vector3.ONE*0.23*scale,WHITE)
+			_ring(pos-Vector3.UP*scale*0.45,0.81*scale,MINT)
+
 func draw_frame(dt:float):
 	clock += dt
 	counts.fill(0)
+	spell_fx.begin_frame(dt)
 	for e in director.enemies.values(): _human(e)
 	frame = Transform3D.IDENTITY
-	for f in director.fields.values(): _puddle(f)
-	for s in director.shots.values(): _missile(s)
+	for f in director.fields.values():
+		if f.type>=Arsenal.OBJECT: _construct(f)
+		elif f.type==R.FIRE_WAVE:
+			frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
+			_wave(f.radius,true)
+			frame = Transform3D.IDENTITY
+	spell_fx.draw_frame(director,dt)
+	for s in director.shots.values():
+		if s.type>R.GAS: _missile(s)
 	for item in director.drops.values(): _loot(item)
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
@@ -243,11 +288,7 @@ func _status(e,frozen:bool):
 		for i in 4:
 			var loc = Vector3(0.48,0.43,0).rotated(Vector3.UP,i*PI*0.5)
 			_part(SPIKE,loc,Vector3(0.5,1.4,0.48),R.HUE[R.SNOW])
-	elif e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0:
-		var hue = R.FIRE if e.burn>0 else (R.GAS if e.toxic>0 else (R.WATER if e.wet>0 else R.GREASE))
-		for i in 3:
-			var loc = Vector3(0.47,0.9+fmod(clock*1.8+i*0.38,1.2),0).rotated(Vector3.UP,clock*4+i*2.1)
-			_part(BALL,loc,Vector3(0.16,0.23,0.16),R.HUE[hue])
+	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _spatula(hand:Vector3):
 	_part(BOX,hand+Vector3.UP*0.31,Vector3(0.082,0.93,0.091),INK)
@@ -316,31 +357,6 @@ func _wave(radius:float,active:bool):
 			var h = 1.2+0.5*sin(i*4+clock*17)
 			_part(SPIKE,start+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
 
-func _puddle(f):
-	if f.type==R.FIRE_WAVE:
-		frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
-		_wave(f.radius,true)
-		frame = Transform3D.IDENTITY
-		return
-	var c:Color = R.HUE[f.type]
-	var r:float = f.radius
-	var center = f.pos+Vector3.UP*(0.051+0.003*(f.id%7))
-	frame = Transform3D(_slope(f.pos),center)
-	_ring(Vector3.ZERO,r,c)
-	if f.type!=R.GAS:
-		_part(DISC,Vector3.ZERO,Vector3(r*1.94,0.018,r*1.94),c.darkened(0.19))
-	frame = Transform3D.IDENTITY
-	for i in 8:
-		var phase = fmod(clock*0.85+i*0.28,1)
-		var loc = center+Vector3(r*(0.27+0.075*i),0,0).rotated(Vector3.UP,i*2.4+clock*0.5)
-		loc.y += director._height(loc)-f.pos.y
-		if f.type==R.GAS:
-			_part(BALL,loc+Vector3.UP*(0.35+phase*1.6),Vector3.ONE*(1.14-phase),c)
-		elif f.type==R.INFERNO:
-			_part(SPIKE,loc+Vector3.UP*0.53,Vector3(1.08,1+phase,1.08),RED if i%2 else SUN)
-		else:
-			_part(BALL,loc,Vector3(0.58,0.12,0.42),WHITE)
-
 func _missile(s):
 	var p:Vector3 = s.pos
 	var c:Color = R.HUE[s.type]
@@ -354,10 +370,6 @@ func _missile(s):
 	_part(BALL,p,Vector3.ONE*(0.73 if s.type==R.GLOB else 0.48),c)
 	_line(p,p-d*1.44,0.16,c)
 	_line(p-d*1.45,p-d*2.2,0.063,WHITE)
-	if s.type==R.SHOCK:
-		_line(p,p-d*1.7+Vector3.UP*0.33,0.083,SUN)
-	if s.type==R.SNOW:
-		_part(LIGHT,p,Vector3(0.62,0.62,0.09),WHITE,Basis(Vector3.BACK,clock*9))
 
 func _loot(item):
 	var angle = clock*3.5+item.id
@@ -378,7 +390,11 @@ func caption(message:String,pos:Vector3):
 	caption_age = 0.85
 
 func burst(event:Array):
-	if sparks.size()<56: sparks.append([event,0.0])
+	# Prize chests use a four-item blast with a palette index, not a spell.
+	if event.size()==5 and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray"]:
+		spell_fx.burst(event[0],event[1],event[2],event[3],event[4])
+	elif sparks.size()<56:
+		sparks.append([event,0.0])
 
 func _particles(dt:float):
 	if caption_node.visible:
@@ -397,14 +413,6 @@ func _particles(dt:float):
 		var p:Vector3 = data[1]
 		var c:Color = R.HUE[data[2]]
 		var radius:float = data[3]
-		if kind=="arc":
-			var a = p
-			for j in range(1,9):
-				var b = p.lerp(data[4],j/8.0)
-				if j<8: b += Vector3.UP*sin(clock*45+j*3)*0.45
-				_line(a,b,0.19*(1-t),c)
-				a = b
-			continue
 		if kind=="blast": _ring(p,radius*sqrt(t),c)
 		for j in 9:
 			var tint = c

@@ -1,5 +1,6 @@
 extends "res://ui/ink.gd"
 
+const Book = preload("res://combat/spellbook.gd")
 var ui
 var game
 var actions := []
@@ -161,9 +162,9 @@ func _guide():
 	var binds := [
 		["Move","WASD","Left stick"],["Aim","Mouse","Right stick"],["Jump twice","Space","A"],
 		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Cast • hold","Left click","RT"],
-		["Switch spell","Q / E or wheel","LB / RB"],["Pick spell","1 – 6","—"],["Pause","Esc","Start"]]
+		["Switch spell","Q / E or wheel","LB / RB"],["Spell page","Tab / Shift+Tab","Y / X"],["Pick spell","1 – 6","—"],["Pause","Esc","Start"]]
 	for bind in binds:
-		y += 39
+		y += 35
 		words(bind[0],x,y,19,PAPER)
 		words(bind[1],x+200,y,19,PAPER,0,170,false)
 		words(bind[2],x+388,y,19,PAPER,0,120,false)
@@ -173,7 +174,7 @@ func _guide():
 	words("SPELL COMBOS",x,y,21,MINT)
 	var recipes := [
 		[1,0,"Fryer Grease  +  Chili Blast","Ignite grease for a fiery explosion."],
-		[2,3,"Hotdog Water  +  Shock Mustard","Soak first, then chain lightning for 3× damage."],
+		[2,3,"Hotdog Water  +  Shock Mustard","Each soaked target takes 3× lightning damage."],
 		[4,0,"Snow Cone  +  Chili Blast","Freeze the crowd and shatter it."],
 		[5,-1,"Expired Kraut","Leave a cloud of poisonous gas."]]
 	for recipe in recipes:
@@ -204,8 +205,8 @@ func _upgrades():
 		var mark := Vector2(center.x,center.y-48)
 		draw_circle(mark,29,INK,true,-1,true)
 		if data.has("spell"):
-			draw_circle(mark,24,PALETTE[data.spell],true,-1,true)
-			glyph(data.spell,mark)
+			draw_circle(mark,24,PALETTE[Book.SPELLS[data.spell].style],true,-1,true)
+			glyph(Book.SPELLS[data.spell].style,mark)
 		elif data.get("key")=="health": heart(mark,RED)
 		elif data.get("key")=="damage":
 			draw_circle(mark,24,RED,true,-1,true)
@@ -308,10 +309,10 @@ func _hud():
 		["Blast off","Fire at your feet to launch yourself."],
 		["Flambé","Add Chili Blast to ignite grease."],
 		["High voltage","Add Shock Mustard for 3× damage."],
-		["High voltage","Soak enemies first for 3× damage."],
+		["Chain lightning","Up to 6 foes. Wet targets take 3×."],
 		["Shatter","Hit frozen foes again to shatter."],
-		["Poison","Trap crowds in a cloud of gas."]][p.selected]
-	if game.elapsed<18:
+		["Poison","Trap crowds in a cloud of gas."]][p.selected] if p.selected<Book.CLEAVE else Book.hint(p.selected)
+	if game.elapsed<18 and p.selected<Book.CLEAVE:
 		var hints := [
 			["WASD to move  •  Mouse to aim","Hold left click to cast."],
 			["Space to jump twice","Shift to dash  •  Ctrl to slide"],
@@ -328,7 +329,7 @@ func _hud():
 
 func _spell_bar(p,remaining: float):
 	var ready := remaining<=0
-	var ratio := clampf(remaining/maxf(0.155,0.52/p.haste),0,1)
+	var ratio := clampf(remaining/Book.cooldown(p.selected,p.haste),0,1)
 	draw_circle(c,4.5,INK,true,-1,true)
 	draw_circle(c,2.6,PAPER,true,-1,true)
 	for i in 4:
@@ -341,21 +342,34 @@ func _spell_bar(p,remaining: float):
 		draw_arc(c,21,-PI/2,TAU*(1-ratio)-PI/2,32,GOLD,3,true)
 	var y := size.y-68
 	box(Rect2(c.x-225,y-39,450,82),NIGHT,20,3)
-	box(Rect2(c.x-144,y-87,288,44),NIGHT,20,2)
-	centered(game.spells[p.selected],c.x,y-66,21,PALETTE[p.selected],245)
-	for i in 6:
-		var x := c.x+(i-2.5)*72
-		var active: bool = i==p.selected
+	var index := Book.page_for(p.selected)
+	var page = Book.PAGES[index]
+	var current = Book.SPELLS[p.selected]
+	box(Rect2(c.x-225,y-87,450,44),NIGHT,20,2)
+	var keys := "Y / X" if ui.pad else "TAB"
+	centered("%s   %s  %d/%d" % [keys,page.title,index+1,Book.PAGES.size()],c.x-118,y-66,16,MINT,178)
+	centered(current.title,c.x+95,y-66,21,PALETTE[current.style],232)
+	for i in page.count:
+		var spell:int = page.start+i
+		var entry = Book.SPELLS[spell]
+		var x:float = c.x+(i-(page.count-1)*0.5)*72
+		var active: bool = spell==p.selected
 		var r := Rect2(x-30,y-29,60,60)
 		if active:
 			r = r.grow(5)
 			box(r.grow(3),PAPER,16)
-		box(r,PALETTE[i],13,3)
-		glyph(i,Vector2(x,y-4),1.13 if active else 0.92)
+		box(r,PALETTE[entry.style],13,3)
 		if active and not ready:
 			box(r.grow(-3),Color("221430b3"),10)
 			centered("%.1f" % (ceilf(remaining*10)/10),x,y-3,20,PAPER)
-		if i==p.auto_spell or i==p.auto_extra:
+		elif index==0:
+			glyph(i,Vector2(x,y-4),1.13 if active else 0.92)
+		else:
+			var parts = entry.title.split(" ")
+			var offset := 0 if spell==p.auto_extra else 4
+			centered(parts[0],x,y+offset-(7 if parts.size()>1 else 0),15,INK,54)
+			if parts.size()>1: centered(parts[1],x,y+offset+6,14,INK,54)
+		if spell==p.auto_spell or spell==p.auto_extra:
 			box(Rect2(x-23,y+16,46,19),INK,7)
 			centered("AUTO",x,y+25,12,MINT)
 		if not ui.pad:

@@ -8,8 +8,9 @@
 | Dash in movement direction | Shift | B |
 | Slide | Hold Ctrl or C | Hold LT |
 | Cast selected spell | Hold left mouse button | Hold RT |
-| Previous or next spell | Q or E, mouse wheel | LB or RB |
-| Select a spell directly | 1–6 | Cycle with bumpers |
+| Next or previous spell page | Tab or Shift+Tab | Y or X |
+| Previous or next spell on page | Q or E, mouse wheel | LB or RB |
+| Select a spell on the current page | 1–6 | Cycle with bumpers |
 | Pause | Escape | Start |
 
 A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Slide downhill for extra speed and jump off the ramp to keep it. The dash recharges after 0.85 seconds.
