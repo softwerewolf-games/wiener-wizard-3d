@@ -21,7 +21,10 @@ var power := 1.0
 var haste := 1.0
 var speed_mult := 1.0
 var auto_spell := 0
-var hero := 0
+var hero := 0:
+	set(value):
+		hero = value
+		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
 var selected := 1
@@ -32,7 +35,7 @@ func usable(spell:int) -> bool:
 func equip(index:int, spells:int):
 	hero = index
 	auto_spell = preload("res://progression.gd").HEROES[index][1]
-	if hero==5: auto_extra = Book.NECROMANCY
+	auto_extra = -1
 	allowed = spells | (1 << auto_spell)
 	if auto_extra>=0: allowed |= 1 << auto_extra
 	selected = auto_spell
@@ -40,7 +43,6 @@ func equip(index:int, spells:int):
 		1: speed_mult = 0.9
 		2: max_hp -= 14
 		3: speed_mult = 0.92
-		5: max_hp -= 12
 	hp = max_hp
 
 var auto_extra := -1

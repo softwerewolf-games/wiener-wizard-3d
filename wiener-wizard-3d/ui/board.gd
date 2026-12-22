@@ -1,5 +1,6 @@
 extends "res://ui/ink.gd"
 
+const PORTRAITS = preload("res://ui/dogs.png")
 const Book = preload("res://combat/spellbook.gd")
 var ui
 var game
@@ -425,17 +426,17 @@ func _collection():
 	var spells = ui.page=="grimoire"
 	var prizes = ui.page=="counter"
 	var keys = profile.BADGES.keys()
-	keys.erase("Meat")
 	keys.reverse()
-	var total = 6 if heroes else (Book.SPELLS.size() if spells else keys.size())
+	var per_page = 6
+	var total = profile.HEROES.size() if heroes else (Book.SPELLS.size() if spells else keys.size())
 	if prizes: total = profile.PRIZES.size()
-	ui.pages = ceili(total/6.0)
+	ui.pages = ceili(float(total)/per_page)
 	var origin = _panel(1080,750,"%s   ·   %d spells   ·   %d tokens" % [profile.HEROES[profile.hero][0],profile.count(active),profile.totals.get("tokens",0)])
 	for tab in [["roster","Wizards"],["grimoire","Spellbook"],["records","Badges"],["counter","Prizes"]]:
 		_button(tab[0],tab[1],Rect2(origin.x+60+actions.size()*195,origin.y+104,179,45),"",true)
 	_button("back","Back",Rect2(origin.x+840,origin.y+104,179,45),"",true)
-	for slot in 6:
-		var i = ui.leaf*6+slot
+	for slot in per_page:
+		var i = ui.leaf*per_page+slot
 		if i>=total: break
 		var y = origin.y+196+slot*79
 		if prizes:
@@ -450,6 +451,8 @@ func _collection():
 		var label:String
 		if heroes:
 			var row = profile.HEROES[i]
+			draw_texture_rect_region(PORTRAITS,Rect2(origin.x+326,y-39,69,78),
+				Rect2(i*120,0,120,136))
 			key = row[2]
 			label = ("✓  " if profile.hero==i else "")+row[0]
 			centered(Book.SPELLS[row[1]].title+"   ·   "+row[3],c.x+135,y-12,18,MINT,665)
@@ -468,7 +471,7 @@ func _collection():
 			_button("entry"+str(i),label,Rect2(origin.x+50,y-24,276,48),"",true)
 		var objective = profile.objective(key)
 		if earned and heroes:
-			var stats = profile.records.get(profile.HEROES[i][0],{})
+			var stats = profile.records.get(profile.RECORD_KEYS[i],{})
 			objective = "%d runs   ·   %d kills   ·   Wave %d best   ·   %d wins" % [stats.get("runs",0),stats.get("kills",0),stats.get("wave",0),stats.get("wins",0)]
 		centered(objective,c.x+135,y+(14 if heroes or spells else 0),17,GOLD if earned else PAPER,680)
 	if not heroes:

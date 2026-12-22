@@ -30,7 +30,12 @@ func _check_run():
 	profile.apply({"kills":1200,"wave":8,"fire":500,"distance":12000,"boss":1,"water":4,"boiled":10,
 		"tickets":5000,"blood":30000,"hits":300,"raised":30})
 	check(profile.count(profile.available())==61,"all playable spells reachable")
-	for i in 6: assert(profile.valid(i,profile.earned_mask()))
+	profile.apply({"runs":10,"still":180,"wins":1,"wave":10})
+	check(profile.HEROES.size()==5,"full roster")
+	for i in profile.HEROES.size():
+		assert(profile.valid(i,profile.earned_mask()))
+		assert(profile.valid(i,0)==(i==0))
+		assert(profile.available() & (1 << profile.HEROES[i][1]))
 	profile.finish(20,0,true)
 	check(profile.highest()==1 and profile.payout==205,"first clear opens Medium")
 	profile.finish(20,0,true)
@@ -42,7 +47,7 @@ func _check_run():
 	profile.save()
 	var restored = game.Progress.new()
 	restored.restore(profile.path)
-	check(restored.hero==5 and restored.available()==profile.available(),"profile round trip")
+	check(restored.hero==0 and restored.available()==profile.available(),"retired hero falls back to starter without losing spells")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	game.start_run("solo")
 	await physics_frame
@@ -60,7 +65,7 @@ func _check_run():
 	check(game.elapsed == clock and game.choices.size()==3,"solo upgrade stops the clock")
 	game.choose(0)
 	check(p.auto_extra == 1 and p.pending == 0,"equip complementary automatic spell")
-	check(p.auto_spell==game.Book.STONE_SHOT and not p.usable(game.Book.STORM_RANGED),"Frank and locked familiar")
+	check(p.auto_spell==game.Book.STONE_SHOT and not p.usable(game.Book.STORM_RANGED),"Wyatt and locked familiar")
 	p._cycle(1)
 	check(p._requested()==game.Book.STONE_SHOT,"skip locked pierces")
 	p.selected = game.Book.CLEAVE
@@ -103,12 +108,17 @@ func _check_run():
 	await physics_frame
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==1,"new run resets powerups")
 	game.leave()
-	game.profile.apply({"necromancy":60,"blood":30000})
-	game.profile.hero = 5
-	game.start_run("solo")
-	p = game.players[1]
-	check(p.max_hp==88 and p.auto_extra==game.Book.NECROMANCY,"Meatmancer two-spell start")
-	game.leave()
+	game.profile.totals = profile.totals.duplicate()
+	for index in profile.HEROES.size():
+		game.profile.hero = index
+		game.start_run("solo")
+		p = game.players[1]
+		assert(p.auto_spell==profile.HEROES[index][1] and p._costume._index==index)
+		game.award(8)
+		assert(game.choices.size()==3 and game.choices[0].spell!=p.auto_spell)
+		game.choose(0)
+		assert(p.auto_extra>=0 and p.usable(p.auto_extra))
+		game.leave()
 	game.queue_free()
 	await process_frame
 	await process_frame

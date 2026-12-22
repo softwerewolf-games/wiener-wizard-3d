@@ -7,7 +7,7 @@ const WHITE = Color("fff6dc")
 const RED = Color("ec2943")
 const SUN = Color("ffcf39")
 const MINT = Color("41fee1")
-const ENEMY_COLORS = [Color("158d98"),RED,Color("9036c6"),Color("ed7814"),Color("9d1543"),Color("f4efdc")]
+var crowd := preload("crowd/crowd.gd").new()
 
 enum { BOX, BALL, DISC, RING, SPIKE, LIGHT, CAPSULE }
 var director
@@ -22,6 +22,8 @@ var caption_age := 0.0
 
 func setup(source):
 	director = source
+	add_child(crowd)
+	crowd.setup(source.MAX_MOBS)
 	add_child(spell_fx)
 	spell_fx.setup(source.MAX_SHOTS,source.MAX_FIELDS)
 	var sphere = SphereMesh.new()
@@ -122,7 +124,12 @@ func draw_frame(dt:float):
 	clock += dt
 	counts.fill(0)
 	spell_fx.begin_frame(dt)
-	for e in director.enemies.values(): _enemy(e)
+	var enemies = director.enemies.values()
+	crowd.begin()
+	for e in enemies:
+		crowd.draw_enemy(e,dt)
+		_enemy(e)
+	crowd.finish()
 	frame = Transform3D.IDENTITY
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
@@ -143,14 +150,7 @@ func _enemy(e):
 	frame = Transform3D(pivot,e.pos)
 	if e.wind>0: _warning(e)
 	frame.basis = pivot.scaled_local(Vector3.ONE*R.SIZE[t])
-	var frozen:bool = e.ice>0
-	# Keep impact highlights brighter than the body they hit.
-	var color:Color = ENEMY_COLORS[t].darkened(0.24)
-	if e.flash>0: color = color.lerp(WHITE,0.50)
-	elif frozen: color = Color("408ad4")
-	var width := 1.33 if t>=R.BRUTE else 1.0
-	_part(CAPSULE,Vector3.UP*0.95,Vector3(width,1,width),color)
-	_status(e,frozen)
+	_status(e,e.ice>0)
 
 func _status(e,frozen:bool):
 	if frozen:

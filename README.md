@@ -50,16 +50,15 @@ The host runs the simulation. Leaving as host ends the session. Co-op keeps runn
 
 ## Wizards & badges
 
-Start as Frank with Pretzel Bite and 12 active spells. Open **Wizards & badges** before a run to select a character, review lifetime badge progress, toggle unlocked spells or spend tokens on permanent prizes. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
+Start as Wyatt Wiener with Pretzel Bite and 12 active spells. Open **Wizards & badges** before a run to select a character, review lifetime badge progress, toggle unlocked spells or spend tokens on permanent prizes. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
 
 | Wizard | Requirement | Starting spells |
 |---|---|---|
-| Frank | Available immediately | Pretzel Bite |
-| The Brat | 250 kills with Expired Kraut or poison | Fryer Grease |
-| Hot Dog | 500 burn kills | Chili Blast |
-| Chilly Dog | 150 Snow Cone kills | Snow Cone |
-| Raw Dog | Cover 4 m² with water at once | Shock Mustard |
-| Meatmancer | 60 Blood Sausage kills | Pretzel Bite and Blood Sausage |
+| Wyatt Wiener | Available immediately | Pretzel Bite |
+| Moldy Wizard | 250 kills with Expired Kraut or poison | Fryer Grease |
+| Chili Dog | 500 burn kills | Chili Blast |
+| Burnt Ranger | 150 Snow Cone kills | Snow Cone |
+| Jerky Jerome | Cover 4 m² with water at once | Shock Mustard |
 
 Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the next Heat level. Use the Heat button on the wizard screen to cycle unlocked difficulties. The host chooses Heat. Endless play continues the winning run without a second payout.
 
