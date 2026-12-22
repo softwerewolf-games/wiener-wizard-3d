@@ -15,6 +15,35 @@ func check(value:bool,message:String):
 func _check_run():
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)
+	var profile = game.Progress.new()
+	check(profile.count(profile.available())==12 and profile.GATES.size()==49,"mobile starter book")
+	for key in profile.BADGES:
+		var rule = profile.BADGES[key]
+		var counter = rule[1].split(" ")[0]
+		profile.totals = {counter:rule[2]-1}
+		assert(not profile.earned(key,profile.earned_mask()))
+		profile.apply({counter:1 if counter not in ["wave","water"] else rule[2]})
+		assert(profile.earned(key,profile.earned_mask()))
+	profile.totals = {}
+	for spell in game.Book.SPELLS:
+		profile.apply({spell.id:500,spell.kind:500})
+	profile.apply({"kills":1200,"wave":8,"fire":500,"distance":12000,"boss":1,"water":4,"boiled":10,
+		"tickets":5000,"blood":30000,"hits":300,"raised":30})
+	check(profile.count(profile.available())==61,"all playable spells reachable")
+	for i in 6: assert(profile.valid(i,profile.earned_mask()))
+	profile.finish(20,0,true)
+	check(profile.highest()==1 and profile.payout==205,"first clear opens Medium")
+	profile.finish(20,0,true)
+	check(profile.payout==105,"no duplicate first clear bonus")
+	for rank in 5: assert(profile.buy(profile.PADDING))
+	check(not profile.buy(profile.PADDING) and profile.totals.tokens==160,"rank cap and rising token prices")
+	profile.hero = 5
+	profile.path = "user://test-progress-%d.cfg" % OS.get_process_id()
+	profile.save()
+	var restored = game.Progress.new()
+	restored.restore(profile.path)
+	check(restored.hero==5 and restored.available()==profile.available(),"profile round trip")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame
@@ -31,7 +60,10 @@ func _check_run():
 	check(game.elapsed == clock and game.choices.size()==3,"solo upgrade stops the clock")
 	game.choose(0)
 	check(p.auto_extra == 1 and p.pending == 0,"equip complementary automatic spell")
-	p.selected = game.Book.STORM_RANGED
+	check(p.auto_spell==game.Book.STONE_SHOT and not p.usable(game.Book.STORM_RANGED),"Frank and locked familiar")
+	p._cycle(1)
+	check(p._requested()==game.Book.STONE_SHOT,"skip locked pierces")
+	p.selected = game.Book.CLEAVE
 	p.pending = 1
 	game._offer(1)
 	game.choose(1)
@@ -52,6 +84,11 @@ func _check_run():
 	for i in 152: game._revives(1.0/60)
 	check(mate.hp>0 and mate.revive==0,"proximity revive")
 	game._peer_left(23)
+	var enemy = game.combat._spawn(0,Vector3.ZERO)
+	game.combat._damage(enemy,enemy.hp,Vector3.ZERO,game.Book.STONE_SHOT)
+	game.combat._die(enemy)
+	game._credit()
+	check(game.profile.totals.get("stone_shot")==1 and game.profile.records.Frank.kills==1,"lethal spell credited once")
 	check(game.order==[1] and game.players.size()==1,"departing player removed")
 	game.win()
 	game.continue_endless()
@@ -65,6 +102,12 @@ func _check_run():
 	await physics_frame
 	await physics_frame
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==1,"new run resets powerups")
+	game.leave()
+	game.profile.apply({"necromancy":60,"blood":30000})
+	game.profile.hero = 5
+	game.start_run("solo")
+	p = game.players[1]
+	check(p.max_hp==88 and p.auto_extra==game.Book.NECROMANCY,"Meatmancer two-spell start")
 	game.leave()
 	game.queue_free()
 	await process_frame

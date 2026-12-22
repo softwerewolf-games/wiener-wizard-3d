@@ -53,6 +53,10 @@ class Session extends "res://main.gd":
 			combat.next_boss = elapsed
 		for id in order:
 			invulnerable[id] = INF
+			# Preserve the original fixed workload independently of profile starters.
+			players[id].auto_spell = [0,3,4,5][slot(id)]
+			players[id].selected = [1,2,2,0][slot(id)]
+			players[id].allowed = -1
 			players[id].auto_extra = [1,2,0,4][slot(id)]
 			players[id].haste = 2.75
 			players[id].power = 2.0

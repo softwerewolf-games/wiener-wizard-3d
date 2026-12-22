@@ -16,7 +16,7 @@
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
 | Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
 
-Choose a spell outside Classics before a level-up to put it on the second upgrade card, unless it already occupies your second automatic slot. Taking the card replaces that slot. Your first automatic spell stays the same. A long summon cooldown leaves other spells available after the usual short delay.
+Choose an active spell before a level-up to get an equip card unless it is already automatic. Taking the card replaces that slot. Your first automatic spell stays the same. A long summon cooldown leaves other spells available after the usual short delay.
 
 ## Conditional spells
 
@@ -29,7 +29,13 @@ Choose a spell outside Classics before a level-up to put it on the second upgrad
 
 The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9db8d3bceaa0e944550a06cc995cd095a6a12fa/sim/src/spell.rs) defines 66 entries. Its playable filter excludes Storm Thrust and Brine Beam (retired), plus Debug Soaker, Debug Oiler and Debug Fire. [spellbook.gd](spellbook.gd) retains the other 61 IDs without the shared spell prefix, their names, 25 classes, eight schools including secondary affiliations, and base cooldowns in ticks. The numeric indices are local to this game.
 
-The 3D game opens the full roster immediately. Mobile badge gates, shop purchases, merges, tiers, ultimates and school bonuses do not apply. The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
+[Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones. The 3D game keeps upgrade cards in place of the mobile spell shop, merges, tiers, ultimates and school bonuses.
+
+Each minute starts a new wave, up to 20. XP pickups also count as tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
+
+The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises XP requirements by 25%. Shop discounts, interest and resale bonuses apply to XP, open auto slots and spell replacement. Bite Back uses direct team damage. The Prizes tab describes each effect.
+
+The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
 [Arsenal](arsenal.gd) implements the new spells on the host. Ground pools stand in for simulated fluids. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast. Effects share six elemental styles and the existing shot, field and burst limits.
 

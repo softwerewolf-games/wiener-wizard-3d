@@ -103,6 +103,10 @@ func heart(p: Vector2,col: Color):
 
 func icon(kind: String,p: Vector2,col: Color):
 	match kind:
+		"roster":
+			draw_arc(p+Vector2(0,-4),9,0,TAU,24,col,4,true)
+			for d in [-1,1]:
+				poly([p+Vector2(1*d,5),p+Vector2(8*d,2),p+Vector2(12*d,14),p+Vector2(6*d,11),p+Vector2(3*d,15)],col)
 		"solo":
 			poly([p+Vector2(-9,-13),p+Vector2(12,0),p+Vector2(-9,13)],col)
 		"host":

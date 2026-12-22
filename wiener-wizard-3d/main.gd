@@ -49,7 +49,17 @@ var peak_kills := 0
 var peak_level := 0
 var peak_height := 0.0
 
+const Progress = preload("res://progression.gd")
+var profile = Progress.new()
+var started := false
+var heat := 0
+
 func _ready():
+	if "--bot" in test_flags and "--join" in test_flags:
+		# Network exercise casts advanced spells from an isolated earned profile.
+		profile.apply({"sentry":150,"Pierce":160,"firebolt":150,"acid_spray":300})
+	elif get_tree().current_scene==self and "--bot" not in test_flags:
+		profile.restore()
 	add_child(park)
 	multiplayer.server_relay = false
 	menu_camera = Camera3D.new()
@@ -75,6 +85,7 @@ func _process(_dt):
 	steam.update()
 
 func _exit_tree():
+	profile.save()
 	if steam.active:
 		if steam.peer: steam.peer.close()
 		steam.stop()
@@ -111,6 +122,8 @@ func start_run(style:String, address:String=""):
 	_refresh_mouse()
 
 func _begin():
+	profile.payout = 0
+	heat = profile.heat if host else 0
 	preview.queue_free()
 	preview = null
 	mode = "playing"
@@ -119,6 +132,7 @@ func _begin():
 	combat.terrain = park.ground_height
 	add_child(combat)
 	combat.setup(self)
+	if heat==4: combat.spawn_interval = 0.67
 	prizes = preload("res://arena/prizes.gd").new()
 	combat.add_child(prizes)
 	prizes.setup(self)
@@ -127,7 +141,7 @@ func _connected():
 	if mode != "connecting": return
 	_begin()
 	if steam.active: mode = "lobby"
-	_request_seat.rpc_id(1)
+	_request_seat.rpc_id(1,profile.hero,profile.earned_mask(),profile.disabled,profile.ranks())
 
 func _failed():
 	if mode == "menu": return
@@ -136,6 +150,9 @@ func _failed():
 	toast("Steam connection failed. Check the code and available seats." if online else "Connection lost. Check the host address and UDP port %d." % PORT)
 
 func leave():
+	if host and started and mode=="playing": _credit()
+	started = false
+	profile.save()
 	mode = "menu"
 	paused = false
 	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
@@ -160,7 +177,7 @@ func leave():
 	if not is_instance_valid(preview): _show_preview()
 	_refresh_mouse()
 
-func _spawn(id:int,index:int):
+func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 	if players.has(id): return
 	var p = PLAYER.new()
 	players[id] = p
@@ -171,8 +188,15 @@ func _spawn(id:int,index:int):
 	p.add_to_group("wizard")
 	p.setup(self,id,index,id == me)
 	p.position = Vector3(SPAWNS[index],0.15,6)
-	p.auto_spell = [0,3,4,5][index]
-	p.selected = [1,2,2,0][index]
+	if id==me: p.equip(profile.hero,profile.available())
+	else: p.equip(hero,available)
+	if id==me: ranks = profile.ranks()
+	if ranks.size()==Progress.PRIZES.size():
+		p.ranks = ranks
+		p.max_hp += 0.6*ranks[Progress.PADDING]
+		p.hp = p.max_hp
+		p.speed_mult += 0.005*ranks[Progress.RAIL]
+		p.xp = 2.0*ranks[Progress.FLOAT_XP]
 	p.triple_jump = bool(prizes.collected & 2)
 	if host:
 		invulnerable[id] = elapsed + 3.0
@@ -185,8 +209,12 @@ func _spawn(id:int,index:int):
 			_offer(id)
 	_refresh_mouse()
 
+@rpc("authority","reliable")
+func _set_heat(value:int):
+	heat = value
+
 @rpc("any_peer","reliable")
-func _request_seat():
+func _request_seat(hero:int,badges:int,disabled:int,ranks:PackedByteArray):
 	var id = multiplayer.get_remote_sender_id()
 	if not host or players.has(id): return
 	if mode not in ["playing","lobby"] or players.size() >= 4:
@@ -194,7 +222,14 @@ func _request_seat():
 		return
 	for i in 4:
 		if not slots.values().has(i):
-			_spawn(id,i)
+			if not Progress.valid(hero,badges): hero = 0
+			var available = Progress.unlocked(badges)
+			if Progress.count(available & ~disabled)>=12: available &= ~disabled
+			if ranks.size()!=Progress.PRIZES.size() or Array(ranks).any(func(n): return n>5):
+				multiplayer.multiplayer_peer.disconnect_peer(id)
+				return
+			_set_heat.rpc_id(id,heat)
+			_spawn(id,i,hero,available,ranks)
 			if steam.active:
 				if mode=="lobby": _update_lobby()
 				else: _launch.rpc_id(id)
@@ -260,6 +295,9 @@ func _physics_process(dt):
 		if connection_time > (35 if steam.active else 9): _failed()
 		return
 	if mode != "playing" or ((paused or not choices.is_empty()) and kind == "solo"): return
+	if not started:
+		started = true
+		_progress({"runs":1,"wave":1})
 	frame += 1
 	var p = players[me]
 	var cmd = p.read_input(dt)
@@ -281,23 +319,42 @@ func _physics_process(dt):
 		if not inputs.has(id) or actor.hp <= 0 or actor.pending > 0 or (id != me and frame - last_input.get(id,[0,0])[1] > 20):
 			inputs[id] = _idle(actor)
 		var dash_ready = actor.dash_cooldown <= dt
+		var previous = actor.position
 		actor.simulate(dt,inputs[id])
+		if actor.hp>0:
+			var r = actor.ranks
+			if r[Progress.COOKER]: actor.hp = minf(actor.max_hp,actor.hp+dt*0.4*r[Progress.COOKER])
+			if frame%3600==0:
+				var share = (0.125 if heat<3 else 0.0)+0.005*r[Progress.BUN]
+				actor.hp = minf(actor.max_hp,actor.hp+actor.max_hp*share)
+				_add_xp(id,actor.xp*0.01*r[Progress.JAR])
+			if actor.xp>=need(actor.level): _add_xp(id,0)
+			var moved = Vector2(actor.position.x-previous.x,actor.position.z-previous.z).length()
+			actor.deeds.distance = actor.deeds.get("distance",0.0)+moved
+			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
 			combat.dash_fire(actor.position,actor.power)
 	prizes.step()
 	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.collected == 0:
 		_announce("Grab the three star chests on the ramps for team powers!")
 	combat.tick(dt,inputs)
+	if combat.damage_dealt>0:
+		for actor in players.values():
+			if actor.hp>0 and actor.ranks[Progress.BITE]:
+				actor.hp = minf(actor.max_hp,actor.hp+combat.damage_dealt*0.005*actor.ranks[Progress.BITE])
+		combat.damage_dealt = 0.0
 	for c in inputs.values():
 		c.jump = false
 		c.dash = false
 	_revives(dt)
+	if frame%60==0 or mode!="playing": _credit()
 	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,cast:bool,spell:int):
 	var id = multiplayer.get_remote_sender_id()
 	if not host or not players.has(id) or not move.is_finite() or not aim.is_finite() or aim.length_squared()<0.01: return
+	if not players[id].usable(spell): return
 	if seq <= last_input.get(id,[0,0])[0]: return
 	last_input[id] = [seq,frame]
 	var prev = inputs.get(id,{})
@@ -409,9 +466,15 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
 	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return
 	var p = players[id]
 	if p.hp <= 0: return
+	if p.ranks[Progress.APRON] and combat.rng.randf()<0.005*p.ranks[Progress.APRON]: return
+	amount = maxf(0,amount+(2 if heat>=1 else 0)-0.2*p.ranks[Progress.CRUST])
+	p.deeds.hits = p.deeds.get("hits",0)+1
 	p.hp = maxf(0,p.hp-amount)
+	if p.hp<=0 and not p.saved_once and p.ranks[Progress.WIND]:
+		p.saved_once = true
+		p.hp = p.ranks[Progress.WIND]
 	combat.arsenal.on_hurt(combat,id,p)
-	invulnerable[id] = elapsed + 0.45
+	invulnerable[id] = elapsed + 0.45+p.ranks[Progress.FEET]/60.0
 	if impulse: boost(id,impulse)
 	if id == me: sound("hit" if p.hp > 0 else "down")
 	if p.hp <= 0:
@@ -435,19 +498,27 @@ func _revives(dt):
 			sound("revive")
 			_refresh_mouse()
 
-func need(level:int) -> int: return 5 + level*3 + floori(level*level*0.07)
+func need(level:int) -> int: return ceili((5 + level*3 + floori(level*level*0.07))*(1.25 if heat>=2 else 1.0))
 
 func award(amount:int):
 	if not host: return
 	sound("pickup")
 	for id in order:
 		var p = players[id]
-		p.xp += amount
-		while p.xp >= need(p.level):
-			p.xp -= need(p.level)
-			p.level += 1
-			p.pending += 1
-		_offer(id)
+		var r = p.ranks
+		p.deeds.tickets = p.deeds.get("tickets",0.0)+amount*(1+0.005*r[Progress.TIPS])
+		var bonus = 0.005*(r[Progress.CUP]+r[Progress.LOYALTY])
+		if p.auto_extra<0: bonus += 0.01*r[Progress.REGULARS]
+		_add_xp(id,amount*(1+bonus))
+
+func _add_xp(id:int,amount:float):
+	var p = players[id]
+	p.xp += amount
+	while p.xp >= need(p.level):
+		p.xp -= need(p.level)
+		p.level += 1
+		p.pending += 1
+	_offer(id)
 
 func _offer(id):
 	var p = players[id]
@@ -460,9 +531,14 @@ func _offer(id):
 	pool.shuffle()
 	pool.resize(3)
 	if p.auto_extra < 0:
-		var extra = [1,0,3,2,2,0][p.auto_spell]
+		var extra = 1 if p.auto_spell==Book.STONE_SHOT else [1,0,3,2,2,0][p.auto_spell]
+		if not p.usable(extra):
+			for i in Book.SPELLS.size():
+				if i!=p.auto_spell and p.usable(i):
+					extra = i
+					break
 		pool[0] = {"key":"extra","title":Book.SPELLS[extra].title,"description":"Add a second automatic spell","spell":extra}
-	if p.selected>=Book.CLEAVE and p.selected!=p.auto_extra:
+	if p.usable(p.selected) and p.selected not in [p.auto_spell,p.auto_extra,pool[0].get("spell",-1)]:
 		pool[1] = {"key":"extra","title":Book.SPELLS[p.selected].title,
 			"description":"Equip in second auto slot","spell":p.selected}
 	offers[id] = pool
@@ -498,12 +574,17 @@ func _pick(id,index):
 			p.max_hp += 30
 			if p.hp>0: p.hp = minf(p.max_hp,p.hp+50)
 		"rate": p.haste += 0.2
-		"extra": p.auto_extra = item.spell
+		"extra":
+			if p.auto_extra>=0: p.xp += need(p.level)*0.005*p.ranks[Progress.SCRAPS]
+			p.auto_extra = item.spell
 	p.pending -= 1
 	offers.erase(id)
 	_offer(id)
 
 func _finish(result):
+	if not endless and mode=="playing":
+		profile.finish(mini(20,1+floori(elapsed/60)),heat,result=="victory")
+		if result=="defeat": profile.record_character({"deaths":1})
 	mode = result
 	paused = false
 	choices = []
@@ -511,7 +592,30 @@ func _finish(result):
 	_refresh_mouse()
 
 func win():
-	if host and not endless: _finish("victory")
+	if host and not endless and mode=="playing":
+		combat.record("wins")
+		_finish("victory")
+
+# Send only deltas earned while seated. Reliable delivery precedes the final snapshot.
+func _credit():
+	if not combat: return
+	combat.deeds.wave = mini(20,1+floori(elapsed/60))
+	for id in order:
+		var delta = combat.deeds.duplicate()
+		delta.merge(players[id].deeds)
+		players[id].deeds.clear()
+		if id==me: _progress(delta)
+		elif kind=="host": _progress.rpc_id(id,delta)
+	combat.deeds.clear()
+
+@rpc("authority","reliable")
+func _progress(delta:Dictionary):
+	var rewards = profile.apply(delta)
+	profile.record_character(delta)
+	if rewards:
+		toast("Unlocked  ·  "+", ".join(rewards))
+	if rewards or delta.has("runs") or delta.has("wins") or mode!="playing" or frame%600==0:
+		profile.save()
 
 func continue_endless():
 	if host and mode == "victory":

@@ -3,6 +3,7 @@ extends SceneTree
 # Run with --headless --script ui/check.gd. A graphical run with -- --pictures
 # also captures each state in the engine's user data directory.
 const UI = preload("res://ui/interface.gd")
+var profile = preload("res://progression.gd").new()
 var mode := "menu"
 var players := {}
 var order := [1,2,3,4]
@@ -86,12 +87,23 @@ func _exercise():
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(ui)
 	ui.setup(self)
-	await _frame("menu",5)
+	await _frame("menu",6)
+	ui._activate("roster")
+	await _frame("roster",12)
+	ui._activate("grimoire")
+	await _frame("grimoire",13)
+	ui._activate("records")
+	await _frame("records",7)
+	ui._activate("counter")
+	await _frame("counter",13)
+	ui._activate("back")
+	await _frame("menu",6)
+	ui.focus = 0
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("host",4)
 	_press(KEY_ESCAPE)
-	await _frame("menu",5)
+	await _frame("menu",6)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
 	await _frame("join",37)
@@ -105,7 +117,7 @@ func _exercise():
 	_pad(JOY_BUTTON_A)
 	await _frame("connecting",1)
 	_press(KEY_ESCAPE)
-	await _frame("menu",5)
+	await _frame("menu",6)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
 	for page in preload("res://combat/spellbook.gd").PAGES:
@@ -155,7 +167,7 @@ func _exercise():
 	await _frame("victory",2)
 	leave()
 	root.size = Vector2i(1024,768)
-	await _frame("menu",5)
+	await _frame("menu",6)
 	ui._activate("join")
 	await _frame("join",3)
 	ui._activate("back")
@@ -193,7 +205,7 @@ func _scene_check():
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	ui = scene.ui
-	await _frame("menu",5)
+	await _frame("menu",6)
 	var start:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
 	_mouse(start,true)
 	_mouse(start,false)
@@ -207,7 +219,7 @@ func _scene_check():
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()
-	await _frame("menu",5)
+	await _frame("menu",6)
 	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame
