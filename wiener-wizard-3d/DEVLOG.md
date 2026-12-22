@@ -62,4 +62,4 @@ GODOT="../build/mac/Wiener Wizard.app/Contents/MacOS/Wiener Wizard 3D" CAPTURE=1
 1. Tune crowd pressure, healing and upgrade frequency. A bot moving in circles and prioritizing damage won with full health. Test with new players and with a coordinated group.
 2. Play on separate machines. Check latency, packet loss, real controller sensitivity and sound mix. Automated co-op tests use scripted input and dummy audio.
 3. Validate signed-in Steam invites and launch behavior on Windows and Steam Deck hardware. The Mac build uses local ad hoc signing.
-4. Expand the spell roster and upgrade combinations from the mobile prototype. There is no persistent unlock progression yet.
+4. Tune upgrade combinations around the mobile roster and persistent unlocks.

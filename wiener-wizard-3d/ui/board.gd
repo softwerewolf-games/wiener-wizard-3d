@@ -48,6 +48,7 @@ func _draw():
 	c = size*0.5
 	match ui.page:
 		"menu": _title()
+		"roster","grimoire","records","counter": _collection()
 		"playing": _hud()
 		"upgrade":
 			_hud()
@@ -93,10 +94,10 @@ func _title():
 		PackedColorArray([Color("24144585"),Color("24144500"),Color("24144500"),Color("24144585")]))
 	logo(Vector2(x+13,y+26),t)
 	var origin := Vector2(x+50,y+282)
-	for row in [["solo","Play solo"],["host","Host co-op"],["join","Join co-op"],["guide","How to play"],["quit","Quit"]]:
+	for row in [["solo","Play solo"],["host","Host co-op"],["join","Join co-op"],["guide","How to play"],["roster","Wizards & badges"],["quit","Quit"]]:
 		var offset := 14 if actions.size()==ui.focus else 0
-		_button(row[0],row[1],Rect2(origin+Vector2(offset,0),Vector2(406,57)),row[0])
-		origin.y += 71
+		_button(row[0],row[1],Rect2(origin+Vector2(offset,0),Vector2(406,50)),row[0])
+		origin.y += 61
 	centered("D-PAD   Navigate       A   Select" if ui.pad else "↑ ↓   Navigate      Enter   Select",x+258,origin.y+20,17,PAPER,460,6)
 
 func _panel(width: float,height: float,title: String) -> Vector2:
@@ -173,7 +174,7 @@ func _dialog():
 		"victory","defeat":
 			var won: bool = ui.page=="victory"
 			var p := _panel(640,444,"Well done!" if won else "You’re toast!")
-			_note("The fair is yours!" if won else "Another bun bites the dust.",p.y+121)
+			_note("+%d tokens   ·   %d banked" % [game.profile.payout,game.profile.totals.get("tokens",0)],p.y+121)
 			var who = game.players.get(game.me)
 			var stats := [["TIME",_clock()],["KILLS",str(game.combat.kills)],["LEVEL",str(who.level if who else 1)]]
 			for i in 3:
@@ -389,6 +390,10 @@ func _spell_bar(p,remaining: float):
 		var x:float = c.x+(i-(page.count-1)*0.5)*72
 		var active: bool = spell==p.selected
 		var r := Rect2(x-30,y-29,60,60)
+		if not (p.get("allowed") == null or p.allowed & (1 << spell)):
+			box(r,PLUM,13,3)
+			centered("—",x,y,21,PAPER)
+			continue
 		if active:
 			r = r.grow(5)
 			box(r.grow(3),PAPER,16)
@@ -411,3 +416,65 @@ func _spell_bar(p,remaining: float):
 			centered(str(i+1),x-22,y-21,13,PAPER)
 	centered("LB" if ui.pad else "Q",c.x-253,y,19,PAPER,42,6)
 	centered("RB" if ui.pad else "E",c.x+253,y,19,PAPER,42,6)
+
+func _collection():
+	var profile = game.profile
+	var mask = profile.earned_mask()
+	var active = profile.available()
+	var heroes = ui.page=="roster"
+	var spells = ui.page=="grimoire"
+	var prizes = ui.page=="counter"
+	var keys = profile.BADGES.keys()
+	keys.erase("Meat")
+	keys.reverse()
+	var total = 6 if heroes else (Book.SPELLS.size() if spells else keys.size())
+	if prizes: total = profile.PRIZES.size()
+	ui.pages = ceili(total/6.0)
+	var origin = _panel(1080,750,"%s   ·   %d spells   ·   %d tokens" % [profile.HEROES[profile.hero][0],profile.count(active),profile.totals.get("tokens",0)])
+	for tab in [["roster","Wizards"],["grimoire","Spellbook"],["records","Badges"],["counter","Prizes"]]:
+		_button(tab[0],tab[1],Rect2(origin.x+60+actions.size()*195,origin.y+104,179,45),"",true)
+	_button("back","Back",Rect2(origin.x+840,origin.y+104,179,45),"",true)
+	for slot in 6:
+		var i = ui.leaf*6+slot
+		if i>=total: break
+		var y = origin.y+196+slot*79
+		if prizes:
+			var prize = profile.PRIZES[i]
+			var rank = profile.ranks()[i]
+			var cost = "Max" if rank==5 else "%d tokens" % (prize[1]*(rank+1))
+			_button("entry"+str(i),prize[0],Rect2(origin.x+50,y-24,276,48),"",true)
+			centered("Rank %d / 5   ·   %s" % [rank,cost],c.x+135,y-12,18,GOLD,665)
+			centered(prize[2],c.x+135,y+14,17,PAPER,665)
+			continue
+		var key:String
+		var label:String
+		if heroes:
+			var row = profile.HEROES[i]
+			key = row[2]
+			label = ("✓  " if profile.hero==i else "")+row[0]
+			centered(Book.SPELLS[row[1]].title+"   ·   "+row[3],c.x+135,y-12,18,MINT,665)
+		elif spells:
+			var entry = Book.SPELLS[i]
+			key = profile.GATES.get(entry.id,"")
+			label = entry.title
+			centered(entry.kind+"   ·   "+", ".join(entry.schools),c.x+135,y-12,18,MINT,665)
+		else:
+			key = keys[i]
+			centered(profile.BADGES[key][0],c.x-344,y,21,GOLD if profile.earned(key,mask) else PAPER,270)
+		var earned = profile.earned(key,mask)
+		if heroes or spells:
+			if not earned: label = "Locked  ·  "+label
+			elif spells: label = ("On  ·  " if active & (1 << i) else "Off  ·  ")+label
+			_button("entry"+str(i),label,Rect2(origin.x+50,y-24,276,48),"",true)
+		var objective = profile.objective(key)
+		if earned and heroes:
+			var stats = profile.records.get(profile.HEROES[i][0],{})
+			objective = "%d runs   ·   %d kills   ·   Wave %d best   ·   %d wins" % [stats.get("runs",0),stats.get("kills",0),stats.get("wave",0),stats.get("wins",0)]
+		centered(objective,c.x+135,y+(14 if heroes or spells else 0),17,GOLD if earned else PAPER,680)
+	if not heroes:
+		_button("prev","Previous",Rect2(c.x-345,origin.y+663,190,46),"",true)
+		centered("%d / %d" % [ui.leaf+1,ui.pages],c.x,origin.y+686,21,PAPER)
+		_button("next","Next",Rect2(c.x+155,origin.y+663,190,46),"",true)
+	else:
+		_button("heat","Heat  ·  "+profile.HEATS[profile.heat],Rect2(origin.x+50,origin.y+662,276,48),"",true)
+		centered("Solo and host   ·   "+profile.MODIFIERS[profile.heat],c.x+135,origin.y+685,19,PAPER,665)

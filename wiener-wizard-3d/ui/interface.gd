@@ -106,18 +106,51 @@ func _local_address() -> String:
 		if ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32): return ip
 	return ""
 
+var leaf := 0
+var pages := 1
+
 func _activate(action: String):
+	if action=="heat":
+		game.profile.heat = (game.profile.heat+1)%(game.profile.highest()+1)
+		game.toast(game.profile.MODIFIERS[game.profile.heat] if game.profile.highest() else "Win on Mild to open Medium")
+		return
+	if action.begins_with("entry"):
+		var index = action.trim_prefix("entry").to_int()
+		var profile = game.profile
+		if page=="counter":
+			if not profile.buy(index): game.toast("Max rank" if profile.ranks()[index]==5 else "Earn more tokens by finishing a run")
+			return
+		if page=="roster":
+			if not profile.valid(index,profile.earned_mask()): return
+			profile.hero = index
+			game.toast(profile.HEROES[index][0]+" selected")
+		elif page=="grimoire":
+			var bit = 1 << index
+			if not (profile.unlocked(profile.earned_mask()) & bit): return
+			if profile.available() & bit and profile.count(profile.available())<=12:
+				game.toast("Keep at least 12 spells active")
+				return
+			profile.disabled ^= bit
+		profile.save()
+		return
 	play_sound("select")
 	pressed = -1
 	match action:
+		"roster","grimoire","records","counter":
+			leaf = 0
+			_open(action)
+		"prev","next":
+			leaf = posmod(leaf+(-1 if action=="prev" else 1),pages)
+			_open(page,0)
 		"solo": game.start_run("solo")
 		"host","join","guide","quit","host_password": _open(action)
 		"back":
-			if page=="guide": _open(section,3 if section=="menu" else 1)
+			if page in ["roster","grimoire","records","counter"]: _open("menu",4)
+			elif page=="guide": _open(section,3 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
 			elif page=="join": _open("menu",2)
-			elif page=="quit": _open("menu",4)
+			elif page=="quit": _open("menu",5)
 			else: _open("menu",1)
 		"exit": get_tree().quit()
 		"steam": game.steam.begin(true,"",host_password)
@@ -227,7 +260,7 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["guide","join","host","quit","host_password","password"]: _activate("back")
+		if page in ["roster","grimoire","records","counter","guide","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return

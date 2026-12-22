@@ -21,10 +21,33 @@ var power := 1.0
 var haste := 1.0
 var speed_mult := 1.0
 var auto_spell := 0
+var hero := 0
+var allowed := -1
+var deeds := {}
 var selected := 1
+
+func usable(spell:int) -> bool:
+	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))
+
+func equip(index:int, spells:int):
+	hero = index
+	auto_spell = preload("res://progression.gd").HEROES[index][1]
+	if hero==5: auto_extra = Book.NECROMANCY
+	allowed = spells | (1 << auto_spell)
+	if auto_extra>=0: allowed |= 1 << auto_extra
+	selected = auto_spell
+	match hero:
+		1: speed_mult = 0.9
+		2: max_hp -= 14
+		3: speed_mult = 0.92
+		5: max_hp -= 12
+	hp = max_hp
+
 var auto_extra := -1
 var level := 1
-var xp := 0
+var xp := 0.0
+var ranks = preload("res://progression.gd").new().ranks()
+var saved_once := false
 var pending := 0
 var revive := 0.0
 var aim := Vector3.FORWARD
@@ -106,11 +129,22 @@ func _requested() -> int:
 	return selected if _spell_request < 0 else _spell_request
 
 func _cycle(direction: int) -> void:
-	_spell_request = Book.next_slot(_requested(),direction)
+	var candidate = _requested()
+	for i in 6:
+		candidate = Book.next_slot(candidate,direction)
+		if usable(candidate):
+			_spell_request = candidate
+			return
 
 func _page(direction:int):
-	var index := posmod(Book.page_for(_requested())+direction,Book.PAGES.size())
-	_spell_request = Book.PAGES[index].start
+	var index := Book.page_for(_requested())
+	for i in Book.PAGES.size():
+		index = posmod(index+direction,Book.PAGES.size())
+		var page = Book.PAGES[index]
+		for offset in page.count:
+			if usable(page.start+offset):
+				_spell_request = page.start+offset
+				return
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -132,7 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_:
 				if key >= KEY_1 and key <= KEY_6:
 					var page = Book.PAGES[Book.page_for(_requested())]
-					if key - KEY_1 < page.count: _spell_request = page.start + key - KEY_1
+					if key - KEY_1 < page.count and usable(page.start+key-KEY_1): _spell_request = page.start + key - KEY_1
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_Y: _page(1)
@@ -239,7 +273,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			if flat.length() > run and _ground_age < 0.068:
 				flat = _air_accel(flat, wish, run, delta)
 			else:
-				flat = flat.move_toward(wish * run, (66 if wish else 55) * delta)
+				flat = flat.move_toward(wish * run, (14 if hero==4 else (66 if wish else 55)) * delta)
 		else:
 			flat = _air_accel(flat, wish, run, delta)
 	_ground_age = _ground_age + delta if grounded else 0.0

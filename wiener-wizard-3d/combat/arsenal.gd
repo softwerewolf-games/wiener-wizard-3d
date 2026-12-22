@@ -47,7 +47,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 	var damage := power*base
 	if e.ice>0 and school!="Frost":
 		e.ice = 0.0
-		damage += 27*power
+		damage += (32 if d.game.players.has(id) and d.game.players[id].get("hero")==3 else 27)*power
 		d._shatter([e.pos],e.pos,power)
 	match school:
 		"Flame":
@@ -55,7 +55,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 				damage *= 2
 				e.oil = 0.0
 			e.burn = 2.5
-			e.heat = 10*power
+			e.heat = 10*power+(2 if d.game.players.has(id) and d.game.players[id].get("hero")==2 else 0)
 		"Frost":
 			e.ice = 3.2 if e.wet>0 else 1.65
 			e.burn = 0.0
@@ -73,7 +73,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 				_heal(d.game.players.get(id),1)
 	if spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.STICKY_CONTROL]:
 		e.stuck = 2.5 if spell==B.STICKY_CONTROL else 1.3
-	d._damage(e,damage,from)
+	d._damage(e,damage,from,spell)
 	if spell==B.STICKY_THRUST: e.push *= -4
 	if spell==B.CLEAVE: e.push *= 3
 
@@ -162,6 +162,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,man
 			if entry.kind=="Drift": life = 3.0
 			var obj = d._make_field(OBJECT+spell,pos,power,0,4.0,life)
 			if not obj: return false
+			if entry.kind=="Summon": d.record("raised")
 			obj.owner = id
 			obj.dir = dir
 		"Volley":

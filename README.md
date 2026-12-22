@@ -44,9 +44,26 @@ This development build uses Steam test App ID 480. For playtests, have everyone 
 
 The host runs the simulation. Leaving as host ends the session. Co-op keeps running through menus. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
 
+## Wizards & badges
+
+Start as Frank with Pretzel Bite and 12 active spells. Open **Wizards & badges** before a run to select a character, review lifetime badge progress, toggle unlocked spells or spend tokens on permanent prizes. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
+
+| Wizard | Requirement | Starting spells |
+|---|---|---|
+| Frank | Available immediately | Pretzel Bite |
+| The Brat | 250 kills with Expired Kraut or poison | Fryer Grease |
+| Hot Dog | 500 burn kills | Chili Blast |
+| Chilly Dog | 150 Snow Cone kills | Snow Cone |
+| Raw Dog | Cover 4 m² with water at once | Shock Mustard |
+| Meatmancer | 60 Blood Sausage kills | Pretzel Bite and Blood Sausage |
+
+Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the next Heat level. Use the Heat button on the wizard screen to cycle unlocked difficulties. The host chooses Heat. Endless play continues the winning run without a second payout.
+
+Progress saves locally in `user://progress.cfg`. Co-op shares kills, environmental deeds and pickups. Each player keeps their own character, prizes, movement and hits. The host checks selections against the profile reported at join and handles combat and rewards. Local saves are trusted. Use the same build on all peers.
+
 ## First run
 
-Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **Tab / Shift+Tab** to browse the [61-spell book](wiener-wizard-3d/combat/SPELL_ROSTER.md). Use **1–6**, **Q/E** or the wheel to switch spells on that page. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it. Select a spell outside the Classics page before leveling to get an offer to equip it in the second automatic slot.
+Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **Tab / Shift+Tab** to browse the [61-spell book](wiener-wizard-3d/combat/SPELL_ROSTER.md). Use **1–6**, **Q/E** or the wheel to switch spells on that page. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it. Select a spell that isn’t already automatic before leveling to get an offer to equip it in the second automatic slot. Locked or disabled slots show a dash.
 
 Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
