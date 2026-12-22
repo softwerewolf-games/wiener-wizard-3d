@@ -108,6 +108,12 @@ static func cooldown(spell:int, haste:float) -> float:
 	return maxf(0.155, seconds / haste)
 
 const TIPS = {
+	FIREBOLT:"Projectile. Impact damage. Ignites the ground.",
+	OIL_FLASK:"Pools flammable oil on the ground.",
+	BRINE_BOLT:"Soaks enemies and leaves a puddle.",
+	ARC_LIGHTNING:"Chains between enemies. Triples damage on soaked targets.",
+	SNOWBALL:"Freezes enemies so other spells can shatter them.",
+	ACID_SPRAY:"Poisons enemies and leaves a toxic cloud.",
 	GRISTLE_TANK:"Draw nearby enemies toward an ally.",
 	NECROMANCY:"Raise an ally near a recent kill.",
 	BLOOD_PRICE:"Spend 4 HP. Recover 3 on hit.",

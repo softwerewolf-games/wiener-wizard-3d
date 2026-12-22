@@ -174,13 +174,12 @@ func _crowd():
 	players.erase(2)
 	players[1].build.held.clear()
 	elapsed = 1000
-	combat.surge_at = elapsed
-	for i in 30:
+	combat.wave = 20
+	for i in 24:
 		combat._direct()
-		elapsed += 0.6
+		elapsed += 3.0
 	_check(combat.enemies.size()==Director.MAX_MOBS-1,"late waves fill the park and reserve a boss slot")
 	combat.summon()
-	combat.surge_at = elapsed
 	combat._direct()
 	_check(combat.enemies.size()==Director.MAX_MOBS and combat.enemies.has(combat.boss_id),"boss fits at capacity")
 
@@ -189,7 +188,6 @@ func _crowd():
 	players[1].build.held.clear()
 	elapsed = 1020
 	combat.next_spawn = INF
-	combat.surge_at = INF
 	for i in Director.MAX_MOBS:
 		combat._spawn(R.GRUNT,combat._spawn_point(i,combat.rng.randf_range(9,23)))
 	var start = Time.get_ticks_usec()

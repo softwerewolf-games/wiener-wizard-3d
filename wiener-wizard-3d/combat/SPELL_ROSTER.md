@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Use **Tab** or **Y** to shop. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Shop between waves. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -16,7 +16,7 @@ Spells cast automatically with independent cooldowns. Use **Tab** or **Y** to sh
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
 | Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
 
-Each level offers four active spells. Learn a new spell, merge a matching copy, or replace the named spell if the six slots are full. The ticket shop draws four spells from your enabled roster, favoring schools in your build. Unlocked offers refresh every 30 seconds. Locks survive rerolls and refreshes. A purchased slot stays empty until the next refresh. Chests provide the 27 passive items.
+Each level offers four distinct stat upgrades at the wave break. Roll Standard, Deluxe and Premium at 60%, 30% and 10%. The four shop slots draw from active spells (38%) and 27 passive items (62%), weighted by loadout affinity and recent offers. A full spell tray can redirect draws toward items. Locks survive rerolls and wave changes. A purchased slot stays empty until the next wave break. Chests grant three special squad powers.
 
 Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. A fused slot fires both ingredients together on the longer cooldown.
 
@@ -42,9 +42,9 @@ The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9
 
 [Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones.
 
-The 3D game uses continuous survival. Each 30 seconds advances the mobile economy and lifetime progress by one stage, capped at 20. XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
+Each wave lasts 30 seconds plus any boss fight. The economy caps at wave 20. XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
 
-The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises shop prices by 25%. Shop discounts, interest and resale bonuses apply to tickets. Bite Back uses direct team damage. The Prizes tab describes each effect.
+The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises shop prices by 25%. Shop discounts, interest and resale bonuses apply to tickets. Bite Back uses direct team damage. Power Ups describes each effect.
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 

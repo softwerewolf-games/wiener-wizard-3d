@@ -43,12 +43,12 @@ var held := []
 var stats := {}
 var tickets := 0
 var fraction := 0
+var tray := 0
 var interest := 0
 var stock := [{},{},{},{}]
 var rerolls := 0
 var wave := 1
 var percent := 100
-var refresh_at := 30.0
 var history := {}
 var loot := []
 var rng := RandomNumberGenerator.new()
@@ -60,37 +60,67 @@ func price(base:int) -> int:
 	var scaled = floori(base*(100+21*(wave-1))/100.0)
 	return floori(floori(scaled*wage(wave)/100.0)*percent/100.0)
 
+func face_value(ranks) -> int:
+	return floori(floori((100+21*(wave-1))*0.8)*(1+0.005*ranks[P.TIPS]))
+
 func collect(count:int,ranks) -> int:
 	var face = floori(count*floori((100+21*(wave-1))*0.8)*(1+0.005*ranks[P.TIPS]))
-	fraction += face
+	var bonus = mini(tray,face/4)
+	tray -= bonus
+	fraction += face+bonus
 	var paid = floori(fraction/100.0)
 	fraction %= 100
 	tickets += paid
 	return paid
 
-func levels(p) -> Array:
-	var pool := []
-	var owned := []
-	for slot in held:
-		if slot.x>=0 and slot.y<5 and slot.x not in owned: owned.append(slot.x)
-	for i in B.SPELLS.size():
-		if p.usable(i) and i not in owned and Vector2i(i,5) not in held: pool.append(i)
+# Mobile stats.rs, b9db8d3. Each rarity draws uniformly within its own pool.
+const PERKS = {
+	"Damage": ["DAMAGE", "Increase all spell damage", "% "],
+	"AttackSpeed": ["ATTACK SPEED", "Spells cast more often", "% "],
+	"CritChance": ["CRITICAL", "Spells sometimes hit twice as hard", "% "],
+	"BurnDamage": ["BURN", "Burning enemies take more damage", " "],
+	"ChargeDamage": ["SHOCK", "Shocks through charged ground deal more damage", " "],
+	"BlastRadius": ["SPREAD", "Spells cover a wider area", " "],
+	"FluidDepth": ["PUDDLE", "Puddles spread wider and last longer", "% "],
+	"AcidPotency": ["POTENCY", "Your kraut is thicker and does more damage", "% "],
+	"OilResidue": ["GREASE", "Chili Blast splatters grease where it lands", " "],
+	"MaxHealth": ["MAX HEALTH", "Increase your maximum health", " "],
+	"Armour": ["CRUST", "Enemy hits do less damage", " "],
+	"Dodge": ["DODGE", "Enemies sometimes miss you entirely", "% "],
+	"Regen": ["REGENERATION", "You regenerate health over time", " "],
+	"Leech": ["LIFESTEAL", "Kills sometimes heal you", "% "],
+	"FireResistance": ["RESISTANCE", "You take less damage from fire and hazards", "% "],
+	"SoakDuration": ["SOAKING", "Being soaked shields you from fire longer", " "],
+	"MoveSpeed": ["SPEED", "You move faster", "% "],
+	"PickupRange": ["PICKUP RADIUS", "Collect tickets from further away", " "],
+	"Interest": ["INTEREST", "Unspent tickets earn interest each wave", " "],
+	"ChargeLinger": ["CURRENT", "Shock charge lingers on the ground", " "],
+	"OverloadDamage": ["OVERLOAD", "Shocked enemies take extra damage", " "],
+	"ChillPotency": ["CHILL", "Frozen enemies stay frozen longer", "% "],
+	"ShatterDamage": ["SHATTER", "Frozen enemies shatter for more damage", " "],
+	"Virulence": ["CONTAGION", "Dying enemies spread poison further", " "],
+	"Duration": ["SHIFT", "Carts, rings and kegs stay out longer", "% "],
+	"Cling": ["CLING", "Sticky ground holds enemies longer.", "% "],
+}
+const POOLS = [
+	[["Damage", 5], ["AttackSpeed", 4], ["BurnDamage", 1], ["ChargeDamage", 1], ["FluidDepth", 10], ["AcidPotency", 10], ["MaxHealth", 6], ["Dodge", 3], ["Regen", 1], ["Leech", 2], ["FireResistance", 4], ["SoakDuration", 30], ["MoveSpeed", 3], ["PickupRange", 8], ["ChillPotency", 10], ["Duration", 15], ["Cling", 20]],
+	[["Damage", 8], ["AttackSpeed", 6], ["CritChance", 3], ["BurnDamage", 2], ["ChargeDamage", 2], ["FluidDepth", 20], ["AcidPotency", 20], ["MaxHealth", 10], ["Armour", 1], ["Dodge", 5], ["Regen", 2], ["Leech", 3], ["FireResistance", 7], ["MoveSpeed", 5], ["OverloadDamage", 2], ["ChillPotency", 20], ["ShatterDamage", 2], ["Duration", 25], ["Cling", 35]],
+	[["Damage", 12], ["AttackSpeed", 9], ["CritChance", 5], ["BlastRadius", 1], ["MaxHealth", 16], ["Armour", 2], ["Interest", 1], ["OilResidue", 1], ["ChargeLinger", 1], ["Virulence", 1]],
+]
+
+func levels() -> Array:
 	var result := []
-	while result.size()<4 and (owned or pool):
-		var upgrade = owned and (not result or held.size()==6 or not pool or rng.randf()<0.4)
-		var options = owned if upgrade else pool
-		var spell = options.pop_at(rng.randi_range(0,options.size()-1))
-		var slot = Vector2i(spell,1)
-		var replace := -1
-		var note = "Learn  ·  Tier 1"
-		if upgrade:
-			for current in held:
-				if current.x==spell and current.y<5: slot = current
-			note = "Merge  ·  Tier %d" % (slot.y+1)
-		elif held.size()==6:
-			replace = result.size()
-			note = "Replace "+label(held[replace])
-		result.append({"spell":spell,"slot":slot,"replace":replace,"title":B.SPELLS[spell].title,"description":note})
+	var seen := {}
+	while result.size()<4:
+		var roll = rng.randi_range(0,99)
+		var rarity = 0 if roll<60 else (1 if roll<90 else 2)
+		var pool = POOLS[rarity]
+		var pick = pool[rng.randi_range(0,pool.size()-1)]
+		if seen.has(pick[0]): continue
+		seen[pick[0]] = true
+		var perk = PERKS[pick[0]]
+		result.append({"key":pick[0],"amount":pick[1],"rarity":rarity,
+			"title":"+"+str(pick[1])+perk[2]+perk[0],"description":perk[1]})
 	return result
 
 func grant(slot:Vector2i):
@@ -98,10 +128,6 @@ func grant(slot:Vector2i):
 		held.erase(slot)
 		slot.y += 1
 	held.append(slot)
-
-func loot_item(p) -> String:
-	var index = rng.randi_range(0,ITEMS.size()-1)
-	return receive(p,index)
 
 func receive(p,index:int) -> String:
 	loot.append(index)
@@ -119,48 +145,62 @@ func add(p,key:String,amount:int):
 			p.max_hp += amount
 			p.hp += amount
 
-func open(p,heat:int,elapsed:float):
-	refresh_at = (floorf(elapsed/30.0)+1)*30
+func settle_wave(p,heat:int):
 	percent = floori((125 if heat>=2 else 100)*(1-0.005*p.ranks[P.LOYALTY]))
-	var eligible = mini(tickets,price(50)) if stock[0] else 0
+	var eligible = mini(tickets,price(50))
 	interest += eligible*p.ranks[P.JAR]
 	tickets += mini(eligible,floori(eligible*stats.get("Interest",0)/12.0)+floori(interest/100.0))
 	interest %= 100
+
+func open(p):
 	rerolls = 0
+	for key in history: history[key] = maxi(0,history[key]-1)
 	for i in 4:
-		if not stock[i].get("locked",false): stock[i] = {}
+		if stock[i].get("sold",false): stock[i] = {}
 	restock(p)
 
+const KEYED = {1:[B.FIREBOLT],4:[B.ACID_SPRAY],23:[B.FIREBOLT],24:[B.ARC_LIGHTNING],
+	25:[B.OIL_FLASK,B.TORNADO],26:[B.SENTRY,B.ONION_RING,B.BUSTED_KEG,B.FLAME_DEPLOYABLE,
+	B.FROST_DEPLOYABLE,B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP]}
+const SCHOOL = {0:"Flame",1:"Flame",2:"Tide",3:"Storm",4:"Rot",5:"Tide",17:"Gristle",18:"Storm",19:"Storm",20:"Frost",21:"Frost",22:"Rot"}
+
 func restock(p):
-	var depth := {}
+	var depth := schools(held)
+	var owned := {}
 	for slot in held:
 		for spell in components(slot):
-			for school in B.SPELLS[spell].schools: depth[school] = depth.get(school,0)+1
-	for key in history: history[key] = maxi(0,history[key]-1)
-	var shown := {}
-	for row in stock:
-		if row.get("locked",false): shown[row.code] = true
+			owned[spell] = true
 	for i in 4:
 		if stock[i].get("locked",false) or stock[i].get("sold",false): continue
+		stock[i] = {}
+		var item = rng.randi_range(0,99)>=38
 		var roll = rng.randi_range(0,99)
 		var four = clampi(wave-8,0,8)
 		var three = four+clampi((wave-3)*2,0,25)
 		var tier = 4 if roll<four else (3 if roll<three else (2 if roll<three+mini(60,(wave-1)*6) else 1))
-		var candidates := []
+		if not item and held.size()==6 and not held.any(func(slot): return slot.x>=0 and slot.y==tier):
+			item = rng.randi_range(0,99)<85
 		var weights := PackedFloat32Array()
-		for code in B.SPELLS.size():
-			if shown.has(code) or not p.usable(code): continue
-			var weight := 24.0
-			for school in B.SPELLS[code].schools: weight += 8*depth.get(school,0)
-			weight = minf(weight,48)
-			if held.size()==6 and Vector2i(code,tier) not in held: weight /= 60
-			candidates.append(code)
-			weights.append(weight/(1+history.get(code,0)))
-		var code = candidates[rng.rand_weighted(weights)]
-		history[code] = history.get(code,0)+2
-		shown[code] = true
-		var cost = COST[code]+9*(tier-1)
-		stock[i] = {"code":code,"tier":tier,"price":price(cost),"locked":false}
+		for code in (ITEMS.size() if item else B.SPELLS.size()):
+			if stock.any(func(row): return row.get("code",-1)==code and row.get("item",false)==item) or (not item and not p.usable(code)):
+				weights.append(0)
+				continue
+			var pull = 0
+			var divisor = 1
+			if item:
+				pull = depth.get(SCHOOL.get(code,""),0)
+				if KEYED.has(code):
+					if KEYED[code].any(func(key): return owned.has(key)): pull = 3
+					else: divisor = 5
+			else:
+				for school in B.SPELLS[code].schools: pull += depth.get(school,0)
+				if held.size()==6 and Vector2i(code,tier) not in held: divisor = 55
+			var key = ~code if item else code
+			weights.append(maxi(1,(24+8*mini(pull,3))/divisor/(1+history.get(key,0))))
+		var code = rng.rand_weighted(weights)
+		history[~code if item else code] = 2
+		var cost = ITEMS[code][2] if item else COST[code]+9*(tier-1)
+		stock[i] = {"code":code,"item":item,"tier":0 if item else tier,"price":price(cost),"locked":false}
 
 static func components(slot) -> Array:
 	return [slot.x] if slot.x>=0 else RECIPES[-1-slot.x].slice(1)
@@ -209,14 +249,50 @@ func transact(p,action:String,i:int):
 				row.locked = not row.locked
 				return
 			if tickets<row.price: return
-			var slot = Vector2i(row.code,row.tier)
-			if held.size()>=6 and slot not in held: return
-			grant(slot)
+			if row.get("item",false):
+				receive(p,row.code)
+			else:
+				var slot = Vector2i(row.code,row.tier)
+				if held.size()>=6 and slot not in held: return
+				grant(slot)
 			tickets -= row.price
 			stock[i] = {"sold":true}
+	update_sets(p)
 
 func view(p) -> Dictionary:
 	var sales := []
 	for i in held.size(): sales.append(sale(i,p.ranks))
 	return {"held":held,"stock":stock,"bank":tickets,"roll":reroll_cost(p.ranks),
-		"sales":sales,"recipes":recipes(),"loot":loot,"refresh":refresh_at}
+		"sales":sales,"recipes":recipes(),"loot":loot}
+
+const SETS = {
+	"Kinetic":[{"ShatterDamage":4},{"ShatterDamage":6,"Damage":8}],
+	"Flame":[{"BurnDamage":2},{"BurnDamage":3,"OilResidue":1}],
+	"Tide":[{"FluidDepth":25},{"FluidDepth":40,"SoakDuration":60}],
+	"Storm":[{"ChargeDamage":3},{"ChargeDamage":4,"ChargeLinger":1}],
+	"Sticky":[{"Cling":30},{"Cling":50,"Damage":6}],
+	"Frost":[{"ChillPotency":25},{"ChillPotency":40,"ShatterDamage":4}],
+	"Rot":[{"Virulence":1},{"Virulence":2,"AcidPotency":20}],
+	"Gristle":[{"Leech":4},{"Leech":6,"MaxHealth":10}],
+}
+var bonuses := {}
+
+static func schools(slots:Array) -> Dictionary:
+	var depth := {}
+	for slot in slots:
+		for spell in components(slot):
+			for school in B.SPELLS[spell].schools: depth[school] = depth.get(school,0)+1
+	return depth
+
+func update_sets(p):
+	var depth = schools(held)
+	var next := {}
+	for school in depth:
+		if depth[school]<2: continue
+		var effects = SETS[school][mini(depth[school],3)-2]
+		for key in effects: next[key] = next.get(key,0)+effects[key]
+	for key in bonuses:
+		add(p,key,-bonuses[key])
+		if stats[key]==0: stats.erase(key)
+	for key in next: add(p,key,next[key])
+	bonuses = next

@@ -41,7 +41,6 @@ class Session extends "res://main.gd":
 		combat.wave = 0
 		combat.rng.seed = SEED
 		combat.next_spawn = INF
-		combat.surge_at = INF
 		if scenario != "movement":
 			var args = OS.get_cmdline_user_args()
 			population = int(args[2]) if args.size()>2 else 88

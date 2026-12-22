@@ -19,7 +19,7 @@ CHECKS = {
     "actors/verify": "errors 0",
     "arena/check": "Pad peak",
     "combat/test_combat": "COMBAT_TEST PASS",
-    "ui/check": "UI_CHECK 37 states",
+    "ui/check": "UI_CHECK 38 states",
     "tests/integration": "PASS new run resets powerups",
     "tests/steam": "STEAM_TEST PASS",
 }

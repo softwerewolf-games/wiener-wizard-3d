@@ -19,7 +19,6 @@ var arsenal := Arsenal.new()
 var game
 var terrain := Callable()
 var twin := false
-var surge_at := 34.0
 
 const Progress = preload("res://progression.gd")
 var damage_dealt := 0.0
@@ -40,7 +39,7 @@ var boss_name := ""
 var boss_ratio := 0.0
 const Build = preload("res://combat/build.gd")
 var wave := 0
-var summon_at := 600.0
+var wave_ticks := 1800
 var automatic := {}
 var enemies := {}
 var shots := {}
@@ -51,7 +50,7 @@ var indexed := false
 var step := 0
 var serial := 0
 var spawn_interval := 1.0
-var next_spawn := 0.0
+var next_spawn := 40.0/60.0
 var round_number := 0
 var boss_id := -1
 var events := []
@@ -164,10 +163,9 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
 	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
-func summon():
+func summon(type:=Rules.COOK):
 	if enemies.has(boss_id): return
-	_spawn_boss(Rules.COOK,Vector3(0,0,-11))
-	summon_at = INF
+	_spawn_boss(type,_spawn_point(step,18))
 
 func _spawn_boss(type:int,pos:Vector3):
 	var boss = _spawn(type,pos)
@@ -178,19 +176,7 @@ func _spawn_boss(type:int,pos:Vector3):
 	round_number += 1
 
 func _direct():
-	var t = game.elapsed
-	var n = game.players.size()
-	# Keep the opening intact. Grow the crowd with extra melee enemies,
-	# leaving the original specialist spawn rate and a slot for the boss.
-	var ramp = clampf((t-60.0)/840.0,0,1)
-	var limit = MAX_MOBS if enemies.has(boss_id) else MAX_MOBS-1
-	if t >= surge_at:
-		surge_at += maxf(21,48-t/42)
-		var crowd = mini(limit-enemies.size(),16+n*4+int(t/60)+int(72*ramp))
-		for j in crowd:
-			_spawn(Rules.CHARGER if j%6==0 and j<40 else Rules.GRUNT,_spawn_point(j,rng.randf_range(13,19)))
-		if crowd > 8: events.append(["combo","LUNCH RUSH!",game.players.values()[0].position+Vector3.UP*2])
-	if t < next_spawn: return
+	if enemies.has(boss_id) or game.elapsed<next_spawn: return
 	# A fast wizard can leave an entire capped wave several hills behind.
 	# Free distant slots only on spawn beats. Preserve bosses, ongoing
 	# damage and any pursuer still close to a living teammate.
@@ -199,20 +185,18 @@ func _direct():
 		var nearest = _nearest(e.pos)
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
 			enemies.erase(e.id)
-	var opening = next_spawn==0
-	next_spawn = t + spawn_interval*maxf(0.48,1.4-t/1050.0)
-	var count = 14 if opening else mini(10,3+int(t/195)+n-1)
-	var cap = mini(limit,37+int(t/15)+n*7+int(280*ramp))
-	for i in count+int(10*ramp):
-		if enemies.size()>=cap: break
-		var roll = rng.randf() if i<count else 1.0
+	var stage = clampi(wave,1,20)
+	var pack = 2+stage*4/5
+	var packs = (25+11*stage+pack/2)/pack
+	next_spawn = game.elapsed+(floori((1800/packs)*spawn_interval)+1)/60.0
+	for i in pack:
+		if enemies.size()>=MAX_MOBS-1: break
+		var roll = rng.randi_range(0,99)
 		var type = Rules.GRUNT
-		if t>=44 and roll<0.11: type = Rules.BRUTE
-		elif t>=22 and roll<0.24: type = Rules.SPITTER
-		elif t>=8 and roll<0.39: type = Rules.CHARGER
-		var pos = _spawn_point(i if opening else serial,rng.randf_range(12,21) if opening else rng.randf_range(23,34))
-		if opening and i<3: pos = Vector3((i-1)*4.0-3,0,-6-i*2)
-		_spawn(type,pos)
+		if stage>=8 and roll<10: type = Rules.BRUTE
+		elif stage>=6 and roll<26: type = Rules.SPITTER
+		elif stage>=4 and roll<46: type = Rules.CHARGER
+		_spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = game.elapsed
@@ -712,9 +696,7 @@ func _die(e):
 		boss_name = ""
 		boss_ratio = 0
 		boss_id = -1
-		if e.final:
-			if game.endless: summon_at = game.elapsed+180
-			else: game.win()
+		if e.final and not game.endless: game.win()
 
 func _drop(pos:Vector3,type:int,amount:int):
 	if drops.size()>=MAX_DROPS:

@@ -44,6 +44,13 @@ func _check_run():
 	restored.restore(profile.path)
 	check(restored.hero==5 and restored.available()==profile.available(),"profile round trip")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
+	var kit = game.Build.new()
+	kit.held = [Vector2i(0,1),Vector2i(1,1)]
+	kit.update_sets(null)
+	check(kit.stats.BurnDamage==2,"two flame set")
+	kit.held.pop_back()
+	kit.update_sets(null)
+	check(kit.stats.is_empty(),"selling removes set bonuses")
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame
@@ -54,12 +61,21 @@ func _check_run():
 	game._input(button)
 	check(not game.paused,"dash input does not pause")
 	game.award(12)
-	check(p.pending==1 and game.choices.size()==4 and p.build.tickets==9,"level grants four spell choices and tickets")
-	for choice in game.choices: assert(p.usable(choice.spell))
-	game.choose(1)
-	check(p.build.held.size()==2 and p.pending==0,"learn a second auto spell")
+	check(p.pending==1 and not game.choices and p.build.tickets==9,"queue upgrades during combat")
 	game.trade("open")
-	check(game.market.stock.size()==4 and game.market.stock.all(func(row): return row.code>=0),"spell-only shop")
+	check(not game.market,"no mid-wave shop")
+	game.combat._drop(Vector3.ZERO,game.combat.Rules.XP,5)
+	game.combat.wave_ticks = 1
+	game._wave_step()
+	check(p.build.tray==400,"missed tickets spill to tray")
+	check(game.choices.size()==4 and game.intermission,"wave ends before upgrade")
+	var keys = {}
+	for choice in game.choices: keys[choice.key] = true
+	check(keys.size()==4,"four distinct perks")
+	var perk = game.choices[1]
+	game.choose(1)
+	check(p.build.stats[perk.key]==perk.amount and p.pending==0,"level bonus")
+	check(game.market.stock.size()==4,"open shop after perks")
 	p.build.tickets = 100
 	game.trade("lock",1)
 	var locked = p.build.stock[1].duplicate()
@@ -70,38 +86,39 @@ func _check_run():
 	game.trade("buy",0)
 	game.trade("buy",0)
 	check(Vector2i(game.Book.STONE_SHOT,3) in p.build.held and p.build.tickets==89,"merge cascades and sold offers stay sold")
-	game.trade("close")
-	check(not game.market,"close spell shop")
+	p.build.stock[2] = {"item":true,"code":7,"price":10,"locked":false}
+	var health = p.max_hp
+	game.trade("buy",2)
+	check(p.build.loot==[7] and p.max_hp==health+14 and p.build.tickets==79,"item purchase")
 	p.build.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,1),Vector2i(3,1),Vector2i(4,1),Vector2i(5,1)]
-	game.trade("open")
 	game.trade("fuse",0)
 	check(p.build.held.size()==5 and p.build.held.has(Vector2i(-1,5)),"master recipe frees a slot")
 	game.trade("close")
-	p.position = game.prizes.GRILL
-	game._summon(1)
-	check(game.combat.boss_id<0,"summon locked early")
-	game.elapsed = 599.99
-	await physics_frame
-	await physics_frame
-	check(game.combat.wave==20 and game.elapsed>=600,"continuous survival through unlock time")
-	p.position = Vector3.RIGHT*15
-	game._summon(1)
-	check(game.combat.boss_id<0,"no automatic boss or remote summon")
-	p.position = game.prizes.GRILL
-	var interact := InputEventKey.new()
-	interact.pressed = true
-	interact.keycode = KEY_E
-	game._input(interact)
+	check(game.combat.wave==2 and not game.market,"wave resumes")
+	var tray = p.build.tray
+	var face = p.build.face_value(p.ranks)
+	p.build.collect(4,p.ranks)
+	check(p.build.tray==tray-face,"future pickups draw a 25 percent bonus")
+	game.combat.wave = 10
+	game.combat.wave_ticks = 1
+	game._wave_step()
+	check(game.combat.boss_id>=0 and not game.intermission,"Bill blocks the break")
+	game.combat._die(game.combat.enemies[game.combat.boss_id])
+	game._wave_step()
+	check(game.market.stock[1]==locked,"lock survives wave")
+	game.trade("close")
+	game.combat.wave = 20
+	game.combat.wave_ticks = 1
+	game._wave_step()
 	var boss = game.combat.boss_id
-	game._summon(1)
-	check(boss>=0 and game.combat.boss_id==boss,"summon once at the grill")
+	check(boss>=0 and game.combat.boss_name=="The Cook","automatic final boss")
 	p.level = 0
 	game._spawn(23,1)
 	var mate = game.players[23]
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
 		game.prizes.step()
-	check(p.build.loot.size()==3 and mate.build.loot==p.build.loot and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three chest powers shared")
+	check(p.build.loot==[7] and not mate.build.loot and game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three chest powers shared")
 	game.combat.dash_fire(p.position,1)
 	check(game.combat.fields.values().back().radius>0,"burning dash field")
 	game.invulnerable.clear()
@@ -122,8 +139,9 @@ func _check_run():
 	check(game.profile.totals.get("stone_shot")==stone+1 and game.profile.records.Frank.kills==before+1,"lethal spell credited once")
 	check(game.order==[1] and game.players.size()==1,"departing player removed")
 	game.combat._die(game.combat.enemies[boss])
-	check(game.mode=="victory","summoned Cook ends survival")
+	check(game.mode=="victory","Cook ends wave 20")
 	game.continue_endless()
+	game.trade("close")
 	check(game.endless and game.mode=="playing","victory into endless")
 	game.invulnerable.clear()
 	p.build.stats.clear()
