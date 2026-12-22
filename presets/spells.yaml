@@ -1,0 +1,21 @@
+# One reusable grayscale mask per role. Bake into an empty folder.
+- {family: shape, preset: splat, seed: 1, params: {breakup: 0.065}}
+- {family: shape, preset: crown, seed: 1}
+- {family: shape, preset: drop, size: 256}
+- {family: shape, preset: bubble, size: 256}
+- {family: shape, preset: shard, size: 256}
+- {family: shape, preset: ribbon, seed: 1}
+- {family: shape, preset: spark, size: 256}
+- {family: shape, preset: star, size: 256, params: {points: 4, inner: 0.14}}
+- {family: shape, preset: starburst, params: {points: 13, inner: 0.24}}
+- {family: shape, preset: glow, size: 256}
+- {family: shape, preset: flare, params: {thickness: 0.055}}
+- {family: noise, preset: cracks, seed: 13}
+- {family: noise, preset: caustics, seed: 8}
+- {family: noise, preset: wispy, seed: 12}
+- {family: noise, preset: smoke, seed: 7}
+- {family: flipbook, preset: flame, grid: 5x5, seed: 3, params: {stylize: 5}}
+- {family: flipbook, preset: burst, grid: 4x4, seed: 4, params: {stylize: 5}}
+- {family: flipbook, preset: smoke, grid: 4x4, seed: 1, params: {stylize: 6}}
+- {family: flipbook, preset: lightning, grid: 4x4, seed: 8, params: {stylize: 5, branches: 5}}
+- {family: flipbook, preset: detonation, grid: 4x4, seed: 13}

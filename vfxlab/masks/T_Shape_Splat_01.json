@@ -1,0 +1,20 @@
+{
+  "family": "shape",
+  "preset": "splat",
+  "seed": 1,
+  "size": 512,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "radius": 0.88,
+    "inner": 0.34,
+    "points": 11,
+    "thickness": 0.1,
+    "rotation": 0.0,
+    "hardness": 1.0,
+    "outline": false,
+    "breakup": 0.065,
+    "curve": "smoothstep",
+    "samples": 3
+  }
+}

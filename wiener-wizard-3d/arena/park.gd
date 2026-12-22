@@ -15,7 +15,7 @@ var lights: MultiMeshInstance3D
 var timer := 0.0
 
 func _ready():
-	_daylight()
+	_dusk()
 	solid.name = "Midway"
 	solid.collision_layer = 1
 	solid.collision_mask = 2
@@ -27,18 +27,19 @@ func _process(dt: float):
 	timer += dt
 	lights.position.y = 0.24+0.16*sin(timer*4.6)
 
-func _daylight():
+func _dusk():
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("cbd1d8")
+	# Leave headroom for the spell ramps and white enemy tells.
+	env.background_color = Color("384469")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.52
+	env.ambient_light_color = Color("abb5e3")
+	env.ambient_light_energy = 0.48
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.62
+	sun.light_energy = 0.54
 	sun.rotation_degrees = Vector3(-49,-38,0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 76
@@ -59,7 +60,7 @@ func _collider(owner_node: Node3D, shape: Shape3D, pos := Vector3.ZERO, angle :=
 func _court():
 	var ground := MeshInstance3D.new()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("989ca1")
+	mat.albedo_color = Color("242940")
 	mat.roughness = 1.0
 	ground.mesh = grounds.build()
 	solid.add_child(grounds.collider())
@@ -152,7 +153,7 @@ func _track(faces: PackedVector3Array, sector: float, track: Vector4):
 			var pos := d*(radius+widths[j])+UP*(-0.02 if edge or i==0 or i==steps else y)
 			row.append(pos)
 			if i==0 or j==0: continue
-			var paint := Color("666b72") if j in [1,9] else Color("babdc1")
+			var paint := Color("636580") if j in [1,9] else Color("454968")
 			var a := prev[j-1]
 			var b := prev[j]
 			var c := row[j-1]

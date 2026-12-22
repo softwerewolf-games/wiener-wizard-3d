@@ -1,0 +1,16 @@
+{
+  "family": "flipbook",
+  "preset": "smoke",
+  "seed": 1,
+  "size": 1024,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "stylize": 6,
+    "threshold": 0.09,
+    "buoyancy": 0.052,
+    "confinement": 0.35,
+    "impulse": 2.6
+  },
+  "grid": "4x4"
+}

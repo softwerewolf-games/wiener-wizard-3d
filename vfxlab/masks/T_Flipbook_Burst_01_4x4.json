@@ -1,0 +1,15 @@
+{
+  "family": "flipbook",
+  "preset": "burst",
+  "seed": 4,
+  "size": 1024,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "stylize": 5,
+    "threshold": 0.09,
+    "erosion": 0.76,
+    "thickness": 0.15
+  },
+  "grid": "4x4"
+}

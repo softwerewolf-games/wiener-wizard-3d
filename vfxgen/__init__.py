@@ -1,0 +1,1 @@
+"""Procedural grayscale VFX masks."""

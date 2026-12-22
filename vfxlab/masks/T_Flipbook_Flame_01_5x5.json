@@ -1,0 +1,15 @@
+{
+  "family": "flipbook",
+  "preset": "flame",
+  "seed": 3,
+  "size": 1024,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "stylize": 5,
+    "threshold": 0.09,
+    "warp": 0.34,
+    "width": 0.25
+  },
+  "grid": "5x5"
+}

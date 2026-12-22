@@ -104,11 +104,6 @@ func _construct(f):
 		"Orbit":
 			_ring(pos,0.62,SUN)
 			_ring(pos,0.47,WHITE)
-		"Drift":
-			for i in 6:
-				var radius := 0.6+i*0.49
-				_ring(pos+Vector3.UP*i*0.48,radius,color)
-				_part(BALL,pos+Vector3.UP*i*0.48+Vector3.RIGHT.rotated(Vector3.UP,clock*7+i)*radius,Vector3.ONE*0.4,WHITE)
 		"Trap":
 			_ring(pos,1.8,color)
 			for i in 8:
@@ -149,9 +144,10 @@ func _enemy(e):
 	if e.wind>0: _warning(e)
 	frame.basis = pivot.scaled_local(Vector3.ONE*R.SIZE[t])
 	var frozen:bool = e.ice>0
-	var color:Color = ENEMY_COLORS[t]
-	if e.flash>0: color = WHITE
-	elif frozen: color = R.HUE[R.WATER]
+	# Keep impact highlights brighter than the body they hit.
+	var color:Color = ENEMY_COLORS[t].darkened(0.24)
+	if e.flash>0: color = color.lerp(WHITE,0.50)
+	elif frozen: color = Color("408ad4")
 	var width := 1.33 if t>=R.BRUTE else 1.0
 	_part(CAPSULE,Vector3.UP*0.95,Vector3(width,1,width),color)
 	_status(e,frozen)
@@ -253,8 +249,8 @@ func caption(message:String,pos:Vector3):
 
 func burst(event:Array):
 	# Prize chests use a four-item blast with a palette index, not a spell.
-	if event.size()==5 and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray"]:
-		spell_fx.burst(event[0],event[1],event[2],event[3],event[4])
+	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:
+		spell_fx.burst(event[0],event[1],event[2],event[3],event[4],event[5] if event.size()==6 else event[2])
 	elif sparks.size()<56:
 		sparks.append([event,0.0])
 

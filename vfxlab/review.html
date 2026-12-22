@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spell stage · Wiener Wizard</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffdc86;--line:#303242}
+body{margin:0;background:#0e1018;color:#f8f5ed;font:15px system-ui,sans-serif}
+main{width:min(1130px,96vw);margin:auto;padding:18px 0}
+header,nav,.transport,.rail,aside,section{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;margin:0 0 16px}
+b{font-size:19px;letter-spacing:-.6px}
+em{color:var(--gold);font-style:normal}
+small,time{font:12px ui-monospace,monospace;color:#acb3ca}
+aside{color:#bbbfd2;font-size:13px}
+button,select{color:#c9cfde;background:transparent;border:1px solid transparent;
+border-radius:7px;padding:8px 12px;cursor:pointer;font:inherit;font-size:13px}
+button:hover,select{background:#222639;color:white}
+button[aria-pressed="true"]{color:var(--gold);background:#343039}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}
+nav{flex-wrap:wrap;gap:3px;margin:0 0 10px}
+section{position:relative;background:#191e30;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#scene{display:block;width:100%;height:min(52vh,540px);object-fit:contain}
+h1{position:absolute;top:18px;left:24px;font-size:clamp(16px,2vw,26px);letter-spacing:-0.7px;
+margin:0;text-shadow:0 1px 5px #15172e}
+#meta{position:absolute;bottom:16px;left:22px;background:#101320d9;border-radius:4px;
+padding:6px 9px;font-size:12px;color:#e6eaff}
+.transport{margin:11px 0 18px;min-height:40px}
+input{accent-color:var(--gold);flex:1;min-width:40px;cursor:pointer}
+#play{width:80px;background:#f5da94;color:#221c15;font-weight:700}
+.rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+.rail button{padding:0;border:1px solid var(--line);background:#1b1e2c;overflow:hidden;
+text-align:left;color:#ebedf7;white-space:nowrap}
+.rail img{display:block;width:100%;aspect-ratio:16/9}
+.rail span{display:block;padding:10px 8px;font-weight:600}
+.rail button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.rail button:hover{border-color:#fff}
+#compare{margin-left:auto;border:1px solid var(--line)}
+[hidden]{display:none!important}
+@media(max-width:850px){.rail{grid-template-columns:repeat(3,1fr)}aside{display:none}
+#scene{height:auto;aspect-ratio:16/9}nav button{padding:6px 7px}#meta{bottom:6px;left:8px}
+h1{left:12px;top:8px}time{font-size:10px}#compare{margin-left:0}}
+</style>
+<main>
+<header><b><em>&#10022; Wiener Wizard</em> &nbsp; / &nbsp; Spell stage</b><aside>Godot &nbsp; · &nbsp; Compatibility &nbsp; / &nbsp; 960 × 540</aside></header>
+<nav aria-label="View">
+<button data-view="frames">Motion</button><button data-view="flash">First flash</button>
+<button data-view="impact">Impact</button><button data-view="day">Daylight</button>
+<button data-view="far">Distance</button><button data-view="stack">Overlap</button>
+<button id="compare" hidden>Post on</button>
+</nav>
+<section><img id="scene" alt="Spell capture"><h1></h1><div id="meta"></div></section>
+<div class="transport">
+<button id="play">Pause</button><input id="seek" aria-label="Frame" type="range" min="0" max="47" value="0">
+<time></time><select id="rate" aria-label="Speed"><option value="1">1×</option><option value=".5">½×</option>
+<option value=".25">¼×</option></select>
+</div>
+<div class="rail" aria-label="Spells"></div>
+</main>
+<script>
+const data=/*FRAMES*/;
+const names=["Chili Blast","Fryer Grease","Hotdog Water","Shock Mustard","Snow Cone","Expired Kraut"];
+const $=s=>document.querySelector(s);
+const scene=$("#scene"),seek=$("#seek"),play=$("#play"),ab=$("#compare"),rail=$(".rail");
+let style=0,frame=16,view="frames",playing=true,post=true,elapsed=0;
+const tips=["Burning embers and smoke","Viscous drops and oil slick","Splash crown and caustics",
+"Chained arcs and contact flashes","Faceted shards and frost cracks","Rising bubbles and vapor"];
+function draw(){
+ const moving=view==="frames", pair=view==="flash"||view==="impact";
+ const source=!post&&pair?(view==="flash"?"flashBare":"bare"):view;
+ const item=data[style];
+ scene.src=moving?item.frames[frame]:item[source];
+ $("#meta").textContent=tips[style];
+ $("h1").textContent=names[style];
+ seek.value=frame;
+ play.textContent=moving&&playing?"Pause":"Play";
+ $("time").textContent=moving?String(frame+1).padStart(2,"0")+" / 48":view==="flash"?"90 ms":"260 ms";
+ ab.hidden=!pair;
+ ab.textContent=post?"Post on":"Post off";
+ ab.setAttribute("aria-pressed",post);
+ for(const btn of document.querySelectorAll("[data-view]"))btn.setAttribute("aria-pressed",btn.dataset.view===view);
+ [...rail.children].forEach((btn,i)=>btn.setAttribute("aria-pressed",i===style));
+}
+function select(i){style=i;draw()}
+for(const [i,effect] of data.entries()){
+ const btn=document.createElement("button"),thumb=document.createElement("img"),label=document.createElement("span");
+ thumb.src=effect.impact;thumb.alt="";
+ label.textContent=names[i];btn.append(thumb,label);btn.onclick=()=>select(i);rail.append(btn);
+}
+for(const btn of document.querySelectorAll("[data-view]")){
+ btn.onclick=()=>{view=btn.dataset.view;playing=view==="frames";frame=view==="flash"?13:17;draw()};
+}
+play.onclick=()=>{playing=view!=="frames"||!playing;view="frames";draw()};
+ab.onclick=()=>{post=!post;draw()};
+seek.oninput=()=>{playing=false;view="frames";frame=Number(seek.value);draw()};
+document.onkeydown=e=>{
+ if(e.target.tagName==="SELECT")return;
+ if(e.key>="1"&&e.key<="6")select(Number(e.key)-1);
+ if(e.key===" "){e.preventDefault();play.click()}
+ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+   e.preventDefault();playing=false;view="frames";frame=(frame+(e.key==="ArrowRight"?1:47))%48;draw()
+ }
+};
+let last=performance.now();
+function loop(now){
+ if(playing&&view==="frames"&&!document.hidden){
+    elapsed+=Math.min(now-last,120)*Number($("#rate").value);
+    const step=1980/48;
+    if(elapsed>=step){frame=(frame+Math.floor(elapsed/step))%48;elapsed%=step;draw()}
+ }
+ last=now;requestAnimationFrame(loop);
+}
+draw();requestAnimationFrame(loop);
+</script></html>

@@ -1,0 +1,18 @@
+config_version=5
+
+[application]
+config/name="Wiener Wizard · Spell Stage"
+run/main_scene="res://stage.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+shader_compiler/shader_cache/enabled=false
+environment/defaults/default_clear_color=Color(0.10,0.12,0.17,1)

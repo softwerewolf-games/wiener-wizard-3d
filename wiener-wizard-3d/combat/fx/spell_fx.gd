@@ -2,6 +2,9 @@ extends Node3D
 
 const R = preload("../rules.gd")
 const Kit = preload("kit.gd")
+const Book = preload("../spellbook.gd")
+const Arsenal = preload("../arsenal.gd")
+const Brush = preload("brush.gd")
 const FieldPool = preload("field_pool.gd")
 const Discharge = preload("discharge.gd")
 const ARC_LIFE = 0.27
@@ -53,7 +56,12 @@ class Burst:
 	var radius:float
 	var target:Vector3
 	var age := 0.0
+	var life := 0.0
 	var phase := 0.0
+	var spell:int
+	var hue:int
+	var ground:Vector3
+	var slope:Basis
 
 var grounds := FieldPool.new()
 var heads:Batch
@@ -62,6 +70,10 @@ var bolts:Batch
 var coronas:Batch
 var warm_discharge := true
 var accents:Batch
+var brush := Brush.new()
+var post := ColorRect.new()
+var pulse := 0.0
+var pulse_pos := Vector3.ZERO
 var trails := {}
 var bursts:Array[Burst] = []
 var free_bursts:Array[Burst] = []
@@ -69,6 +81,7 @@ var dropped_bursts := 0
 var clock := 0.0
 var view := Basis.IDENTITY
 var eye := Vector3.ZERO
+var view_extent := Vector2.ZERO
 
 func setup(shot_limit:int, field_limit:int):
 	for i in MAX_BURSTS: free_bursts.append(Burst.new())
@@ -84,10 +97,23 @@ func setup(shot_limit:int, field_limit:int):
 	impact.set_shader_parameter("contact",true)
 	coronas = Batch.new(Discharge.new(true),impact,MAX_BURSTS)
 	accents = Batch.new(QuadMesh.new(),kit.material(preload("accent.gdshader")),1024)
-	for node in [grounds,heads,strips,bolts,coronas,accents]: add_child(node)
+	brush.batch = Batch.new(QuadMesh.new(),kit.material(preload("stamp.gdshader")),1536)
+	brush.fragments = Batch.new(preload("fragments.gd").new(),kit.material(preload("fragments.gdshader")),MAX_BURSTS*4)
+	brush.fragments.material_override.render_priority = 4
+	for node in [grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
 	grounds.setup(kit,field_limit)
+	# One pass below the HUD, even if several heavy hits coincide.
+	add_child(post)
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post.material = ShaderMaterial.new()
+	post.material.shader = preload("impact_post.gdshader")
+	post.hide()
 
-func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZERO):
+func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZERO, spell:=-1):
+	# A fresh contact takes priority over lingering smoke or falling drops.
+	if free_bursts.is_empty() and bursts[0].age>=0.55:
+		free_bursts.append(bursts.pop_front())
 	if free_bursts.is_empty():
 		dropped_bursts += 1
 		return
@@ -95,6 +121,9 @@ func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZER
 	# The host resolves damage immediately. Offset only the visual beats
 	# using the diminishing power already carried by each independent link.
 	b.age = 0.0
+	b.phase = fposmod(pos.x*0.71+pos.z*0.37,TAU)
+	b.spell = type if spell<0 else spell
+	b.hue = Kit.ramp(b.spell)
 	if kind=="arc":
 		b.age = -0.095*(1.0-radius)
 		b.phase = fposmod(clock*17.9+pos.dot(Vector3(7.1,3.1,5.7)),TAU)
@@ -103,6 +132,7 @@ func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZER
 	b.type = type
 	b.radius = radius
 	b.target = target
+	b.life = ARC_LIFE if kind=="arc" else brush.lifetime(b)
 	bursts.append(b)
 
 func _ignite(pos:Vector3, radius:float):
@@ -110,10 +140,49 @@ func _ignite(pos:Vector3, radius:float):
 
 func begin_frame(dt:float):
 	clock += dt
+	pulse = maxf(0,pulse-dt/0.26)
 	var camera := get_viewport().get_camera_3d()
+	view_extent = Vector2.ZERO
 	if camera:
 		view = camera.global_basis
 		eye = camera.global_position
+		var size := get_viewport().get_visible_rect().size
+		var span := size.y if camera.keep_aspect==Camera3D.KEEP_HEIGHT else size.x
+		view_extent = size*tan(deg_to_rad(camera.fov)*0.5)/maxf(span,1.0)
+	brush.begin(view,eye,clock)
+
+func _in_view(pos:Vector3, margin:float) -> bool:
+	if view_extent==Vector2.ZERO: return true
+	var offset := (pos-eye)*view
+	var depth := margin-offset.z
+	return depth>0 and absf(offset.x)<depth*view_extent.x+margin and absf(offset.y)<depth*view_extent.y+margin
+
+func _place_impact(director,b:Burst):
+	b.ground = b.pos
+	b.ground.y = director._height(b.pos)+0.11
+	b.slope = FLAT
+	if b.radius>1.2 and director.terrain.is_valid():
+		var x := Vector3.RIGHT
+		var z := Vector3.BACK
+		x.y = (director._height(b.pos+x)-director._height(b.pos-x))*0.5
+		z.y = (director._height(b.pos+z)-director._height(b.pos-z))*0.5
+		b.slope = Basis(x,Vector3.UP,z)*FLAT
+	if pulse<=0 and b.kind=="blast" and b.radius>1.2 and (b.spell<=R.GAS or Book.SPELLS[b.spell].kind in ["Strike","Explosive"]):
+		var camera := get_viewport().get_camera_3d()
+		if camera and eye.distance_squared_to(b.pos)<24*24 and camera.is_position_in_frustum(b.pos):
+			pulse_pos = b.pos
+			pulse = 1.0
+
+func _finish_post():
+	var camera := get_viewport().get_camera_3d()
+	post.visible = camera!=null
+	if not post.visible: return
+	if pulse<=0 or camera.is_position_behind(pulse_pos):
+		post.material.set_shader_parameter("strength",0.0)
+		return
+	var uv := camera.unproject_position(pulse_pos)/get_viewport().get_visible_rect().size
+	post.material.set_shader_parameter("origin",uv)
+	post.material.set_shader_parameter("strength",pulse)
 
 func draw_frame(director, dt:float):
 	grounds.sync(director.fields,director.terrain,clock,_ignite)
@@ -127,13 +196,18 @@ func draw_frame(director, dt:float):
 		else: _tail(trail)
 	for i in range(bursts.size()-1,-1,-1):
 		var b := bursts[i]
-		if b.age>=0: _impact(b)
+		if b.age==0 and b.kind in ["blast","shard","ignite"]: _place_impact(director,b)
+		# Keep aging offscreen contacts. Beams can cross the entire view.
+		if b.age>=0 and (b.kind!="blast" or _in_view(b.pos,b.radius*1.5+2.0)):
+			_impact(b)
 		b.age += dt
-		if b.age >= (ARC_LIFE if b.kind=="arc" else (0.2 if b.kind=="ray" else 0.55)):
+		if b.age>=b.life:
 			free_bursts.append(b)
 			bursts.remove_at(i)
 	for f in director.fields.values():
-		if grounds.active.has(f.id) and eye.distance_squared_to(f.pos)<DETAIL_RANGE_SQ:
+		if not _in_view(f.pos,f.radius+2.0): continue
+		if f.type>=Arsenal.OBJECT: brush.construct(f,f.type-Arsenal.OBJECT)
+		elif grounds.active.has(f.id) and eye.distance_squared_to(f.pos)<DETAIL_RANGE_SQ:
 			_ambient(f,grounds.anchors.get(f.id, PackedVector3Array()))
 	# GL compiles the material on its first visible draw. Prepare it on the
 	# first rendered frame with one fully faded instance if no bolt is live.
@@ -141,7 +215,8 @@ func draw_frame(director, dt:float):
 		warm_discharge = false
 		if bolts.count==0:
 			bolts.put(eye-view.z,view.scaled(Vector3.ONE*0.01),Color(R.SHOCK,1,1,0))
-	for batch in [heads,strips,bolts,coronas,accents]: batch.finish(clock)
+	for batch in [heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: batch.finish(clock)
+	_finish_post()
 
 # Called from the crowd pass, before draw_frame flushes the accent batch.
 func status(e, size:float):
@@ -168,20 +243,26 @@ func _projectile(s,dt:float):
 	if axis==Vector3.ZERO: return
 	var up := Vector3.RIGHT if absf(axis.y)>0.98 else Vector3.UP
 	var facing := Basis.looking_at(axis,up)
-	heads.put(s.pos,facing.scaled_local(Vector3(0.56,0.56,0.66)),Color(s.type,(s.id%31)*0.1,0))
-	var style = Kit.STYLES[s.type]
-	for side in [-1,1]:
-		var offset := facing*Vector3(0.30*side,0,0).rotated(Vector3.BACK,clock*8)
-		_sprite(s.pos+offset-axis*0.11,s.type,style.shape,0.32,0.60,0.0,clock*8)
+	var spell:int = s.get("visual",s.get("spell",s.type))
+	var hue := Kit.ramp(spell)
+	var size := Vector3(0.48,0.48,0.58)
+	match Book.SPELLS[spell].kind:
+		"Explosive","Emitter": size = Vector3.ONE*0.84
+		"Pierce": size = Vector3(0.33,0.33,1.47)
+		"Boomerang": size = Vector3(1.02,0.22,0.92)
+	heads.put(s.pos,facing.scaled_local(size),Color(hue,(s.id%31)*0.1,0))
+	if _in_view(s.pos,3.0): brush.projectile(s,spell,hue,axis)
 	# Shots fly straight. Store the length actually observed on this peer
 	# instead of allocating point arrays or projecting beyond the muzzle.
 	var trail:Trail = trails.get(s.id)
-	var distance:float = s.vel.length()*TRAIL_TIME
-	if not trail or trail.spent>0 or trail.type!=s.type or trail.tip.distance_to(s.pos)>maxf(5,dt*80):
+	# Remote velocities carry unit directions only.
+	var speed:float = s.vel.length() if s.has("caster") else (15.3 if spell==Book.BACKSPLASH else 36.0)
+	var distance:float = speed*TRAIL_TIME
+	if not trail or trail.spent>0 or trail.type!=hue or trail.tip.distance_to(s.pos)>maxf(5,dt*80):
 		if trails.size()>=heads.multimesh.instance_count*2 and not trail: return
 		trail = Trail.new()
 		trails[s.id] = trail
-		trail.type = s.type
+		trail.type = hue
 	else:
 		trail.length = minf(distance,trail.length+maxf(0,axis.dot(s.pos-trail.tip)))
 	trail.axis = axis
@@ -190,7 +271,7 @@ func _projectile(s,dt:float):
 
 func _tail(trail:Trail):
 	var end := trail.tip-trail.axis*trail.length*(1.0-trail.spent)
-	_strip(trail.tip,end,0.49,Color(trail.type,trail.spent,0))
+	_strip(trail.tip,end,0.74,Color(trail.type,trail.spent,0))
 
 func _strip(a:Vector3,b:Vector3,width:float,style:Color):
 	var length := a.distance_to(b)
@@ -209,6 +290,7 @@ func _arc(b:Burst):
 	if delta.length_squared()>0.000001:
 		bolts.put(b.pos,Discharge.basis_for(delta,b.phase),Color(b.type,t,b.radius,b.phase))
 	if eye.distance_squared_to(b.target)>DETAIL_RANGE_SQ: return
+	brush.arc(b,t)
 	var shell := Basis(Vector3.UP,b.phase+t*1.8).scaled(Vector3.ONE*(0.73+0.63*t))
 	coronas.put(b.target,shell,Color(b.type,t,b.radius,b.phase))
 	# Sparks travel in world space. Only their cross-section faces the eye.
@@ -230,41 +312,16 @@ func _arc(b:Burst):
 		accents.put(point,basis,Color(b.type,Kit.SPARK,t))
 
 func _impact(b:Burst):
-	if b.kind=="ray":
-		var fade := b.age/0.20
+	if b.kind in ["ray","sweep","pour"]:
+		var fade := b.age/b.life
 		if fade<1.0:
-			var style := Color(b.type,fade,0)
-			_strip(b.pos,b.target,b.radius*(1-fade),style)
-			_strip(b.target,b.pos,b.radius*(1-fade),style)
+			if b.kind=="ray": _strip(b.pos,b.target,b.radius*(1-fade),Color(b.hue,fade,0))
+			brush.line(b,fade)
 		return
 	if b.kind=="arc":
 		_arc(b)
 		return
-	var t := b.age/0.55
-	var seed_value := fposmod(b.pos.x+b.pos.z,1)
-	if b.kind!="shard":
-		if b.age<0.08 and b.kind!="ignite":
-			var size := minf(3.0,b.radius*0.92)*(1.0+b.age*5.0)
-			_sprite(b.pos,b.type,Kit.FLASH,size,size,b.age/0.08,seed_value)
-		if b.kind=="ignite" and b.age<0.28 and eye.distance_squared_to(b.pos)<DETAIL_RANGE_SQ:
-			var reach := b.radius*(1.0-pow(1.0-b.age/0.28,2))
-			for i in 8:
-				var point := b.pos+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*reach
-				_sprite(point+Vector3.UP*0.57,R.FIRE,Kit.FLAME,1.5,2.0,b.age/0.28,0,i*0.2)
-		if b.age<0.25:
-			var progress := b.age/0.25
-			var width := 2*b.radius*(1.0-pow(1.0-progress,3))
-			if width>0:
-				accents.put(b.pos,FLAT.scaled_local(Vector3(width,width,1)),Color(b.type,Kit.RING,progress,seed_value))
-	if b.kind=="ignite" or eye.distance_squared_to(b.pos)>DETAIL_RANGE_SQ: return
-	var style = Kit.STYLES[b.type]
-	var shape:int = Kit.SHARD if b.kind=="shard" else style.shape
-	for i in 10:
-		var angle := i*2.4+seed_value
-		var offset := Vector3(cos(angle),0,sin(angle))*b.radius*(0.54+0.12*(i%4))*t*(2-t)
-		offset.y = t*(2.8+i%3+style.drift)-4.9*t*t
-		var size := (0.77+0.18*(i%3))*(1.0-0.8*t)
-		_sprite(b.pos+offset,b.type,shape,size*0.67,size,t,angle+t*2,angle)
+	brush.impact(b)
 
 func _ambient(f, points:PackedVector3Array):
 	var type:int = R.FIRE if f.type==R.INFERNO else f.type
@@ -274,7 +331,7 @@ func _ambient(f, points:PackedVector3Array):
 		var scale := maxf(0.01,sin(phase*PI))
 		if type==R.FIRE:
 			var h := 0.6+1.40*scale
-			_sprite(pos+Vector3.UP*h*0.36,type,Kit.FLAME,1.32,h,phase*0.6,0,i*0.19)
+			brush.flame(pos,h,phase)
 		elif type==R.GAS:
 			_sprite(pos+Vector3.UP*(0.25+phase*1.5),type,Kit.BUBBLE,scale*0.69,scale*0.69,phase)
 		else:

@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Only the host runs these spells. Projectiles use the existing six visual
-# styles on the wire. Persistent objects use the field stride and an ID offset.
+# Only the host runs these spells. Persistent objects use the field stride
+# and an ID offset. Renderers receive the spell ID independently of damage.
 const B = preload("spellbook.gd")
 const R = preload("rules.gd")
 const OBJECT = 32
@@ -33,7 +33,9 @@ func on_hurt(d,id:int,p):
 	retaliation[id] = d.game.elapsed+B.cooldown(B.BACKSPLASH,p.haste)
 	for i in 8:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP,i*TAU/8)
-		d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,p.power,id)
+		var shot = d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,p.power,id)
+		# Keep the classic grease contact path, including its flammable field.
+		if shot: shot.visual = B.BACKSPLASH
 
 func on_death(pos:Vector3,now:float):
 	if blood.size()>=32: blood.pop_front()
@@ -79,7 +81,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 
 func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) -> int:
 	if B.SPELLS[spell].schools[0]=="Flame": d.ignite_grease(at,radius,power)
-	d._vfx("blast",at,B.SPELLS[spell].style,radius)
+	d._vfx("blast",at,B.SPELLS[spell].style,radius,Vector3.ZERO,spell)
 	var hits := 0
 	for e in d.enemies.values():
 		if e.hp<=0 or d._center(e).distance_to(at)>radius+R.SIZE[e.type]*0.5: continue
@@ -95,10 +97,9 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 	var caster = d.game.players.get(id)
 	var source:Vector3 = caster.wand_tip() if caster is Node3D else origin
 	if kind=="Sweep":
-		for i in range(-3,4):
-			d._vfx("ray",source,style,0.8,origin+dir.rotated(Vector3.UP,i*0.34)*reach)
+		d._vfx("sweep",origin,style,reach,end,spell)
 	else:
-		d._vfx("ray",source,style,1.0,end)
+		d._vfx("ray",source,style,1.0,end,spell)
 	for e in d.enemies.values():
 		if e.hp<=0: continue
 		var center:Vector3 = d._center(e)
@@ -132,14 +133,16 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,man
 				return _area(d,id,spell,origin,8,power,0)>0
 			if not target: return false
 			var start:Vector3 = origin if spell==B.STICKY_CONTROL else at+Vector3.UP*12
-			d._vfx("ray",start,entry.style,1.5,at)
+			d._vfx("ray",start,entry.style,1.5,at,spell)
 			_area(d,id,spell,at,5,power,42 if entry.kind=="Strike" else 5)
 		"Trail","Pour":
 			if spell==B.SQUEEZE_BOTTLE:
 				var behind:Vector3 = p.position-d._flat(dir).normalized()*1.3
-				d._make_field(R.GREASE,behind,power,0,1.85,4.2)
+				var trail = d._make_field(R.GREASE,behind,power,0,1.85,4.2)
+				if trail: d._vfx("pour",origin,entry.style,trail.radius,trail.pos,spell)
 			else:
-				d._field(R.INFERNO,at,power)
+				var pool = d._field(R.INFERNO,at,power)
+				if pool: d._vfx("pour",origin,entry.style,pool.radius,pool.pos,spell)
 		"Orbit","Beam","Trap","Summon","Deployable","Drift":
 			if entry.kind in ["Orbit","Summon"]:
 				for active in d.fields.values():
@@ -208,7 +211,7 @@ func contact(d,s,victim) -> bool:
 	var id:int = s.caster
 	if spell==B.BUSTED_KEG:
 		d._make_field(R.WATER,pos,s.power,0,5.5,8)
-		d._vfx("blast",pos,R.WATER,5.5)
+		d._vfx("blast",pos,R.WATER,5.5,Vector3.ZERO,spell)
 		return true
 	if entry.kind=="Explosive" or spell in [B.KILL_STREAK,B.BLOOD_PRICE,B.FERMENT]:
 		var bomb:bool = entry.kind=="Explosive"
@@ -217,10 +220,12 @@ func contact(d,s,victim) -> bool:
 		if spell==B.BLOOD_PRICE and count>0: _heal(d.game.players.get(id),3)
 		return true
 	if entry.schools[0]=="Flame": d.ignite_grease(pos,1.0,s.power)
-	if not victim: return true
+	if not victim:
+		d._vfx("blast",pos,s.type,0.65,Vector3.ZERO,spell)
+		return true
 	s.hit[victim.id] = true
 	_hit(d,id,spell,victim,pos-s.vel*0.05,s.power,28 if spell==B.STONE_SHOT else 17)
-	d._vfx("blast",pos,s.type,1.1)
+	d._vfx("blast",pos,s.type,1.1,Vector3.ZERO,spell)
 	match entry.kind:
 		"Pierce","Boomerang": return false
 		"Bounce":

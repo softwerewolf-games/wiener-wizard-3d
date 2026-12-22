@@ -1,0 +1,15 @@
+{
+  "family": "flipbook",
+  "preset": "detonation",
+  "seed": 13,
+  "size": 1024,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "stylize": 6,
+    "threshold": 0.09,
+    "lobes": 9,
+    "turbulence": 0.16
+  },
+  "grid": "4x4"
+}

@@ -129,8 +129,11 @@ func effect(data:Array):
 		else:
 			parade.burst(event)
 
-func _vfx(kind:String, pos:Vector3, spell:int, size:float, end:=Vector3.ZERO):
-	if events.size()<36: events.append([kind,pos,spell,size,end])
+func _vfx(kind:String, pos:Vector3, style:int, size:float, end:=Vector3.ZERO, spell:=-1):
+	if events.size()>=36: return
+	var event := [kind,pos,style,size,end]
+	if spell>=0: event.append(spell)
+	events.append(event)
 
 # Check jumps relative to the ground under the target. On opposite
 # sides of a hill the attacker and the target can be metres apart in Y.
@@ -513,7 +516,7 @@ func _fly(s,dt:float):
 			if special:
 				if not arsenal.contact(self,s,victim) and s.life>0: return
 			else:
-				_impact(s.type,s.pos,s.power,s.caster)
+				_impact(s.type,s.pos,s.power,s.caster,s.get("visual",-1))
 	if impact: shots.erase(s.id)
 
 func ignite_grease(pos:Vector3,radius:float,power:float) -> bool:
@@ -530,7 +533,7 @@ func ignite_grease(pos:Vector3,radius:float,power:float) -> bool:
 			ignited = true
 	return ignited
 
-func _impact(spell:int,pos:Vector3,power:float,caster:int):
+func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	# Negative IDs below -2 retain automatic cast ownership without blast jumping.
 	var actor = game.players.get(-caster-2 if caster < -2 else caster)
 	var hero = actor.get("hero") if actor else 0
@@ -538,7 +541,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int):
 	var damage:float = power*Rules.POWER[spell]
 	var ignite = false
 	var shards = []
-	_vfx("blast",pos,spell,radius)
+	_vfx("blast",pos,spell,radius,Vector3.ZERO,visual)
 	if spell==Rules.SNOW:
 		for f in fields.values():
 			if f.type==Rules.INFERNO and f.pos.distance_to(pos)<radius+f.radius:
@@ -767,6 +770,11 @@ func snapshot() -> Array:
 			# Ground effects use IDs 0–9. Constructs use their spell index
 			# (16–56) so the host-only OBJECT offset cannot overwrite X.
 			var tag:int = obj.type
+			# Shot tags 0..5 are classics, 6/7 are hostile missiles. The
+			# two spells at indices 6/7 are sweeps and never launch shots.
+			if k==1:
+				tag = obj.get("spell",obj.get("visual",obj.type))
+				assert(tag<64 and (tag>Rules.PAN or tag==obj.type))
 			if k==2 and tag>=Arsenal.OBJECT:
 				tag -= Arsenal.OBJECT
 				assert(tag>Rules.INFERNO and tag<64)
@@ -827,6 +835,9 @@ func apply_snapshot(data:Array):
 					obj.wind = buf[7*n+i]/120.0
 					for b in 6: obj[STATUS[b]] = buf[8*n+i] & (1<<b)
 				1:
+					obj.visual = obj.type
+					if obj.type>Rules.PAN:
+						obj.type = Rules.GREASE if obj.visual==Book.BACKSPLASH else Book.SPELLS[obj.visual].style
 					obj.vel = Vector3(buf[8*n+i]-127,buf[9*n+i]-127,buf[10*n+i]-127).normalized()
 				2:
 					if obj.type>Rules.INFERNO: obj.type += Arsenal.OBJECT

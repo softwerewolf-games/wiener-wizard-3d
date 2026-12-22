@@ -1,0 +1,48 @@
+# A sequence of CLI jobs. Count increments seed. All dimensions are pixels.
+- {family: noise, preset: perlin, count: 3}
+- {family: noise, preset: clouds, count: 3}
+- {family: noise, preset: voronoi, count: 3}
+- {family: noise, preset: f1, count: 3}
+- {family: noise, preset: f2, count: 3}
+- {family: noise, preset: crackle, count: 3}
+- {family: noise, preset: cells, count: 3}
+- {family: noise, preset: fiery, count: 3}
+- {family: noise, preset: wispy, count: 3}
+- {family: noise, preset: smoke, count: 3}
+- {family: noise, preset: swirl, count: 3}
+- {family: noise, preset: cracks, count: 3}
+- {family: noise, preset: caustics, count: 3}
+- {family: noise, preset: anisotropic, count: 3}
+- {family: noise, preset: directional, count: 3}
+- {family: noise, preset: grunge, count: 3}
+- {family: noise, preset: stars, count: 3}
+
+- {family: shape, preset: circle}
+- {family: shape, preset: circle, seed: 2, count: 2, params: {hardness: 0.2}}
+- {family: shape, preset: circle, seed: 4, count: 2, params: {breakup: 0.24}}
+- {family: shape, preset: ring, count: 3}
+- {family: shape, preset: ring, seed: 4, count: 2, params: {breakup: 0.18}}
+- {family: shape, preset: star, count: 4}
+- {family: shape, preset: star, seed: 5, params: {outline: true, thickness: 0.05}}
+- {family: shape, preset: starburst, count: 5}
+- {family: shape, preset: polygon, count: 3}
+- {family: shape, preset: polygon, seed: 4, count: 2, params: {outline: true}}
+- {family: shape, preset: cross, count: 5}
+- {family: shape, preset: flare, count: 5}
+- {family: shape, preset: glow, params: {curve: linear}}
+- {family: shape, preset: glow, seed: 2, count: 2}
+- {family: shape, preset: glow, seed: 4, count: 2, params: {curve: exponential}}
+- {family: shape, preset: claw, count: 5}
+- {family: shape, preset: triangle, count: 3}
+- {family: shape, preset: triangle, seed: 4, count: 2, params: {outline: true}}
+
+- {family: flipbook, preset: lightning, grid: 3x3}
+- {family: flipbook, preset: lightning, grid: 4x4, seed: 8, params: {stylize: 4}}
+- {family: flipbook, preset: lightning, grid: 3x4, seed: 12, params: {branches: 3, stylize: 5}}
+- {family: flipbook, preset: burst, grid: 3x4}
+- {family: flipbook, preset: burst, grid: 4x4, seed: 4, params: {stylize: 4}}
+- {family: flipbook, preset: flame, grid: 4x5}
+- {family: flipbook, preset: flame, grid: 5x5, seed: 3, params: {stylize: 5}}
+- {family: flipbook, preset: flame, grid: 4x4, seed: 8, params: {stylize: 3, width: 0.19}}
+- {family: flipbook, preset: smoke, grid: 5x5}
+- {family: flipbook, preset: smoke, grid: 4x4, seed: 3, params: {stylize: 5}}

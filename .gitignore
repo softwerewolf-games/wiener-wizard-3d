@@ -7,3 +7,10 @@ __pycache__/
 /artifacts/
 /steam/target/
 /wiener-wizard-3d/net/native/
+
+# Standalone VFX generator
+/out/
+/.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/

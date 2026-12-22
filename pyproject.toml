@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vfxgen"
+version = "0.1.0"
+description = "Procedural grayscale VFX masks and flipbooks"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "Pillow>=10", "PyYAML>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[project.scripts]
+vfxgen = "vfxgen.cli:main"
+
+[tool.setuptools]
+packages = ["vfxgen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "tools"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.setuptools.package-data]
+vfxgen = ["sheet.html"]

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VFX · Mask library</title>
+<style>
+*{box-sizing:border-box}body{background:#111217;color:#ededf4;font:14px system-ui;margin:0}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{position:sticky;top:0;z-index:2;justify-content:space-between;padding:16px 3vw;
+background:#191a21f7;border-bottom:1px solid #36373e}
+b{font-size:18px;letter-spacing:-.03em}em{font:12px monospace;color:#c8bcff}
+button,select,input{background:#262733;border:1px solid #464757;padding:7px 10px;
+color:inherit;border-radius:6px;font:inherit;accent-color:#b3a0ff}
+button,select,label{cursor:pointer}button:hover,select:hover{border-color:#bcaaff}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));
+gap:22px 16px;padding:24px 3vw}
+article{position:relative;min-width:0}
+canvas{display:block;width:100%;background:black;border-radius:7px}
+footer{justify-content:space-between;gap:4px;padding-top:9px;font-size:13px}
+a{color:inherit;text-decoration:none}a:hover{color:#c8bcff;text-decoration:underline}
+small{display:block;margin-top:4px;color:#aaaab9;font:12px monospace}
+pre{display:none;position:absolute;bottom:50px;background:#161620ee;max-height:72%;
+overflow:auto;inset-inline:6px;white-space:pre-wrap;padding:9px;margin:0;
+color:#eee;font:12px/1.4 monospace;border-radius:5px}
+article:hover pre,article:focus-within pre{display:block}
+</style>
+<header>
+<div><b>Mask library</b> &nbsp; <em id="total"></em></div>
+<nav>
+<input type="search" id="find" placeholder="Filter by name or seed" aria-label="Filter">
+<select id="family" aria-label="Family"><option value="">All families</option>
+<option>noise</option><option>shape</option><option>flipbook</option><option>packed</option></select>
+<select id="channel" aria-label="Packed channel" hidden><option value="-1">RGB</option>
+<option value="0">Red mask</option><option value="1">Green mask</option><option value="2">Blue mask</option></select>
+<select id="ramp" aria-label="Gradient"><option>Grayscale</option><option>Fire</option>
+<option>Ice</option><option>Acid</option></select>
+<label><input type="checkbox" id="tile"> Tile 2 × 2</label>
+<button id="play">Pause</button>
+</nav></header>
+<main></main>
+<script>
+const library = /*LIBRARY*/;
+const $=id=>document.getElementById(id);
+const ramps={
+ Fire:[[0,0,0],[108,8,35],[248,61,18],[255,177,31],[255,255,225]],
+ Ice:[[0,0,0],[27,34,110],[33,145,235],[109,243,255],[255,255,255]],
+ Acid:[[0,0,0],[18,68,52],[69,195,23],[199,253,30],[255,255,212]]
+};
+let tick=0,playing=true;
+const cards=library.map(({name,recipe:r,src})=>{
+ const node=document.createElement("article");
+ node.innerHTML='<a target="_blank"><canvas width="224" height="224"></canvas></a>'+
+ '<footer><a></a><em></em></footer><small></small><pre tabindex="0"></pre>';
+ const links=node.querySelectorAll("a");
+ links[0].href=encodeURIComponent(name);
+ links[1].href=encodeURIComponent(name.replace(/png$/,"json"));
+ links[1].textContent=name.split("_").slice(2,4).join(" ").replace(".png","");
+ links[1].title="Open recipe";
+ node.querySelector("em").textContent=r.grid || r.family;
+ node.querySelector("small").textContent=(r.seed!=null?"Seed "+r.seed+" · ":"")+r.bits+" bit · "+r.mode;
+ node.querySelector("pre").textContent=JSON.stringify(r.channels || {seed:r.seed,...r.params},null,2);
+ document.querySelector("main").append(node);
+ const img=new Image(), sheet=document.createElement("canvas");
+ const [cols,rows]=(r.grid||"1x1").split("x").map(Number);
+ const card={node,r,img,sheet,cols,rows,name,ctx:node.querySelector("canvas").getContext("2d")};
+ img.onload=()=>shade(card);
+ img.src=src;
+ return card;
+});
+function shade(card){
+ const {img,sheet,r}=card;
+ if(!img.naturalWidth)return;
+ sheet.width=img.width;sheet.height=img.height;
+ const ctx=sheet.getContext("2d");
+ ctx.drawImage(img,0,0);
+ const ramp=ramps[$("ramp").value];
+ const channel=r.mode==="rgb"?Number($("channel").value):0;
+ if(channel>=0 && (ramp||r.mode==="rgb")){
+   const pixels=ctx.getImageData(0,0,img.width,img.height), data=pixels.data;
+   for(let i=0;i<data.length;i+=4){
+     const intensity=data[i+channel];
+     if(!ramp){data[i]=data[i+1]=data[i+2]=intensity;continue}
+     const t=intensity*4/255,j=Math.min(3,Math.floor(t));
+     for(let k=0;k<3;k++)data[i+k]=ramp[j][k]+(t-j)*(ramp[j+1][k]-ramp[j][k]);
+   }
+   ctx.putImageData(pixels,0,0);
+ }
+ draw(card);
+}
+function draw({node,sheet,cols,rows,ctx,img}){
+ if(node.hidden||!img.naturalWidth)return;
+ const frame=tick%(cols*rows), w=sheet.width/cols,h=sheet.height/rows;
+ const n=$("tile").checked?2:1,side=224/n;
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)
+ ctx.drawImage(sheet,frame%cols*w,Math.floor(frame/cols)*h,w,h,x*side,y*side,side,side);
+}
+function filter(){
+ const family=$("family").value, term=$("find").value.toLowerCase();
+ let count=0;
+ for(const card of cards){
+   card.node.hidden=!!((family && card.r.family!==family)||
+    !(card.name+" "+(card.r.seed??"")).toLowerCase().includes(term));
+   if(!card.node.hidden){count++;draw(card)}
+ }
+ $("total").textContent=count+" / "+cards.length;
+}
+$("channel").hidden=!cards.some(c=>c.r.mode==="rgb");
+$("channel").onchange=$("ramp").onchange=()=>cards.forEach(shade);
+$("tile").onchange=()=>cards.forEach(draw);
+$("find").oninput=$("family").onchange=filter;
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"Pause":"Play"};
+filter();
+const animated=cards.filter(c=>c.r.grid);
+setInterval(()=>{if(playing&&!document.hidden){tick++;animated.forEach(draw)}},1000/12);
+</script></html>

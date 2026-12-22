@@ -1,23 +1,39 @@
 extends RefCounted
 
 # Entries follow Rules.FIRE .. Rules.GAS. Each style supplies two gradient
-# rows, the accent silhouette, and the vertical drift of impact fragments.
+# rows and the accent silhouette for the corresponding status effect.
 enum { FLAME, DROP, BUBBLE, STAR, SHARD, FLASH, RING, GLOW, SPARK }
 const R = preload("../rules.gd")
+const Book = preload("../spellbook.gd")
+const ATLAS = preload("spells.png")
+enum { KINETIC = 6, STICKY, GRISTLE, ASH, CHEESE }
 const STYLES = {
-	R.FIRE: {"base":["a50936","ff4016","ffb214","fff497"], "highlight":["ff6514","fff32c","fffac0","ffffff"],
-		"shape":FLAME, "drift":1.1},
-	R.GREASE: {"base":["81302a","e7760e","ffbe16","ffe276"], "highlight":["ffae16","ffdc50","fff9ab","ffffff"],
-		"shape":DROP, "drift":-0.5},
-	R.WATER: {"base":["173bc4","008fea","00d6fc","a8fbff"], "highlight":["00adc7","40f7ff","afffff","ffffff"],
-		"shape":DROP, "drift":-0.8},
-	R.SHOCK: {"base":["481398","ffab00","ffe514","ffff97"], "highlight":["ffdc00","fff939","ffffbd","ffffff"],
-		"shape":STAR, "drift":0.0},
-	R.SNOW: {"base":["4851c6","559de4","91f6ff","e6ffff"], "highlight":["38e3ff","a5ffff","ebfcff","ffffff"],
-		"shape":SHARD, "drift":-0.2},
-	R.GAS: {"base":["285828","52ae17","b4f920","edff80"], "highlight":["86df32","e4ff65","f8ff9a","ffffff"],
-		"shape":BUBBLE, "drift":0.7},
+	R.FIRE: {"base":["900d39","f52b11","ff9711","fff5a5","fffdeb"], "highlight":["ff6514","fff32c","fffac0","ffffff"],
+		"shape":FLAME},
+	R.GREASE: {"base":["63233a","b84613","f4960f","ffd74a","fff8c4"], "highlight":["ffae16","ffdc50","fff9ab","ffffff"],
+		"shape":DROP},
+	R.WATER: {"base":["142c92","0866dc","00cef9","87fbff","f4ffff"], "highlight":["00adc7","40f7ff","afffff","ffffff"],
+		"shape":DROP},
+	R.SHOCK: {"base":["4b159d","9329fe","ffb700","fff94b","fffff5"], "highlight":["ffdc00","fff939","ffffbd","ffffff"],
+		"shape":STAR},
+	R.SNOW: {"base":["3b267f","5164d3","77dfff","caffff","ffffff"], "highlight":["38e3ff","a5ffff","ebfcff","ffffff"],
+		"shape":SHARD},
+	R.GAS: {"base":["143e39","358923","97eb0b","e4ff47","fbffdd"], "highlight":["86df32","e4ff65","f8ff9a","ffffff"],
+		"shape":BUBBLE},
+	KINETIC: {"base":["56263b","c95a25","ffc44f","fff0aa"], "highlight":["fda550","ffdf86","fff8e5","ffffff"]},
+	STICKY: {"base":["762064","e33684","ff86af","ffd7c6"], "highlight":["ed4a8a","ffabdc","fff2ec","ffffff"]},
+	GRISTLE: {"base":["351337","af0a46","fa2948","ff9774"], "highlight":["ea1239","ff7571","ffe2bb","ffffff"]},
+	ASH: {"base":["241d35","3a2c48","624559","a86662","f7ac63"], "highlight":["733342","ba5953","f4a769","ffde88"]},
+	CHEESE: {"base":["932810","ed6803","ffba00","ffed5a"], "highlight":["ff8c12","ffca2b","fff7aa","ffffff"]},
 }
+
+static func ramp(spell:int) -> int:
+	if spell==Book.NACHO_PUMP: return CHEESE
+	match Book.SPELLS[spell].schools[0]:
+		"Kinetic": return KINETIC
+		"Sticky": return STICKY
+		"Gristle": return GRISTLE
+	return Book.SPELLS[spell].style
 
 var ramps:Texture2D
 var noise:Texture2D
@@ -27,10 +43,10 @@ func _init():
 	for i in STYLES.size():
 		for row in 2:
 			var gradient := Gradient.new()
-			gradient.offsets = PackedFloat32Array([0,0.35,0.72,1])
 			var colors := PackedColorArray()
 			var stops = STYLES[i].base if row==0 else STYLES[i].highlight
 			for hex in stops: colors.append(Color(hex))
+			gradient.offsets = PackedFloat32Array([0,0.30,0.57,0.82,1] if stops.size()==5 else [0,0.35,0.72,1])
 			gradient.colors = colors
 			for x in 256:
 				var c := gradient.sample(x/255.0)
@@ -49,4 +65,5 @@ func material(shader:Shader) -> ShaderMaterial:
 	mat.shader = shader
 	mat.set_shader_parameter("ramps",ramps)
 	mat.set_shader_parameter("cloud",noise)
+	mat.set_shader_parameter("atlas",ATLAS)
 	return mat

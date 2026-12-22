@@ -1,0 +1,19 @@
+{
+  "family": "noise",
+  "preset": "cracks",
+  "seed": 13,
+  "size": 512,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "scale": 6,
+    "octaves": 4,
+    "lacunarity": 2.0,
+    "gain": 0.5,
+    "warp": 0.067,
+    "contrast": 1.25,
+    "invert": false,
+    "stretch": 1.0,
+    "bias": 0.0
+  }
+}

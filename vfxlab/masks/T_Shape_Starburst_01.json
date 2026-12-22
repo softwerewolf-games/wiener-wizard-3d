@@ -1,0 +1,20 @@
+{
+  "family": "shape",
+  "preset": "starburst",
+  "seed": 1,
+  "size": 512,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "radius": 0.93,
+    "inner": 0.24,
+    "points": 13,
+    "thickness": 0.1,
+    "rotation": 0.0,
+    "hardness": 1.0,
+    "outline": false,
+    "breakup": 0.0,
+    "curve": "smoothstep",
+    "samples": 3
+  }
+}

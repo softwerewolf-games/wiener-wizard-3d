@@ -1,0 +1,16 @@
+{
+  "family": "flipbook",
+  "preset": "lightning",
+  "seed": 8,
+  "size": 1024,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "stylize": 5,
+    "threshold": 0.09,
+    "branches": 5,
+    "roughness": 0.21,
+    "thickness": 0.016
+  },
+  "grid": "4x4"
+}

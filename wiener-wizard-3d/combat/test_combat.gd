@@ -63,6 +63,7 @@ func _run():
 	_test_roster()
 	_reset()
 	_test_spell_fx()
+	_test_impact_layers()
 	_test_chain()
 	_test_discharge()
 	_reset()
@@ -229,6 +230,10 @@ func _packed_snapshot():
 	for i in Director.MAX_MOBS-2:
 		combat._spawn(i%4,combat._spawn_point(i,30.0))
 	combat._shoot(R.SHOCK,Vector3(253,2.75,-1),Vector3(-5,3,1),1,1)
+	var ferment = combat._shoot(R.GAS,Vector3(-245,2,247),Vector3.RIGHT,1,1)
+	ferment.spell = Book.FERMENT
+	for type in [R.GLOB,R.PAN]:
+		combat._shoot(type,Vector3(231,2,-238),Vector3.LEFT,1,-1)
 	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84)
 	var summon = combat._make_field(Director.Arsenal.OBJECT+Book.ROT_RANGED,Vector3(-220,0,-90),1,0,4,7)
 	combat._drop(Vector3(-9,1,4),R.HEART,1)
@@ -245,6 +250,9 @@ func _packed_snapshot():
 	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")
 	_check(second.id==0 and replica.enemies[0].wind==0 and replica.enemies[0].goal.x==249,"wrapped IDs and completed wind-up")
 	var shot = replica.shots.values()[0]
+	var shot_group = replica.shots.values()
+	_check(shot_group[1].visual==Book.FERMENT and shot_group[1].type==R.GAS and shot_group[1].goal.distance_to(ferment.pos)<0.03,"spell tag preserves coordinate bits")
+	_check(shot_group[2].type==R.GLOB and shot_group[3].type==R.PAN,"enemy projectile tags remain reserved")
 	_check(shot.goal.distance_to(Vector3(253,2.75,-1))<0.03 and shot.vel.dot(Vector3(-5,3,1).normalized())>0.999,"projectile position and direction")
 	var field = replica.fields.values()[0]
 	_check(field.radius==1 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave size, gap and terrain")
@@ -300,6 +308,9 @@ func _swept_hit():
 
 const Book = preload("spellbook.gd")
 
+func _has_spell_masks(peer) -> bool:
+	return peer.parade.spell_fx.brush.batch.multimesh.visible_instance_count>0
+
 func _test_roster():
 	const STEP = 1.0/60
 	var seen := {}
@@ -314,10 +325,14 @@ func _test_roster():
 			seen[entry.id] = true
 			_check(Book.next_slot(index,page.count)==index,"wrap "+entry.id)
 			combat.enemies.clear()
-			combat.shots.clear()
-			combat.fields.clear()
 			combat.events.clear()
 			combat.shared_cooldowns.clear()
+			# No lingering burst from the previous cast can satisfy the next check.
+			for peer in [combat,replica]:
+				peer.fields.clear()
+				peer.shots.clear()
+				peer.parade.draw_frame(1.0)
+				peer.parade.draw_frame(1.0)
 			elapsed += 10
 			var p = players[1]
 			p.selected = index
@@ -344,6 +359,12 @@ func _test_roster():
 			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
 			replica.parade.draw_frame(STEP)
 			host = true
+			for shot in combat.shots.values():
+				var copy = replica.shots[shot.id]
+				_check(copy.visual==index and copy.type==shot.type,"replicate shot appearance "+entry.id)
+			combat.parade.draw_frame(STEP)
+			var local_fx := _has_spell_masks(combat)
+			var remote_fx := _has_spell_masks(replica)
 			_check(replica.fields.size()==combat.fields.size() and replica.shots.size()==combat.shots.size(),"replicate "+entry.id)
 			for field in combat.fields.values():
 				var remote = replica.fields[field.id]
@@ -352,9 +373,17 @@ func _test_roster():
 				for shot in combat.shots.values(): combat._fly(shot,STEP)
 				for field in combat.fields.values(): combat._field_step(field,STEP)
 				if frame%6==0:
+					host = false
+					replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+					replica.effect(bytes_to_var(var_to_bytes(combat.events)))
+					replica.parade.draw_frame(0.1)
+					host = true
 					combat.effect(combat.events)
 					combat.events.clear()
 					combat.parade.draw_frame(0.1)
+					local_fx = local_fx or _has_spell_masks(combat)
+					remote_fx = remote_fx or _has_spell_masks(replica)
+			_check(local_fx and remote_fx,"host and replica render "+entry.id)
 			match index:
 				Book.STONE_SHOT: _check(near.hp<near.full and far.hp==far.full,"single victim")
 				Book.KINETIC_PIERCE,Book.RICOCHET,Book.STORM_BEAM:
@@ -501,7 +530,8 @@ func _test_spell_fx():
 		replica._process(DT)
 	_check(remote.bursts.size()==1 and remote.bursts[0].kind=="ignite","snapshot ignition without events, no replay")
 	replica.fields.clear()
-	replica._process(0.6)
+	replica._process(remote.bursts[0].life)
+	_check(remote.bursts.is_empty(),"ignition expires after the smoke clears")
 	_check(remote.grounds.active.is_empty() and remote.grounds.unused.size()==Director.MAX_FIELDS,"release expired fields")
 	replica.apply_snapshot(burning)
 	replica._process(DT)
@@ -536,8 +566,29 @@ func _test_spell_fx():
 	combat.shots.clear()
 	combat.parade.draw_frame(DT)
 	_check(fx_view.trails.size()==Director.MAX_SHOTS,"trails drain after shots leave")
-	combat.parade.draw_frame(0.6)
+	combat.parade.draw_frame(1.6)
 	_check(fx_view.trails.is_empty() and fx_view.bursts.is_empty(),"expired transients cleaned up")
+
+func _test_impact_layers():
+	_reset()
+	var fx_view = combat.parade.spell_fx
+	var brush = fx_view.brush
+	for style in [R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS]:
+		fx_view.burst("blast",Vector3.UP*0.65,style,R.RADIUS[style])
+		combat.parade.draw_frame(0.26)
+		combat.parade.draw_frame(0.42)
+		_check(brush.fragments.multimesh.visible_instance_count==1,"one debris mesh for impact "+str(style))
+		_check(brush.batch.multimesh.visible_instance_count>=3,"layered peak "+str(style))
+		combat.parade.draw_frame(0.08)
+		_check(brush.batch.multimesh.visible_instance_count>0,"residue survives the flash "+str(style))
+		combat.parade.draw_frame(1.0)
+		combat.parade.draw_frame(0.016)
+		_check(brush.batch.multimesh.visible_instance_count==0 and brush.fragments.multimesh.visible_instance_count==0,"clean expiry "+str(style))
+	for i in fx_view.MAX_BURSTS: fx_view.burst("blast",Vector3.ZERO,R.FIRE,2.5)
+	combat.parade.draw_frame(0.65)
+	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
+	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.
 func _lineup():

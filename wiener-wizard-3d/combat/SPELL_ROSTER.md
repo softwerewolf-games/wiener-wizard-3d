@@ -37,6 +37,22 @@ The five Heat levels and 19 permanent prizes use mobile token payouts, base pric
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
-[Arsenal](arsenal.gd) implements the new spells on the host. Ground pools stand in for simulated fluids. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast. Effects share six elemental styles and the existing shot, field and burst limits.
+[Arsenal](arsenal.gd) implements the new spells on the host. Ground pools stand in for simulated fluids. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
+
+## Spell effects
+
+[Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks according to the spell's action and school. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies bloom and color grading below the HUD. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
+
+Use matching host and client builds. A shot still takes 11 bytes, but its six-bit tag now identifies the spell. The two sweeps at indices 6 and 7 never fire projectiles, leaving those values for hostile missiles. Transient effects can carry a sixth field with the spell ID. Backsplash still uses grease for gameplay.
+
+The game ships with the atlas. After changing masks in `vfxlab/masks`, run `python -m vfxgen.game` from the repository root with the [generator](../../vfxgen/README.md) installed. Keep atlas order synchronized with the constants in Brush and the UV calculation in [paint.gdshaderinc](fx/paint.gdshaderinc). The generator tests compare the baked pixels and check the gutters around animated frames.
+
+To inspect the roster in Godot 4.8, import the game once, then run this from the repository root with a display and `GODOT` set to the editor executable. The [capture script](../tests/spell_gallery.gd) uses a temporary session with all spells available and stationary targets. It saves four WebP images per spell without changing the player profile.
+
+```powershell
+& $env:GODOT --path wiener-wizard-3d --audio-driver Dummy --fixed-fps 60 --resolution 960x540 --script tests/spell_gallery.gd -- "$PWD/artifacts/spells/gallery"
+```
+
+For comparison with Spell Stage, use a separate capture folder and append `--lineup` after its path. This hides the HUD and player and stages six impacts on the actual arena floor. Add `--motion` to save 48 frames at 30 fps per spell. The capture uses a fixed camera and synthetic lightning endpoints. The default mode above casts at enemies through the player camera.
 
 Run the combat test for every entry and snapshot path, then the network suite for input and live co-op. The standard benchmark still cycles the original six spells.

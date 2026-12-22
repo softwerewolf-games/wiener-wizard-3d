@@ -2,6 +2,10 @@
 
 A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairgoers, mix food spells and defeat The Cook at last call. Each run lasts 20 minutes plus the final boss. The host can continue into endless mode.
 
+For procedural VFX masks, flipbooks and an offline preview gallery, see the [vfxgen guide](vfxgen/README.md).
+Use the separate [Spell Stage](vfxlab/README.md) Godot project to preview six spell effects and compare post-processing.
+To rebuild the in-game atlas or capture all 61 spells from the player camera, see [spell effects](wiener-wizard-3d/combat/SPELL_ROSTER.md#spell-effects).
+
 ## Start playing
 
 The local development builds live in `build/`. On this Mac, open **build/mac/Wiener Wizard.app**. Use **Play Wiener Wizard.command** to launch the latest source with the local Godot editor binary. Open `wiener-wizard-3d/project.godot` to edit the game.

@@ -27,7 +27,7 @@ void vertex() {
 	if (!contact) {
 		// Let the channel rise off the direct sight line. World up keeps
 		// this bend fixed when looking down or circling a cast.
-		float rise = min(length(MODEL_MATRIX[0].xz)*0.105,1.1);
+		float rise = min(length(MODEL_MATRIX[0].xz)*0.31,1.95);
 		point += VIEW_MATRIX[1].xyz*rise*gate;
 	}
 	vec3 tangent = normalize(mat3(MODELVIEW_MATRIX)*NORMAL);
@@ -51,10 +51,10 @@ void fragment() {
 	float energy = charge*(0.84+0.16*style.z);
 	if (UV.y>0.5) {
 		float r = abs(UV2.x);
-		// A cool falloff separates the hot gold edge from the sunlit court.
-		float gold = 1.0-smoothstep(0.28,0.52,r);
-		ALBEDO = mix(paint(style.x,0.0,0.0),paint(style.x,0.84-0.87*r,0.0),gold);
-		ALPHA = (1.0-smoothstep(0.08,1.0,r))*energy*mix(0.53,1.0,gold);
+		// Hot gold channel inside a violet ionization fringe.
+		float gold = 1.0-smoothstep(0.19,0.39,r);
+		ALBEDO = paint(style.x,mix(0.28,0.83,gold),0.0);
+		ALPHA = (1.0-smoothstep(0.25,1.0,r))*energy;
 	} else {
 		float hot = smoothstep(0.15,0.8,charge);
 		ALBEDO = mix(paint(style.x,0.67,0.0),paint(style.x,0.97,1.0),hot);

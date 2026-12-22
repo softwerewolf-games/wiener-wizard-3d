@@ -1,0 +1,19 @@
+{
+  "family": "noise",
+  "preset": "caustics",
+  "seed": 8,
+  "size": 512,
+  "bits": 8,
+  "mode": "gray",
+  "params": {
+    "scale": 6,
+    "octaves": 3,
+    "lacunarity": 2.0,
+    "gain": 0.5,
+    "warp": 0.095,
+    "contrast": 1.35,
+    "invert": false,
+    "stretch": 1.0,
+    "bias": 0.0
+  }
+}
