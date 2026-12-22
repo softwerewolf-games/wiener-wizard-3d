@@ -134,7 +134,7 @@ const CLASS_TIPS = {
 	"Sweep":"Strike a wide arc in front of you.",
 	"Thrust":"Skewer enemies in a short line.",
 	"Pierce":"Shoot through a line of enemies.",
-	"Beam":"Pulse along your line of aim.",
+	"Beam":"Pulse toward the nearest enemy.",
 	"Bounce":"Bounce between up to four foes.",
 	"OnHit":"Hits split into four smaller shots.",
 	"Explosive":"Blast a five-metre radius.",

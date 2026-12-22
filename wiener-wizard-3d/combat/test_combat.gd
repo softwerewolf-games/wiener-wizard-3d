@@ -53,7 +53,7 @@ func _reset():
 	damage.clear()
 	for id in [1,2]:
 		players[id] = {"hp":100.0,"max_hp":100.0,"position":Vector3.ZERO,"velocity":Vector3.ZERO,
-			"power":1.0,"haste":1.0,"auto_spell":0,"auto_extra":-1,"aim":Vector3.FORWARD,"selected":1}
+			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD}
 
 func _run():
 	_reset()
@@ -95,9 +95,9 @@ func _run():
 	_check(a.toxic>0 and a.hp<a.full,"lingering poison cloud")
 	_reset()
 	elapsed = 110
-	combat._direct()
+	combat._spawn_boss(R.BILL,Vector3.ZERO)
 	var bill = combat.enemies[combat.boss_id]
-	_check(bill.type==R.BILL,"Bill is first boss")
+	_check(bill.type==R.BILL,"Bill boss fixture")
 	bill.pos = Vector3.ZERO
 	bill.face = 0
 	bill.action = R.WAVE
@@ -112,7 +112,7 @@ func _run():
 	_check(bill.pos.z < -2 and damage.has(1),"Bill's lunge")
 	combat._die(bill)
 	elapsed = duration
-	combat._direct()
+	combat.summon()
 	var cook = combat.enemies[combat.boss_id]
 	_check(cook.type==R.COOK and cook.final,"final Cook")
 	cook.action = R.FAN
@@ -147,8 +147,8 @@ func _run():
 	combat._die(cook)
 	_check(wins==1,"victory")
 	endless = true
-	elapsed += 151
-	combat._direct()
+	elapsed += 180
+	combat.summon()
 	_check(combat.boss_id>=0,"endless round")
 	endless = false
 	_reset()
@@ -156,8 +156,8 @@ func _run():
 	players[1].position = Vector3(-3,0,6)
 	for i in 1080:
 		elapsed += 1.0/60
-		players[1].selected = int(elapsed*1.6)%6
-		combat.tick(1.0/60,{1:{"cast":true}})
+		players[1].build.held = [Vector2i(R.FIRE,1),Vector2i(int(elapsed*1.6)%6,1)]
+		combat.tick(1.0/60,{1:{}})
 		if i%8==0: combat.parade.draw_frame(8.0/60)
 	_check(xp>=8 and combat.kills>=8,"auto attack and XP pickup in opening 18s")
 	print("COMBAT_TEST kills=",combat.kills," xp=",xp," damage=",damage," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
@@ -172,26 +172,24 @@ func _run():
 func _crowd():
 	_reset()
 	players.erase(2)
-	players[1].auto_spell = -1
+	players[1].build.held.clear()
 	elapsed = 1000
-	combat.next_boss = INF
 	combat.surge_at = elapsed
 	for i in 30:
 		combat._direct()
 		elapsed += 0.6
 	_check(combat.enemies.size()==Director.MAX_MOBS-1,"late waves fill the park and reserve a boss slot")
-	combat.next_boss = elapsed
+	combat.summon()
 	combat.surge_at = elapsed
 	combat._direct()
 	_check(combat.enemies.size()==Director.MAX_MOBS and combat.enemies.has(combat.boss_id),"boss fits at capacity")
 
 	_reset()
 	players.erase(2)
-	players[1].auto_spell = -1
+	players[1].build.held.clear()
 	elapsed = 1020
 	combat.next_spawn = INF
 	combat.surge_at = INF
-	combat.next_boss = INF
 	for i in Director.MAX_MOBS:
 		combat._spawn(R.GRUNT,combat._spawn_point(i,combat.rng.randf_range(9,23)))
 	var start = Time.get_ticks_usec()
@@ -299,7 +297,7 @@ func _outer_combat():
 func _swept_hit():
 	_reset()
 	combat.next_spawn = INF
-	for p in players.values(): p.auto_spell = -1
+	for p in players.values(): p.build.held.clear()
 	var target = combat._spawn(R.BRUTE,Vector3(2.6,0,0))
 	target.ice = 1
 	combat._shoot(R.WATER,Vector3(-3,1.5,0),Vector3.RIGHT*36,1,1)
@@ -326,7 +324,7 @@ func _test_roster():
 			_check(Book.next_slot(index,page.count)==index,"wrap "+entry.id)
 			combat.enemies.clear()
 			combat.events.clear()
-			combat.shared_cooldowns.clear()
+			combat.automatic.clear()
 			# No lingering burst from the previous cast can satisfy the next check.
 			for peer in [combat,replica]:
 				peer.fields.clear()
@@ -335,8 +333,7 @@ func _test_roster():
 				peer.parade.draw_frame(1.0)
 			elapsed += 10
 			var p = players[1]
-			p.selected = index
-			p.auto_spell = -1
+			p.build.held = [Vector2i(index,1)]
 			p.hp = 80
 			p.velocity = Vector3.RIGHT*6
 			var near = combat._spawn(R.BRUTE,Vector3.FORWARD*2)
@@ -344,13 +341,13 @@ func _test_roster():
 			combat._index_enemies(combat.enemies.values())
 			combat.arsenal.blood.clear()
 			combat.arsenal.on_death(near.pos,elapsed)
-			combat._cast_step(1,p,STEP,{"cast":true})
+			combat._cast_step(1,p,STEP,{})
 			if index==Book.BACKSPLASH:
 				_check(combat.shots.is_empty(),"backsplash waits for damage")
 				combat.arsenal.on_hurt(combat,1,p)
 				_check(combat.shots.size()==8,"backsplash returns grease")
 			else:
-				_check(combat.manual_cooldowns[1]>0,"accepted "+entry.id)
+				_check(combat.automatic[1][0]>0,"accepted "+entry.id)
 			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
 			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
 			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
@@ -397,16 +394,10 @@ func _test_roster():
 				Book.GRISTLE_TANK: _check(far.push.z>0,"tank draws nearby enemies")
 	_reset()
 	var wizard = players[1]
-	wizard.auto_spell = -1
-	wizard.selected = Book.FLAME_RANGED
-	combat._cast_step(1,wizard,STEP,{"cast":true})
-	wizard.selected = Book.CLEAVE
-	elapsed += 0.6
-	combat._cast_step(1,wizard,0.6,{})
-	_check(combat.manual_cooldowns[1]==0,"summon cooldown leaves melee available")
-	wizard.selected = Book.FLAME_RANGED
+	wizard.build.held = [Vector2i(Book.FLAME_RANGED,1),Vector2i(Book.CLEAVE,1)]
+	combat._spawn(R.BRUTE,Vector3.FORWARD*2)
 	combat._cast_step(1,wizard,STEP,{})
-	_check(combat.manual_cooldowns[1]>5,"switching back preserves summon cooldown")
+	_check(combat.automatic[1][0]>5 and combat.automatic[1][1]>0,"summon and melee fire independently")
 	var slick = combat._field(R.GREASE,Vector3.ZERO,1)
 	combat.arsenal._area(combat,1,Book.FLAME_TRAP,Vector3.ZERO,3,1,1)
 	_check(slick.type==R.INFERNO,"flame trap ignites grease")
@@ -420,35 +411,35 @@ func _test_chain():
 	const DT = 1.0/60
 	_reset()
 	var p = players[1]
-	p.selected = R.SHOCK
-	p.auto_spell = -1
+	p.build.held = [Vector2i(R.SHOCK,1)]
 	combat._spawn(R.BRUTE,Vector3.FORWARD*33)
-	combat._cast_step(1,p,DT,{"cast":true})
-	_check(combat.events.is_empty() and combat.manual_cooldowns[1]==0,"no target wastes no cooldown")
+	combat._cast_step(1,p,DT,{})
+	_check(combat.events.is_empty() and combat.automatic[1][0]==0,"no target wastes no cooldown")
 	combat.enemies.clear()
-	# Reverse insertion order. The nearest target is off-axis and must wait.
+	# Reverse insertion order. Face away from the nearest target.
 	var bodies := []
 	for i in range(6,-1,-1):
 		bodies.push_front(combat._spawn(R.BRUTE,Vector3(1.05+i*3,0,-10)))
-	var near = combat._spawn(R.BRUTE,Vector3.BACK*3)
-	combat._cast_step(1,p,DT,{"cast":true})
+	p.aim = Vector3.BACK
+	var near = combat._spawn(R.BRUTE,Vector3.BACK*20)
+	combat._cast_step(1,p,DT,{})
 	var bolts = combat.events.filter(func(event): return event[0]=="arc")
-	_check(bolts.size()==6 and combat.shots.is_empty(),"dry manual lightning has six links and no projectile")
+	_check(bolts.size()==6 and combat.shots.is_empty(),"dry automatic lightning has six links and no projectile")
 	var shares := [1.0,0.8,0.64,0.512,0.4096,0.35]
 	var start := Vector3.UP*1.17
 	for i in bolts.size():
 		var body = bodies[i]
 		var end = combat._center(body)
 		_check(bolts[i][1].is_equal_approx(start) and bolts[i][4]==end,"continuous arc endpoints")
-		_check(is_equal_approx(body.full-body.hp,18*1.18*shares[i]),"falloff and floor on link "+str(i))
+		_check(is_equal_approx(body.full-body.hp,18.0*shares[i]),"falloff and floor on link "+str(i))
 		start = end
-	_check(bodies.back().hp==bodies.back().full and near.hp==near.full,"aim priority and chain cap")
+	_check(bodies.back().hp==bodies.back().full and near.hp==near.full,"nearest priority and chain cap")
 	combat.events.clear()
-	combat._cast_step(1,p,DT,{"cast":true})
+	combat._cast_step(1,p,DT,{})
 	_check(combat.events.is_empty(),"cooldown still applies")
 	_reset()
 	p = players[1]
-	p.auto_spell = R.SHOCK
+	p.build.held = [Vector2i(R.SHOCK,1)]
 	var first = combat._spawn(R.GRUNT,Vector3.LEFT*2)
 	first.hp = 1
 	var dead = combat._spawn(R.GRUNT,Vector3.LEFT*3)
@@ -464,12 +455,12 @@ func _test_chain():
 	_check(combat.shots.is_empty() and combat.automatic[1][0]>0,"automatic shock is instant")
 	_reset()
 	p = players[1]
-	p.selected = R.SHOCK
+	p.build.held = [Vector2i(R.SHOCK,1)]
 	combat.twin = true
 	var left = combat._spawn(R.BRUTE,Vector3.LEFT*5)
 	var right = combat._spawn(R.BRUTE,Vector3.RIGHT*6)
-	combat._cast_step(1,p,DT,{"cast":true})
-	_check(is_equal_approx(left.full-left.hp,18*1.18) and is_equal_approx(right.full-right.hp,18*0.72),"twin targets distinct packs on aim fallback")
+	combat._cast_step(1,p,DT,{})
+	_check(is_equal_approx(left.full-left.hp,18.0) and is_equal_approx(right.full-right.hp,18*0.65),"twin targets distinct packs automatically")
 	var replica = Director.new()
 	root.add_child(replica)
 	replica.setup(self)

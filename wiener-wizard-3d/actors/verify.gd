@@ -81,33 +81,17 @@ func _physics_process(dt: float) -> bool:
 		button.pressed = true
 		button.button_index = JOY_BUTTON_RIGHT_SHOULDER
 		player._unhandled_input(button)
-		_test(player.read_input(dt).spell == 2,"bumper cycles spell")
+		_test(not player.read_input(dt).has("spell"),"no manual slot input")
 		button.button_index = JOY_BUTTON_B
 		_test(not button.is_action_pressed("ui_cancel"),"gamepad dash does not trigger pause")
 		player._unhandled_input(button)
 		_test(player.read_input(dt).dash,"gamepad dash")
-		key.keycode = KEY_6
-		player._unhandled_input(key)
-		var wheel := InputEventMouseButton.new()
-		wheel.pressed = true
-		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
-		player._unhandled_input(wheel)
-		_test(player.read_input(dt).spell == 0,"number and wheel wrap before next frame")
-		key.keycode = KEY_TAB
-		player._unhandled_input(key)
-		key.keycode = KEY_3
-		player._unhandled_input(key)
-		_test(player.read_input(dt).spell == player.Book.FROST_SWEEP,"page and number before next frame")
-		button.button_index = JOY_BUTTON_X
-		player._unhandled_input(button)
-		key.keycode = KEY_6
-		player._unhandled_input(key)
-		_test(player.read_input(dt).spell == player.Book.GRISTLE_ON_HIT,"previous page wraps and ignores empty slot")
+		_test(not player.read_input(dt).has("cast"),"casting requires no input")
 		paused = true
 		key.keycode = KEY_SPACE
 		player._unhandled_input(key)
 		var idle: Dictionary = player.read_input(dt)
-		_test(not idle.jump and idle.aim == player.aim and not idle.cast,"paused controls idle")
+		_test(not idle.jump and idle.aim == player.aim,"paused controls idle")
 		paused = false
 	if tick in range(6,31):
 		cmd.move = Vector2.UP

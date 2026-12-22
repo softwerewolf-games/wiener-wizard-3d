@@ -70,6 +70,7 @@ func _sync():
 	var state: String = game.mode
 	if game.mode=="playing":
 		if not game.players.has(game.me): state = "connecting"
+		elif game.market: state = "shop"
 		elif game.paused: state = "pause"
 		elif not game.choices.is_empty(): state = "upgrade"
 	if section == state: return
@@ -191,7 +192,11 @@ func _activate(action: String):
 			else: game.start_run(kind)
 		"delete": address.text = address.text.left(-1)
 		_:
-			if action.begins_with("pick"):
+			if action.begins_with("shop_"):
+				var parts = action.split("_")
+				game.trade(parts[1],int(parts[2]))
+				focus = 0
+			elif action.begins_with("pick"):
 				game.choose(int(action.right(1)))
 				focus = 0
 			elif action.begins_with("key"):
@@ -259,6 +264,7 @@ func _input(event):
 		if event.axis==JOY_AXIS_LEFT_X: key = KEY_LEFT if event.axis_value<0 else KEY_RIGHT
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
+	if page=="shop" and key==KEY_TAB: return # Main handles the shop toggle.
 	if key==KEY_ESCAPE:
 		if page in ["roster","grimoire","records","counter","guide","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
@@ -273,7 +279,7 @@ func _input(event):
 		else: _step(-1 if key in [KEY_UP,KEY_LEFT,KEY_W,KEY_A] else 1,key in [KEY_UP,KEY_DOWN,KEY_W,KEY_S,KEY_TAB])
 	elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and focus<board.actions.size():
 		_activate(board.actions[focus].action)
-	elif page=="upgrade" and key>=KEY_1 and key<=KEY_3:
+	elif page=="upgrade" and key>=KEY_1 and key<=KEY_4:
 		_activate("pick"+str(key-KEY_1))
 	else: return
 	get_viewport().set_input_as_handled()

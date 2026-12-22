@@ -1,6 +1,6 @@
 # Wiener Wizard 3D
 
-A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairgoers, mix food spells and defeat The Cook at last call. Each run lasts 20 minutes plus the final boss. The host can continue into endless mode.
+A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairgoers, mix food spells and defeat The Cook at last call. After ten minutes, the plaza grill lights up. Summon the boss when you’re ready. The host can continue into endless mode.
 
 For procedural VFX masks, flipbooks and an offline preview gallery, see the [vfxgen guide](vfxgen/README.md).
 Use the separate [Spell Stage](vfxlab/README.md) Godot project to preview six spell effects and compare post-processing.
@@ -67,7 +67,11 @@ Progress saves locally in `user://progress.cfg`. Co-op shares kills, environment
 
 ## First run
 
-Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **Tab / Shift+Tab** to browse the [61-spell book](wiener-wizard-3d/combat/SPELL_ROSTER.md). Use **1–6**, **Q/E** or the wheel to switch spells on that page. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it. Select a spell that isn’t already automatic before leveling to get an offer to equip it in the second automatic slot. Locked or disabled slots show a dash.
+Move with **WASD** and turn the camera with the mouse. All equipped spells cast automatically. Pick up XP to earn tickets and level up. Choose one of four spell cards with **1–4** or click a card. Cards can teach you a new spell or merge a copy into one you already have. Check the card for replacements when all six slots are full.
+
+Press **Tab** or **Y** to open the spell shop. Spend tickets on spells, lock offers, reroll or sell. Stock refreshes every 30 seconds without stopping combat. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can fuse into a master spell. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
+
+Follow the **Loot** marker and run through gold chests to collect passive items for the squad. At **10:00**, follow the **!** marker to the central grill. Stand within four metres and press **E** or controller **X** to summon The Cook. Enemies keep spawning while you wait. Defeat The Cook to win. In endless mode the grill recharges every three minutes after a boss kill.
 
 Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
@@ -78,13 +82,13 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Hotdog Water → Snow Cone | A longer freeze |
 | Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
-| Chili Blast at your feet | Launch yourself and nearby allies without friendly damage |
+| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage |
 
-**Shock Mustard** casts instant chain lightning. Aim at the first enemy or let the spell pick the nearest one within 27 metres. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
 
 Teammates can complete each other's combinations.
 
-The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 

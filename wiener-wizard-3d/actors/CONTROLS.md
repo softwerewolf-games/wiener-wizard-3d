@@ -3,15 +3,16 @@
 | Action | Keyboard and mouse | Gamepad |
 | --- | --- | --- |
 | Move and strafe | WASD | Left stick |
-| Look and aim | Mouse | Right stick |
+| Look | Mouse | Right stick |
 | Jump, then double jump | Tap Space twice | Tap A twice |
 | Dash in movement direction | Shift | B |
 | Slide | Hold Ctrl or C | Hold LT |
-| Cast selected spell | Hold left mouse button | Hold RT |
-| Next or previous spell page | Tab or Shift+Tab | Y or X |
-| Previous or next spell on page | Q or E, mouse wheel | LB or RB |
-| Select a spell on the current page | 1–6 | Cycle with bumpers |
+| Choose a spell on level-up | 1–4 or click | D-pad and A |
+| Open or close the spell shop | Tab | Y |
+| Summon The Cook at the grill after 10 minutes | E | X |
 | Pause | Escape | Start |
+
+Spells target enemies automatically. Solo play pauses during level-up and shopping. Co-op keeps running.
 
 A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Slide downhill for extra speed and jump off the ramp to keep it. The dash recharges after 0.85 seconds.
 

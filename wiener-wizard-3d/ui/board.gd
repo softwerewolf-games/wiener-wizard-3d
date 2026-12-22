@@ -1,5 +1,6 @@
 extends "res://ui/ink.gd"
 
+const Build = preload("res://combat/build.gd")
 const Book = preload("res://combat/spellbook.gd")
 var ui
 var game
@@ -22,7 +23,7 @@ func layout_overlay():
 	if ui.page=="upgrade":
 		var p := (size-UPGRADE_SIZE)*0.5
 		for i in game.choices.size():
-			actions.append({"rect":Rect2(p.x+41+i*327,p.y+161,312,191),"action":"pick"+str(i)})
+			actions.append({"rect":Rect2(p.x+31+i*(990.0/game.choices.size()),p.y+161,975.0/game.choices.size(),191),"action":"pick"+str(i)})
 	elif ui.page=="pause":
 		var x := size.x*0.5-205
 		var y := (size.y-_pause_size().y)*0.5
@@ -50,6 +51,7 @@ func _draw():
 		"menu": _title()
 		"roster","grimoire","records","counter": _collection()
 		"playing": _hud()
+		"shop": _shop()
 		"upgrade":
 			_hud()
 			_upgrades()
@@ -189,16 +191,16 @@ func _dialog():
 
 func _guide():
 	var p := _panel(1110,682,"How to play")
-	_note("Last 20 minutes and defeat the final boss. Collect XP to upgrade your spells.",p.y+115,1010)
+	_note("Survive 10 minutes, then summon The Cook at the plaza grill. Gold chests give items.",p.y+115,1010)
 	var x := p.x+54
 	var y := p.y+179
 	words("CONTROLS",x,y,21,MINT)
 	words("KEYBOARD",x+200,y,16,GOLD)
 	words("PAD",x+388,y,16,GOLD)
 	var binds := [
-		["Move","WASD","Left stick"],["Aim","Mouse","Right stick"],["Jump twice","Space","A"],
-		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Cast • hold","Left click","RT"],
-		["Switch spell","Q / E or wheel","LB / RB"],["Spell page","Tab / Shift+Tab","Y / X"],["Pick spell","1 – 6","—"],["Pause","Esc","Start"]]
+		["Move","WASD","Left stick"],["Look","Mouse","Right stick"],["Jump twice","Space","A"],
+		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Cast","Automatic","Automatic"],
+		["Level up","1 – 4","D-pad + A"],["Spell shop","Tab","Y"],["Summon","E","X"],["Pause","Esc","Start"]]
 	for bind in binds:
 		y += 35
 		words(bind[0],x,y,19,PAPER)
@@ -223,12 +225,12 @@ func _guide():
 			glyph(index,pos,0.74)
 		words(recipe[2],x+89,y-24,19,GOLD,0,360)
 		words(recipe[3],x+89,y+4,18,PAPER,0,360,false)
-	_note("AUTO spells fire on their own. Stay near a fallen wizard to revive them.",p.y+574,990,MINT)
+	_note("Hold up to six spells. Matching spells of the same tier merge automatically.",p.y+574,990,MINT)
 	_button("back","Back",Rect2(c.x-134,p.y+606,268,47),"back")
 
 func _upgrades():
 	var p := _panel(UPGRADE_SIZE.x,UPGRADE_SIZE.y,"Level up!")
-	_note("Pick one upgrade",p.y+115)
+	_note("Choose an automatic spell",p.y+115)
 	for i in game.choices.size():
 		var data = game.choices[i]
 		var r:Rect2 = actions[i].rect
@@ -254,9 +256,9 @@ func _upgrades():
 			draw_arc(mark,16,0,TAU,32,MINT,3,true)
 			line([mark+Vector2(0,-10),mark,mark+Vector2(8,4)],MINT,3)
 		else: sparkle(mark,19,MINT)
-		if not ui.pad: centered(str(i+1),center.x-124,center.y-64,19,INK)
-		centered(data.title,center.x,center.y+14,27,INK,274)
-		words(data.description,center.x,center.y+54,19,INK,1,278,false)
+		if not ui.pad: centered(str(i+1),center.x-r.size.x*0.39,center.y-64,19,INK)
+		centered(data.title,center.x,center.y+14,23,INK,r.size.x-14)
+		words(data.description,center.x,center.y+54,18,INK,1,r.size.x-12,false)
 
 func _clock() -> String:
 	return "%02d:%02d" % [floori(game.elapsed/60),int(game.elapsed)%60]
@@ -290,6 +292,20 @@ func _hud():
 			var ally = game.players[id]
 			var index:int = game.slot(id)
 			_marker(p.camera,ally.position+Vector3.UP*3.3,"+" if ally.hp<=0 else "P%d"%(index+1),RED if ally.hp<=0 else game.colors[index])
+		if game.elapsed>=director.summon_at:
+			_marker(p.camera,game.prizes.GRILL+Vector3.UP*5,"!",GOLD)
+			if game.prizes.can_summon(p):
+				box(Rect2(c.x-205,c.y+65,410,55),NIGHT,18)
+				centered("X   Summon The Cook" if ui.pad else "E   Summon The Cook",c.x,c.y+92,22,GOLD)
+		var nearest = null
+		var distance := INF
+		for chest in game.prizes.boxes:
+			if not chest.visible: continue
+			var d = chest.position.distance_squared_to(p.position)
+			if d<distance:
+				distance = d
+				nearest = chest
+		if nearest: _marker(p.camera,nearest.position+Vector3.UP*2,"Loot",MINT)
 		if director.enemies.has(director.boss_id):
 			_marker(p.camera,director.enemies[director.boss_id].pos+Vector3.UP*6.4,"!",GOLD)
 	if last_hp>p.hp: hurt = t+0.32
@@ -301,7 +317,7 @@ func _hud():
 	heart(Vector2(57,54),RED)
 	words("%d / %d" % [ceili(p.hp),int(p.max_hp)],81,52,19,PAPER,0,99)
 	_meter(Rect2(184,43,132,21),p.hp/p.max_hp,RED)
-	var required: int = game.need(p.level)
+	var required: int = game.need(p.level,p)
 	words("LV %d" % p.level,47,89,18,GOLD,0,70)
 	words("XP %d/%d" % [p.xp,required],117,89,15,MINT,0,81)
 	_meter(Rect2(203,81,113,16),float(p.xp)/required,MINT)
@@ -317,9 +333,13 @@ func _hud():
 		_meter(Rect2(140,y-7,99,14),mate.revive if down else mate.hp/mate.max_hp,MINT if down else RED)
 		y += 42
 	# Match clock, score and boss.
-	box(Rect2(c.x-109,23,218,57),NIGHT,24,3)
-	centered(_clock(),c.x-37,51,30,PAPER,114)
-	centered("∞" if game.endless else "/ %02d:%02d" % [floori(game.duration/60),int(game.duration)%60],c.x+58,53,20,GOLD,80)
+	box(Rect2(c.x-167,23,334,57),NIGHT,24,3)
+	centered(_clock(),c.x-103,51,23,PAPER,107)
+	var remaining = director.summon_at-game.elapsed
+	var status = "Grill ready" if remaining<=0 else "Boss active"
+	if remaining>0 and is_finite(remaining):
+		status = "Summon in %d:%02d" % [floori(ceili(remaining)/60.0),ceili(remaining)%60]
+	centered(status,c.x+54,51,19,GOLD,209)
 	box(Rect2(size.x-182,23,156,57),NIGHT,24,3)
 	icon("skull",Vector2(size.x-151,51),PAPER)
 	centered(str(director.kills),size.x-87,51,26,GOLD,85)
@@ -332,90 +352,66 @@ func _hud():
 		centered("Down! A teammate can revive you.",c.x,c.y+110,22,PAPER)
 		_meter(Rect2(c.x-199,c.y+140,398,16),p.revive,MINT)
 		return
-	_spell_bar(p,director.manual_cooldowns.get(game.me,0.0))
+	_spell_bar(p)
 	if p is CharacterBody3D:
 		var r := Rect2(size.x-191,size.y-77,165,51)
 		box(r,NIGHT,16)
 		centered("DASH",r.position.x+41,r.position.y+21,15,MINT if p.dash_cooldown<=0 else PAPER)
 		centered("%d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),r.position.x+117,r.position.y+21,16,PAPER)
 		_meter(Rect2(r.position+Vector2(14,33),Vector2(137,10)),1.0-p.dash_cooldown/0.85,MINT)
-	if ui.page!="playing": return
-	var tip = [
-		["Blast off","Fire at your feet to launch yourself."],
-		["Flambé","Add Chili Blast to ignite grease."],
-		["High voltage","Add Shock Mustard for 3× damage."],
-		["Chain lightning","Up to 6 foes. Wet targets take 3×."],
-		["Shatter","Hit frozen foes again to shatter."],
-		["Poison","Trap crowds in a cloud of gas."]][p.selected] if p.selected<Book.CLEAVE else Book.hint(p.selected)
-	if game.elapsed<18 and p.selected<Book.CLEAVE:
-		var hints := [
-			["WASD to move  •  Mouse to aim","Hold left click to cast."],
-			["Space to jump twice","Shift to dash  •  Ctrl to slide"],
-			["Q / E or wheel to swap","AUTO spells fire on their own."]]
-		if ui.pad: hints = [
-			["Left stick to move  •  Right to aim","Hold RT to cast."],
-			["A to jump twice","B to dash  •  LT to slide"],
-			["LB / RB to swap spells","AUTO spells fire on their own."]]
-		tip = hints[floori(game.elapsed/6)]
-	var width := minf(345,c.x-321)
-	box(Rect2(26,size.y-106,width,81),NIGHT,17)
-	words(tip[0],45,size.y-80,18,GOLD,0,width-38)
-	words(tip[1],45,size.y-52,18,PAPER,0,width-38,false)
+	box(Rect2(26,size.y-81,201,52),NIGHT,16)
+	centered("%s Shop  ·  %d" % ["Y" if ui.pad else "Tab",p.build.tickets],126,size.y-55,21,GOLD,180)
 
-func _spell_bar(p,remaining: float):
-	var ready := remaining<=0
-	var ratio := clampf(remaining/Book.cooldown(p.selected,p.haste),0,1)
-	draw_circle(c,4.5,INK,true,-1,true)
-	draw_circle(c,2.6,PAPER,true,-1,true)
-	for i in 4:
-		var dir := Vector2.from_angle(i*PI/2)
-		var a := c+dir*(8+ratio*4)
-		draw_line(a,a+dir*6,INK,5,true)
-		draw_line(a,a+dir*6,PAPER,2,true)
-	if not ready:
-		draw_arc(c,21,-PI/2,TAU*(1-ratio)-PI/2,32,INK,5,true)
-		draw_arc(c,21,-PI/2,TAU*(1-ratio)-PI/2,32,GOLD,3,true)
-	var y := size.y-68
-	box(Rect2(c.x-225,y-39,450,82),NIGHT,20,3)
-	var index := Book.page_for(p.selected)
-	var page = Book.PAGES[index]
-	var current = Book.SPELLS[p.selected]
-	box(Rect2(c.x-225,y-87,450,44),NIGHT,20,2)
-	var keys := "Y / X" if ui.pad else "TAB"
-	centered("%s   %s  %d/%d" % [keys,page.title,index+1,Book.PAGES.size()],c.x-118,y-66,16,MINT,178)
-	centered(current.title,c.x+95,y-66,21,PALETTE[current.style],232)
-	for i in page.count:
-		var spell:int = page.start+i
+func _spell_bar(p):
+	var y := size.y-60
+	var count = p.build.held.size()
+	box(Rect2(c.x-count*59-12,y-40,count*118+24,80),NIGHT,18)
+	for i in count:
+		var slot = p.build.held[i]
+		var x = c.x+(i-(count-1)*0.5)*118
+		var spell = Build.components(slot)[0]
 		var entry = Book.SPELLS[spell]
-		var x:float = c.x+(i-(page.count-1)*0.5)*72
-		var active: bool = spell==p.selected
-		var r := Rect2(x-30,y-29,60,60)
-		if not (p.get("allowed") == null or p.allowed & (1 << spell)):
-			box(r,PLUM,13,3)
-			centered("—",x,y,21,PAPER)
+		box(Rect2(x-55,y-31,110,62),PLUM,12,2,PALETTE[entry.style])
+		centered(entry.title if slot.x>=0 else Build.label(slot),x,y-10,16,PAPER,100)
+		centered("Tier %d" % slot.y if slot.x>=0 else "Master",x,y+13,15,GOLD,98)
+
+func _shop():
+	var m = game.market
+	var origin = _panel(1110,728,"Spell shop   ·   %d tickets" % m.bank)
+	_note("Stock refreshes in %ds   ·   Lock offers to keep them   ·   %s" % [maxi(0,ceili(m.refresh-game.elapsed)),"Solo paused" if game.kind=="solo" else "Co-op stays live"],origin.y+113,1020)
+	for i in 4:
+		var row = m.stock[i]
+		var x = origin.x+45+i*258
+		var y = origin.y+150
+		box(Rect2(x,y,244,216),NIGHT,16,2,MINT if row.get("locked",false) else INK)
+		if row.get("sold",false):
+			centered("Sold",x+122,y+100,25,MINT)
 			continue
-		if active:
-			r = r.grow(5)
-			box(r.grow(3),PAPER,16)
-		box(r,PALETTE[entry.style],13,3)
-		if active and not ready:
-			box(r.grow(-3),Color("221430b3"),10)
-			centered("%.1f" % (ceilf(remaining*10)/10),x,y-3,20,PAPER)
-		elif index==0:
-			glyph(i,Vector2(x,y-4),1.13 if active else 0.92)
-		else:
-			var parts = entry.title.split(" ")
-			var offset := 0 if spell==p.auto_extra else 4
-			centered(parts[0],x,y+offset-(7 if parts.size()>1 else 0),15,INK,54)
-			if parts.size()>1: centered(parts[1],x,y+offset+6,14,INK,54)
-		if spell==p.auto_spell or spell==p.auto_extra:
-			box(Rect2(x-23,y+16,46,19),INK,7)
-			centered("AUTO",x,y+25,12,MINT)
-		if not ui.pad:
-			draw_circle(Vector2(x-22,y-21),10,INK,true,-1,true)
-			centered(str(i+1),x-22,y-21,13,PAPER)
-	centered("LB" if ui.pad else "Q",c.x-253,y,19,PAPER,42,6)
-	centered("RB" if ui.pad else "E",c.x+253,y,19,PAPER,42,6)
+		var title = Book.SPELLS[row.code].title
+		var note = Book.hint(row.code)[1]
+		centered("TIER %d" % row.tier,x+122,y+28,16,MINT)
+		centered(title,x+122,y+61,23,PAPER,222)
+		words(note,x+122,y+104,16,PAPER,1,214,false)
+		var held = Vector2i(row.code,row.tier) in m.held
+		var label = "Merge" if held else "Buy"
+		if m.held.size()==6 and not held: label = "Full"
+		elif row.price>m.bank: label = "Need"
+		_button("shop_buy_"+str(i),"%s  %d" % [label,row.price],Rect2(x+10,y+155,125,43),"",true)
+		_button("shop_lock_"+str(i),"Unlock" if row.locked else "Lock",Rect2(x+143,y+155,91,43),"",true)
+	centered("Your spells   ·   Six slots   ·   Max tier 5",c.x,origin.y+408,20,GOLD,990)
+	for i in m.held.size():
+		var x = origin.x+42+i*172
+		centered(Build.label(m.held[i]),x+80,origin.y+456,18,PAPER,160)
+		if m.sales[i]>0: _button("shop_sell_"+str(i),"Sell  +%d" % m.sales[i],Rect2(x,origin.y+480,160,43),"",true)
+	if not m.recipes:
+		var items := []
+		for index in m.loot: items.append(Build.ITEMS[index][0])
+		centered("Chest loot   ·   "+", ".join(items.slice(-6)) if items else "Run through gold chests to collect items.",c.x,origin.y+568,18,MINT,1000)
+	for i in m.recipes.size():
+		var recipe = m.recipes[i]
+		_button("shop_fuse_"+str(recipe),"Fuse "+Build.RECIPES[recipe][0],Rect2(origin.x+47+i*340,origin.y+548,320,45),"",true)
+	_button("shop_roll_0","Reroll  ·  %d tickets" % m.roll,Rect2(c.x-405,origin.y+626,375,55))
+	_button("shop_close_0","Back to run",Rect2(c.x+30,origin.y+626,375,55))
 
 func _collection():
 	var profile = game.profile
@@ -469,7 +465,7 @@ func _collection():
 		var objective = profile.objective(key)
 		if earned and heroes:
 			var stats = profile.records.get(profile.HEROES[i][0],{})
-			objective = "%d runs   ·   %d kills   ·   Wave %d best   ·   %d wins" % [stats.get("runs",0),stats.get("kills",0),stats.get("wave",0),stats.get("wins",0)]
+			objective = "%d runs   ·   %d kills   ·   Stage %d best   ·   %d wins" % [stats.get("runs",0),stats.get("kills",0),stats.get("wave",0),stats.get("wins",0)]
 		centered(objective,c.x+135,y+(14 if heroes or spells else 0),17,GOLD if earned else PAPER,680)
 	if not heroes:
 		_button("prev","Previous",Rect2(c.x-345,origin.y+663,190,46),"",true)

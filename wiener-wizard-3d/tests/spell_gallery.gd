@@ -30,8 +30,6 @@ func _capture():
 	var p = game.players[1]
 	p.allowed = -1
 	p.position = Vector3(0,0.03,4)
-	p.auto_spell = -1
-	p.auto_extra = -1
 	p.aim = Vector3.FORWARD
 	p._pitch = -0.22
 	game.elapsed = 85.0
@@ -41,14 +39,14 @@ func _capture():
 		return
 	for spell in Book.SPELLS.size():
 		var entry = Book.SPELLS[spell]
-		p.selected = spell
+		p.build.held = [Vector2i(spell,1)]
 		p.hp = 95
 		p.velocity = Vector3.RIGHT*6 if spell==Book.ROLLER else Vector3.ZERO
 		d.enemies.clear()
 		d.fields.clear()
 		d.shots.clear()
 		d.events.clear()
-		d.shared_cooldowns.clear()
+		d.automatic.clear()
 		d.parade.draw_frame(1.0)
 		d.parade.draw_frame(1.0)
 		d.arsenal.blood.clear()
@@ -60,7 +58,7 @@ func _capture():
 			var e = d._spawn(R.BRUTE,p.position+Vector3.FORWARD*reach+offset)
 			e.face = PI
 		d._index_enemies(d.enemies.values())
-		d._cast_step(1,p,DT,{"cast":true})
+		d._cast_step(1,p,DT,{})
 		if spell==Book.BACKSPLASH: d.arsenal.on_hurt(d,1,p)
 		for frame in 39:
 			game.elapsed += DT

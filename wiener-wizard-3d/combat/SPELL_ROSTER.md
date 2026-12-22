@@ -1,6 +1,6 @@
 # Spellbook
 
-**Tab** and **Shift+Tab** turn pages. On a controller use **Y** and **X**. Number keys select an occupied slot on that page. Q/E, the wheel and the bumpers wrap within the page. The HUD gives a short hint for the selected spell.
+Spells cast automatically with independent cooldowns. Use **Tab** or **Y** to shop. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -16,11 +16,22 @@
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
 | Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
 
-Choose an active spell before a level-up to get an equip card unless it is already automatic. Taking the card replaces that slot. Your first automatic spell stays the same. A long summon cooldown leaves other spells available after the usual short delay.
+Each level offers four active spells. Learn a new spell, merge a matching copy, or replace the named spell if the six slots are full. The ticket shop draws four spells from your enabled roster, favoring schools in your build. Unlocked offers refresh every 30 seconds. Locks survive rerolls and refreshes. A purchased slot stays empty until the next refresh. Chests provide the 27 passive items.
+
+Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. A fused slot fires both ingredients together on the longer cooldown.
+
+| Master | Ingredients |
+|---|---|
+| Triple Fried | Fryer Grease and Chili Blast |
+| Mustard Monsoon | Hotdog Water and Shock Mustard |
+| Shatter Platter | Snow Cone and Pretzel Bite |
+| Frankensausage | Meat Grinder and Blood Sausage |
+| Rotten Candy | Gum Ball and Expired Kraut |
+| Dijon Dynamo | Onion Rings and Shock Familiar |
 
 ## Conditional spells
 
-- Backsplash fires when you take damage while it is selected or equipped. Roller Grill requires movement and gains power with speed.
+- Backsplash fires when you take damage while equipped. Roller Grill requires movement and gains power with speed.
 - Blood Sausage consumes a death within 14 metres from the last 12 seconds. Beefcake draws ordinary enemies toward itself.
 - Blood Price requires at least 6 HP. It spends 4 HP and returns 3 on a hit. Hot Streak counts team kills since you took damage.
 - Ferment needs two seconds between casts and a target within 14 metres. Its damage grows for up to ten seconds.
@@ -29,11 +40,11 @@ Choose an active spell before a level-up to get an equip card unless it is alrea
 
 The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9db8d3bceaa0e944550a06cc995cd095a6a12fa/sim/src/spell.rs) defines 66 entries. Its playable filter excludes Storm Thrust and Brine Beam (retired), plus Debug Soaker, Debug Oiler and Debug Fire. [spellbook.gd](spellbook.gd) retains the other 61 IDs without the shared spell prefix, their names, 25 classes, eight schools including secondary affiliations, and base cooldowns in ticks. The numeric indices are local to this game.
 
-[Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones. The 3D game keeps upgrade cards in place of the mobile spell shop, merges, tiers, ultimates and school bonuses.
+[Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones.
 
-Each minute starts a new wave, up to 20. XP pickups also count as tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
+The 3D game uses continuous survival. Each 30 seconds advances the mobile economy and lifetime progress by one stage, capped at 20. XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
 
-The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises XP requirements by 25%. Shop discounts, interest and resale bonuses apply to XP, open auto slots and spell replacement. Bite Back uses direct team damage. The Prizes tab describes each effect.
+The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises shop prices by 25%. Shop discounts, interest and resale bonuses apply to tickets. Bite Back uses direct team damage. The Prizes tab describes each effect.
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 

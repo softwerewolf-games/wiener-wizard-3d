@@ -8,8 +8,9 @@ var mode := "menu"
 var players := {}
 var order := [1,2,3,4]
 var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
-var combat := {"manual_cooldowns":{1:0.21},"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
+var combat := {"wave":4,"summon_at":600.0,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
 var choices := []
+var market := {}
 var me := 1
 var host := true
 var steam := {"active":false, "code":"02G0-0000-00001"}
@@ -24,7 +25,7 @@ var chosen := -1
 var pictures := "--pictures" in OS.get_cmdline_user_args()
 
 func slot(id): return id-1
-func need(level): return 6+level*2
+func need(level,_actor): return 6+level*2
 func choose(index):
 	chosen = index
 	choices = []
@@ -43,7 +44,7 @@ func start_run(style, _ip = ""):
 func _initialize():
 	for id in order:
 		players[id] = {"hp":84.0 if id!=3 else 0.0,"max_hp":130.0,"haste":1.0,"level":13,"xp":25,
-			"revive":0.4,"auto_spell":0,"auto_extra":3,"selected":1}
+			"revive":0.4,"build":{"held":[Vector2i(0,1)],"tickets":42}}
 	call_deferred("_exercise")
 
 func _frame(state, buttons):
@@ -121,9 +122,9 @@ func _exercise():
 	_press(KEY_ENTER)
 	await _frame("playing",0)
 	for page in preload("res://combat/spellbook.gd").PAGES:
-		players[1].selected = page.start+page.count-1
+		players[1].build.held = [Vector2i(page.start+page.count-1,3)]
 		await _frame("playing",0)
-	players[1].selected = 1
+	players[1].build.held = [Vector2i(1,1)]
 	elapsed = 4
 	combat.boss_name = ""
 	await _frame("playing",0)
@@ -210,9 +211,15 @@ func _scene_check():
 	_mouse(start,true)
 	_mouse(start,false)
 	await _frame("playing",0)
-	scene.award(8)
-	await _frame("upgrade",3)
+	scene.award(12)
+	await _frame("upgrade",4)
 	_press(KEY_1)
+	var toggle := InputEventKey.new()
+	toggle.keycode = KEY_TAB
+	toggle.pressed = true
+	root.push_input(toggle)
+	await _frame("shop",10)
+	root.push_input(toggle)
 	await _frame("playing",0)
 	scene.paused = true
 	await _frame("pause",3)

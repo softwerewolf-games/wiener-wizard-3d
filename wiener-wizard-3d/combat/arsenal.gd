@@ -9,26 +9,14 @@ var last_hit := {}
 var fermented := {}
 var retaliation := {}
 var blood := []
-var ready := {}
-
-# Long summon timers must not block the rest of the book.
-func remaining(id:int,spell:int,now:float) -> float:
-	if not ready.has(id): return 0.0
-	return maxf(0,ready[id].get(spell,0.0)-now)
-
-func cooldown(id:int,spell:int,until:float):
-	if not ready.has(id): ready[id] = {}
-	ready[id][spell] = until
-
 func forget(id:int):
-	ready.erase(id)
 	last_hit.erase(id)
 	fermented.erase(id)
 	retaliation.erase(id)
 
 func on_hurt(d,id:int,p):
 	last_hit[id] = d.kills
-	if p.hp<=0 or B.BACKSPLASH not in [p.selected,p.auto_extra]: return
+	if p.hp<=0 or not p.build.held.any(func(slot): return slot.x==B.BACKSPLASH): return
 	if d.game.elapsed<retaliation.get(id,0.0): return
 	retaliation[id] = d.game.elapsed+B.cooldown(B.BACKSPLASH,p.haste)
 	for i in 8:
@@ -47,9 +35,11 @@ func _heal(p,amount:float):
 func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 	var school = B.SPELLS[spell].schools[0]
 	var damage := power*base
+	var player = d.game.players.get(id)
+	var stats = player.build.stats if player else {}
 	if e.ice>0 and school!="Frost":
 		e.ice = 0.0
-		damage += (32 if d.game.players.has(id) and d.game.players[id].get("hero")==3 else 27)*power
+		damage += ((32 if player and player.get("hero")==3 else 27)+stats.get("ShatterDamage",0))*power
 		d._shatter([e.pos],e.pos,power)
 	match school:
 		"Flame":
@@ -57,24 +47,25 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 				damage *= 2
 				e.oil = 0.0
 			e.burn = 2.5
-			e.heat = 10*power+(2 if d.game.players.has(id) and d.game.players[id].get("hero")==2 else 0)
+			e.heat = 10*power+stats.get("BurnDamage",0)+(2 if d.game.players.has(id) and d.game.players[id].get("hero")==2 else 0)
 		"Frost":
-			e.ice = 3.2 if e.wet>0 else 1.65
+			e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
 			e.burn = 0.0
 		"Storm":
 			if e.wet>0:
 				damage *= 3
 				e.wet = 0.0
 		"Sticky": e.oil = 4.0
-		"Tide": e.wet = 5.0
+		"Tide": e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 		"Rot":
 			e.toxic = 3.0
-			e.venom = power*8
+			e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
 		"Gristle":
 			if spell in [B.GRISTLE_AURA,B.GRISTLE_ON_HIT,B.GRISTLE_SWEEP]:
 				_heal(d.game.players.get(id),1)
 	if spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.STICKY_CONTROL]:
 		e.stuck = 2.5 if spell==B.STICKY_CONTROL else 1.3
+		if d.game.players.has(id): e.stuck *= 1+d.game.players[id].build.stats.get("Cling",0)*0.01
 	d._damage(e,damage,from,spell)
 	if spell==B.STICKY_THRUST: e.push *= -4
 	if spell==B.CLEAVE: e.push *= 3
@@ -120,7 +111,7 @@ func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-
 	if spell==B.DISCUS: shot.life = 1.4
 	return true
 
-func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,manual:=true) -> bool:
+func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float) -> bool:
 	var entry = B.SPELLS[spell]
 	var now:float = d.game.elapsed
 	var at:Vector3 = d._center(target) if target else origin+dir*6
@@ -166,6 +157,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,man
 			var obj = d._make_field(OBJECT+spell,pos,power,0,4.0,life)
 			if not obj: return false
 			if entry.kind=="Summon": d.record("raised")
+			obj.life *= 1+p.build.stats.get("Duration",0)*0.01
 			obj.owner = id
 			obj.dir = dir
 		"Volley":
@@ -187,7 +179,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,man
 			if not _launch(d,id,spell,origin,dir,power): return false
 			if spell==B.BLOOD_PRICE: p.hp -= 4
 			if spell==B.FERMENT: fermented[id] = now
-			if manual and d.twin and spell!=B.BLOOD_PRICE:
+			if d.twin and spell!=B.BLOOD_PRICE:
 				_launch(d,id,spell,origin,dir.rotated(Vector3.UP,0.16),power*0.61)
 	return true
 
@@ -230,7 +222,7 @@ func contact(d,s,victim) -> bool:
 		"Pierce","Boomerang": return false
 		"Bounce":
 			if spell==B.TIDE_BOUNCE: d._field(R.WATER,pos,s.power)
-			var next = d._target(pos,Vector3.ZERO,9.0,s.hit)
+			var next = d._target(pos,9.0,s.hit)
 			if not next or s.hit.size()>=4: return true
 			s.vel = pos.direction_to(d._center(next))*36
 			s.life = 0.5
@@ -257,7 +249,7 @@ func step(d,f,dt:float):
 	elif entry.kind=="Summon":
 		var goal:Vector3 = p.position+Vector3.RIGHT.rotated(Vector3.UP,spell*2.4)*2
 		if spell in [B.GRISTLE_TANK,B.NECROMANCY]:
-			var victim = d._target(f.pos,Vector3.ZERO,12.0)
+			var victim = d._target(f.pos,12.0)
 			if victim: goal = victim.pos
 		f.pos = f.pos.move_toward(goal,dt*6)
 		f.pos.y = d._height(f.pos)
@@ -279,7 +271,7 @@ func step(d,f,dt:float):
 			_line(d,id,spell,f.pos,f.dir,f.power)
 		"Trap":
 			f.tick = 0.1
-			if d._target(center,Vector3.ZERO,2.4):
+			if d._target(center,2.4):
 				_area(d,id,spell,center,f.radius,f.power,32)
 				d.fields.erase(f.id)
 		"Drift":
@@ -302,5 +294,5 @@ func step(d,f,dt:float):
 						e.push = e.pos.direction_to(f.pos)*11
 			else:
 				f.tick = 0.75
-				var target = d._target(center,Vector3.ZERO,22.0)
+				var target = d._target(center,22.0)
 				if target: _launch(d,id,spell,center,d._lead(center,target),f.power)
