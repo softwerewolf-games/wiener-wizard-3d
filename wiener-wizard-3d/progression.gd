@@ -3,13 +3,13 @@ extends RefCounted
 const B = preload("res://combat/spellbook.gd")
 const SAVE = "user://progress.cfg"
 # Mobile b9db8d3, sim/src/{character,spell,unlock}.rs. Save stable IDs.
+const RECORD_KEYS = ["Frank", "The Brat", "Hot Dog", "Chilly Dog", "Raw Dog"]
 const HEROES = [
-	["Frank", B.STONE_SHOT, "", "No perk"],
-	["The Brat", B.OIL_FLASK, "Alchemist", "+30% pool duration, −10% speed"],
-	["Hot Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health"],
-	["Chilly Dog", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed"],
-	["Raw Dog", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks nearby enemies, slides easily, +25% fire damage taken"],
-	["Meatmancer", B.STONE_SHOT, "Meat", "Also starts with Blood Sausage. +25% pool duration, −12 health"],
+	["Wyatt Wiener", B.STONE_SHOT, "", "No perk"],
+	["Moldy Wizard", B.OIL_FLASK, "Alchemist", "+30% pool duration, −10% speed"],
+	["Chili Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health"],
+	["Burnt Ranger", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed"],
+	["Jerky Jerome", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks nearby enemies, slides easily, +25% fire damage taken"],
 ]
 # Badge name, counter(s), target, objective. Class counters sum all member spells.
 const BADGES = {
@@ -70,7 +70,7 @@ const BADGES = {
 	"FootLong": ["Foot Long", "distance", 12000, "Travel 12 km"],
 	"StandingOrder": ["Standing Order", "still", 180, "Stand still for a total of 3 minutes"],
 	"Butcher": ["The Butcher", "blood", 30000, "Soak 30,000 m² of ground in blood"],
-	"Meat": ["Meatmancer", "necromancy", 60, "Kill 60 enemies with Blood Sausage"],
+	"Meat": ["Blood Sausage Mastery", "necromancy", 60, "Kill 60 enemies with Blood Sausage"],
 }
 const GATES = {
 	"frost_ranged": "FrostRangedKey",
@@ -128,7 +128,7 @@ var totals := {}
 var records := {}
 
 func record_character(delta:Dictionary):
-	var name = HEROES[hero][0]
+	var name = RECORD_KEYS[hero]
 	if not records.has(name): records[name] = {}
 	var row = records[name]
 	for key in delta:
@@ -207,7 +207,7 @@ func apply(delta:Dictionary) -> Array:
 				var spell = GATES.find_key(key)
 				rewards.append(BADGES[key][0] if spell==null else B.SPELLS[spell_index(spell)].title)
 		for row in HEROES:
-			if row[2]!="" and row[2]!="Meat" and earned(row[2],fresh): rewards.append(row[0])
+			if row[2]!="" and earned(row[2],fresh): rewards.append(row[0])
 	return rewards
 
 static func spell_index(id:String) -> int:

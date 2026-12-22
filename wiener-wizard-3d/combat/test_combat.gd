@@ -164,10 +164,36 @@ func _run():
 	_outer_combat()
 	_swept_hit()
 	_packed_snapshot()
+	_stride()
 	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)
+
+func _stride():
+	var crowd = combat.parade.crowd
+	for kind in R.SIZE.size():
+		for frames_per_tick in [1,4]:
+			var dt:float = 1.0/(60*frames_per_tick)
+			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"wind":0,"action":R.WALK}
+			var low := 1.0
+			var high := 1.0
+			crowd.stretch(e,dt)
+			for frame in 120*frames_per_tick:
+				if frame%frames_per_tick==0: e.pos.z += R.SPEED[kind]/60.0
+				var height = crowd.stretch(e,dt)
+				low = minf(low,height)
+				high = maxf(high,height)
+			_check(low<0.85 and high>1.15,"approaching enemy %d squashes and stretches at %d fps" % [kind,60*frames_per_tick])
+			for frame in 30*frames_per_tick: crowd.stretch(e,dt)
+			_check(crowd.stretch(e,dt)==1.0,"stationary enemy settles")
+			e.pos.z += 0.1
+			e.ice = 1
+			_check(crowd.stretch(e,dt)==1.0,"frozen enemy stops stretching")
+			e.ice = 0
+			e.action = R.RUSH
+			e.pos.z += 0.4
+			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
 
 func _crowd():
 	_reset()
@@ -205,8 +231,12 @@ func _crowd():
 		if e.pos.length()<4: nearby += 1
 	_check(damage.has(1) and nearby<Director.MAX_MOBS/2,"front row attacks without collapsing the horde")
 	var parade = combat.parade
-	var walkers = parade.batches[parade.CAPSULE]
-	_check(walkers.mesh is CapsuleMesh and walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
+	var crowd = parade.crowd
+	var walkers = crowd.batches[crowd.Models.KID]
+	_check(walkers.mesh is ArrayMesh and walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
+	for batch in crowd.batches:
+		var triangles = batch.mesh.surface_get_array_index_len(0)/3
+		_check(triangles>0 and triangles<=1000,"low-poly crowd mesh")
 	for e in combat.enemies.values():
 		e.action = R.BITE
 		e.wind = 0.25
@@ -249,6 +279,15 @@ func _packed_snapshot():
 	_check(remote.type==first.type and remote.action==first.action and absf(remote.wind-first.wind)<0.009 and absf(angle_difference(first.face,remote.face))<0.013,"replicated attack warning")
 	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")
 	_check(second.id==0 and replica.enemies[0].wind==0 and replica.enemies[0].goal.x==249,"wrapped IDs and completed wind-up")
+	var crowd = replica.parade.crowd
+	_check(crowd.pose_for(remote)==crowd.Models.PUNK,"charger holds ready pose through warning")
+	first.wind = 0
+	combat._attack(first)
+	replica.apply_snapshot(combat.snapshot())
+	_check(crowd.pose_for(replica.enemies[first.id])==crowd.Models.LUNGE,"replicated lunge pose")
+	combat._enemy_step(first,0.5)
+	replica.apply_snapshot(combat.snapshot())
+	_check(crowd.pose_for(replica.enemies[first.id])==crowd.Models.PUNK,"charger returns to ready pose")
 	var shot = replica.shots.values()[0]
 	var shot_group = replica.shots.values()
 	_check(shot_group[1].visual==Book.FERMENT and shot_group[1].type==R.GAS and shot_group[1].goal.distance_to(ferment.pos)<0.03,"spell tag preserves coordinate bits")

@@ -548,7 +548,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 				fields.erase(f.id)
 	if spell in [Rules.GAS,Rules.GREASE,Rules.WATER]:
 		var pool = _field(spell,pos,power)
-		if pool and hero in [1,5]: pool.life *= 1.3 if hero==1 else 1.25
+		if pool and hero==1: pool.life *= 1.3
 	if spell==Rules.FIRE:
 		ignite = ignite_grease(pos,radius,power)
 	for e in enemies.values():
