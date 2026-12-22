@@ -56,7 +56,12 @@ func _start() -> void:
 	preview.setup(self,1,0,false)
 	preview._process(1.0 / 60)
 	_test(preview.camera == null and preview._costume.visible and -preview._costume.basis.z.z > 0,"menu faces +Z and leaves camera alone")
-	_test(preview._costume.mesh is CapsuleMesh and preview._costume.material_override.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED,"flat capsule preview")
+	var paths := []
+	for i in 5:
+		preview.hero = i
+		var model = preview._costume._model
+		_test(model.find_children("*","MeshInstance3D").size()>=3 and preview._costume._paint.albedo_texture!=null and not paths.has(model.scene_file_path),"unique textured wizard %d" % i)
+		paths.append(model.scene_file_path)
 	preview.queue_free()
 	mode = "playing"
 	player = PLAYER.new()

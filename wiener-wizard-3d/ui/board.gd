@@ -100,6 +100,13 @@ func _paint(i:int,label:String,primary:=false,mini:=false):
 	surface(r,i,primary)
 	heading(label,r.get_center().x,r.get_center().y,19 if mini else 23,r.size.x-22,WHITE if primary else ink)
 
+const PORTRAITS = preload("res://ui/dogs.png")
+
+func _portrait(x:float,y:float,height:float,index:int=game.profile.hero,unlocked:=true):
+	var dims := Vector2(120,136)*height/136
+	var tint := Color.WHITE if unlocked else Color(0,0,0,0.47)
+	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(index*120,0,120,136),tint)
+
 func _title():
 	var w := minf(size.x-72,1510)
 	var x := c.x-w/2
@@ -107,7 +114,7 @@ func _title():
 	var mid := x+w*0.226
 	heading("Wiener Wizard",x,y+44,80,w*0.48,ink,0)
 	var hero = game.profile.HEROES[game.profile.hero]
-	picture(FRANK,mid,y+298,394)
+	_portrait(mid,y+298,394)
 	heading(hero[0],mid,y+524,38,410)
 	centered(Book.SPELLS[hero[1]].title,mid,y+566,21)
 	_button("solo","Quick Play",Rect2(mid-122,y+594,244,62),"",false,true)
@@ -449,7 +456,7 @@ func _pause():
 	var p = game.players[game.me]
 	heading("Paused" if game.kind=="solo" else "Run in progress",o.x+150,o.y+34,34,310)
 	centered("HP   %d / %d"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,17)
-	picture(FRANK,o.x+150,o.y+236,277)
+	_portrait(o.x+150,o.y+236,277)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+150,o.y+396,28,285)
 	for i in actions.size(): _paint(i,actions[i].label,i==0)
 	_inventory(o+Vector2(402,34),p.build,false)
@@ -468,7 +475,7 @@ func _result():
 	var won = ui.page=="victory"
 	var p = game.players[game.me]
 	var o := c-Vector2(580,335)
-	picture(FRANK,o.x+184,o.y+245,440)
+	_portrait(o.x+184,o.y+245,440)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+184,o.y+505,30,300)
 	box(Rect2(o.x+401,o.y,756,145),paper)
 	heading("Run complete" if won else "Game over",o.x+780,o.y+54,48,680)
@@ -493,13 +500,13 @@ func _roster():
 	var mask = profile.earned_mask()
 	var o := c-Vector2(590,345)
 	heading("Choose your wiener",c.x,o.y+32,40,750)
-	for i in 6:
-		var r := Rect2(o.x+i%3*218,o.y+78+floori(i/3.0)*307,205,293)
+	for i in profile.HEROES.size():
+		var r := Rect2(o.x+i%3*218+(109 if i>=3 else 0),o.y+78+floori(i/3.0)*307,205,293)
 		var mid := r.get_center()
 		actions.append({"rect":r,"action":"entry"+str(i)})
 		surface(r,i,false,i==ui.preview)
 		var unlocked = profile.valid(i,mask)
-		picture(FRANK,mid.x,mid.y-21,230,Color.WHITE if unlocked else Color(0,0,0,0.47))
+		_portrait(mid.x,mid.y-21,230,i,unlocked)
 		if not unlocked:
 			box(Rect2(mid-Vector2(20,20),Vector2(40,40)),WHITE)
 			picture(LOCK,mid.x,mid.y,24)
@@ -509,13 +516,12 @@ func _roster():
 	var index = ui.preview
 	var hero = profile.HEROES[index]
 	var valid = profile.valid(index,mask)
-	picture(FRANK,x-130,o.y+240,270)
+	_portrait(x-130,o.y+240,270,index,valid)
 	heading(hero[0],x+109,o.y+138,33,240)
 	_copy(hero[3] if valid else profile.BADGES[hero[2]][3],x+109,o.y+225,235)
-	heading("Starting spells" if index==5 else "Starting spell",x+108,o.y+324,19,235)
+	heading("Starting spell",x+108,o.y+324,19,235)
 	picture(spell(hero[1]),x+12,o.y+368,44)
 	centered(Book.SPELLS[hero[1]].title,x+130,o.y+368,17,177)
-	if index==5: centered("+ Blood Sausage",x+130,o.y+399,16)
 	heading("How hot?",x-179,o.y+446,23,134)
 	centered(profile.MODIFIERS[profile.heat],x+80,o.y+446,16,338)
 	for i in 5:

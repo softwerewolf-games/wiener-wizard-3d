@@ -4,7 +4,6 @@ extends Control
 const DISPLAY = preload("res://ui/mobile/fonts/Derailed.otf")
 const BODY = preload("res://ui/mobile/fonts/AtkinsonHyperlegible-Regular.ttf")
 const BOLD = preload("res://ui/mobile/fonts/AtkinsonHyperlegible-Bold.ttf")
-const FRANK = preload("res://ui/mobile/characters/frank.png")
 const LOCK = preload("res://ui/mobile/art/ui/menu/lock.svg")
 const WHITE = Color("faf7ef")
 const NIGHT = Color("172333")

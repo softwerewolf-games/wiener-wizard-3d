@@ -21,7 +21,10 @@ var power := 1.0
 var haste := 1.0
 var speed_mult := 1.0
 var build = preload("res://combat/build.gd").new()
-var hero := 0
+var hero := 0:
+	set(value):
+		hero = value
+		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
 
@@ -33,12 +36,10 @@ func equip(index:int, spells:int):
 	var starter = preload("res://progression.gd").HEROES[index][1]
 	allowed = spells
 	build.held = [Vector2i(starter,1)]
-	if hero==5: build.held.append(Vector2i(Book.NECROMANCY,1))
 	match hero:
 		1: speed_mult = 0.9
 		2: max_hp -= 14
 		3: speed_mult = 0.92
-		5: max_hp -= 12
 	hp = max_hp
 
 var level := 0

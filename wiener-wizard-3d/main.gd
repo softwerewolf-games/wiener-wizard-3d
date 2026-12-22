@@ -5,7 +5,7 @@ const PLAYER = preload("res://actors/player.gd")
 const PARK = preload("res://arena/park.gd")
 const DIRECTOR = preload("res://combat/director.gd")
 const UI = preload("res://ui/interface.gd")
-const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "level", "xp", "pending", "revive"]
+const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "level", "xp", "pending", "revive", "hero"]
 const SPAWNS = [-3.0, -1.0, 1.0, 3.0]
 const Book = preload("res://combat/spellbook.gd")
 var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
@@ -60,7 +60,10 @@ var started := false
 var heat := 0
 
 func _ready():
-	if get_tree().current_scene==self and "--bot" not in test_flags:
+	if "--bot" in test_flags and "--join" in test_flags:
+		profile.apply({"acid_spray":300})
+		profile.hero = 1
+	elif get_tree().current_scene==self and "--bot" not in test_flags:
 		profile.restore()
 	add_child(park)
 	multiplayer.server_relay = false
@@ -97,6 +100,7 @@ func _show_preview():
 	preview = PLAYER.new()
 	add_child(preview)
 	preview.setup(self,1,0,false)
+	preview.hero = profile.hero
 	preview.position = Vector3(9,0,6)
 	preview.yaw = PI + 0.2
 	preview.aim = Vector3(0.2,0,1).normalized()
@@ -745,6 +749,10 @@ func _test(dt):
 		peak_kills = maxi(peak_kills,combat.kills)
 	if "--capture" in test_flags and frame in [105,300,520]:
 		get_viewport().get_texture().get_image().save_png("user://%s-%s.png" % [kind,frame])
+	if kind=="join" and last_frame>100 and players.has(me):
+		assert(players[me].hero==1 and players[me]._costume._index==1)
+		for peer in players:
+			if peer!=1: assert(players[peer].hero==1)
 	if test_clock > (39.0 if host else 34.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
 		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and combat.wave>=2 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)

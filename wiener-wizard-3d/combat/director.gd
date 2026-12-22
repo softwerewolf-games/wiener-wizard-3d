@@ -528,7 +528,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			if spell==Rules.GAS:
 				pool.radius += stats.get("Virulence",0)
 				pool.power *= 1+stats.get("AcidPotency",0)*0.01
-		if pool and hero in [1,5]: pool.life *= 1.3 if hero==1 else 1.25
+		if pool and hero==1: pool.life *= 1.3
 	if spell==Rules.FIRE:
 		ignite = ignite_grease(pos,radius,power)
 	for e in _near(pos,radius+2):

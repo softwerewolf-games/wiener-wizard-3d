@@ -30,7 +30,12 @@ func _check_run():
 	profile.apply({"kills":1200,"wave":8,"fire":500,"distance":12000,"boss":1,"water":4,"boiled":10,
 		"tickets":5000,"blood":30000,"hits":300,"raised":30})
 	check(profile.count(profile.available())==61,"all playable spells reachable")
-	for i in 6: assert(profile.valid(i,profile.earned_mask()))
+	profile.apply({"runs":10,"still":180,"wins":1,"wave":10})
+	check(profile.HEROES.size()==5,"full roster")
+	for i in profile.HEROES.size():
+		assert(profile.valid(i,profile.earned_mask()))
+		assert(profile.valid(i,0)==(i==0))
+		assert(profile.available() & (1 << profile.HEROES[i][1]))
 	profile.finish(20,0,true)
 	check(profile.highest()==1 and profile.payout==205,"first clear opens Medium")
 	profile.finish(20,0,true)
@@ -42,7 +47,7 @@ func _check_run():
 	profile.save()
 	var restored = game.Progress.new()
 	restored.restore(profile.path)
-	check(restored.hero==5 and restored.available()==profile.available(),"profile round trip")
+	check(restored.hero==0 and restored.available()==profile.available(),"retired hero falls back to starter without losing spells")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
 	kit.held = [Vector2i(0,1),Vector2i(1,1)]
@@ -154,12 +159,13 @@ func _check_run():
 	await physics_frame
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
 	game.leave()
-	game.profile.apply({"necromancy":60,"blood":30000})
-	game.profile.hero = 5
-	game.start_run("solo")
-	p = game.players[1]
-	check(p.max_hp==88 and p.build.held[1].x==game.Book.NECROMANCY,"Meatmancer two-spell start")
-	game.leave()
+	game.profile.totals = profile.totals.duplicate()
+	for index in profile.HEROES.size():
+		game.profile.hero = index
+		game.start_run("solo")
+		p = game.players[1]
+		assert(p.build.held[0].x==profile.HEROES[index][1] and p._costume._index==index)
+		game.leave()
 	game.queue_free()
 	await process_frame
 	await process_frame

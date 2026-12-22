@@ -133,6 +133,7 @@ func _activate(action: String):
 			preview = index
 			if not profile.valid(index,profile.earned_mask()): return
 			profile.hero = index
+			game.preview.hero = index
 			game.toast(profile.HEROES[index][0]+" selected")
 		elif page=="grimoire":
 			var bit = 1 << index
