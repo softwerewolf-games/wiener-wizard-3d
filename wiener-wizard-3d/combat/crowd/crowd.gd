@@ -43,17 +43,20 @@ static func pose_for(e) -> int:
 	return POSES[e.type]
 
 static func stretch(e,dt:float) -> float:
-	if e.type==R.CHARGER: return 1.0
 	var delta:Vector3 = e.pos - e.get("stride_pos",e.pos)
 	e.stride_pos = e.pos
-	if e.ice>0 or e.wind>0: return 1.0
+	if e.ice>0 or e.wind>0 or e.action==R.RUSH:
+		e.stride_speed = 0.0
+		return 1.0
+	# Smooth 60 Hz position steps before measuring cadence. At high render
+	# rates most frames have no movement, even during a full-speed chase.
 	var travel:float = Vector2(delta.x,delta.z).length()/R.SIZE[e.type]
+	var speed := lerpf(e.get("stride_speed",0.0),travel/maxf(dt,0.0001),1.0-exp(-dt*22.0))
+	e.stride_speed = speed
 	var phase:float = e.get("stride_phase",e.id*2.4)
-	phase = fmod(phase + minf(travel*4.4,dt*22),TAU)
+	phase = fmod(phase + minf(speed*4.0,19.0)*dt,TAU)
 	e.stride_phase = phase
-	var weight:float = move_toward(e.get("stride_weight",0.0),minf(1,travel/maxf(dt,0.001)),dt*10)
-	e.stride_weight = weight
-	return 1.0 + 0.115*weight*sin(phase)
+	return 1.0 + 0.22*smoothstep(0.12,1.5,speed)*sin(phase)
 
 func draw_enemy(e,dt:float):
 	var pose := pose_for(e)

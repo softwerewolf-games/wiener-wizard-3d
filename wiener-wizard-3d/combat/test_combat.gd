@@ -164,10 +164,36 @@ func _run():
 	_outer_combat()
 	_swept_hit()
 	_packed_snapshot()
+	_stride()
 	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
 	quit(1 if failed else 0)
+
+func _stride():
+	var crowd = combat.parade.crowd
+	for kind in R.SIZE.size():
+		for frames_per_tick in [1,4]:
+			var dt:float = 1.0/(60*frames_per_tick)
+			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"wind":0,"action":R.WALK}
+			var low := 1.0
+			var high := 1.0
+			crowd.stretch(e,dt)
+			for frame in 120*frames_per_tick:
+				if frame%frames_per_tick==0: e.pos.z += R.SPEED[kind]/60.0
+				var height = crowd.stretch(e,dt)
+				low = minf(low,height)
+				high = maxf(high,height)
+			_check(low<0.85 and high>1.15,"approaching enemy %d squashes and stretches at %d fps" % [kind,60*frames_per_tick])
+			for frame in 30*frames_per_tick: crowd.stretch(e,dt)
+			_check(crowd.stretch(e,dt)==1.0,"stationary enemy settles")
+			e.pos.z += 0.1
+			e.ice = 1
+			_check(crowd.stretch(e,dt)==1.0,"frozen enemy stops stretching")
+			e.ice = 0
+			e.action = R.RUSH
+			e.pos.z += 0.4
+			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
 
 func _crowd():
 	_reset()
@@ -211,12 +237,6 @@ func _crowd():
 	for batch in crowd.batches:
 		var triangles = batch.mesh.surface_get_array_index_len(0)/3
 		_check(triangles>0 and triangles<=1000,"low-poly crowd mesh")
-	var sample = {"id":1,"type":R.BRUTE,"pos":Vector3.ZERO,"ice":0,"wind":0}
-	crowd.stretch(sample,0.1)
-	sample.pos.x += 0.3
-	_check(not is_equal_approx(crowd.stretch(sample,0.1),1.0),"moving brute stretches")
-	sample.ice = 1
-	_check(crowd.stretch(sample,0.1)==1.0,"frozen brute stops stretching")
 	for e in combat.enemies.values():
 		e.action = R.BITE
 		e.wind = 0.25
