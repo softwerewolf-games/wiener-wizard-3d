@@ -111,10 +111,10 @@ func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-
 	if spell==B.DISCUS: shot.life = 1.4
 	return true
 
-func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float) -> bool:
+func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,point=null) -> bool:
 	var entry = B.SPELLS[spell]
 	var now:float = d.game.elapsed
-	var at:Vector3 = d._center(target) if target else origin+dir*6
+	var at:Vector3 = d._center(target) if target else (point if point!=null else origin+dir*6)
 	match entry.kind:
 		"Thorns": return false # Triggered by actual damage, even between casts.
 		"Sweep","Thrust": _line(d,id,spell,origin,dir,power)
@@ -122,7 +122,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float) ->
 		"Control","Strike":
 			if spell==B.FROST_CONTROL:
 				return _area(d,id,spell,origin,8,power,0)>0
-			if not target: return false
+			if not target and point==null: return false
 			var start:Vector3 = origin if spell==B.STICKY_CONTROL else at+Vector3.UP*12
 			d._vfx("ray",start,entry.style,1.5,at,spell)
 			_area(d,id,spell,at,5,power,42 if entry.kind=="Strike" else 5)

@@ -66,7 +66,7 @@ Progress saves locally in `user://progress.cfg`. Co-op shares kills, environment
 
 ## First run
 
-Move with **WASD** and turn the camera with the mouse. All equipped spells cast automatically. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
 
 The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can fuse into a master spell. Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
@@ -81,9 +81,9 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Hotdog Water → Snow Cone | A longer freeze |
 | Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
-| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage |
+| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
-**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
 
 Teammates can complete each other's combinations.
 

@@ -40,6 +40,8 @@ const RECIPES = [
 ]
 # Held slots are (book index, tier). Negative indices encode fused recipes.
 var held := []
+# Held indices fired by the player: first and second aim button. -1 is unused.
+var aimed := [-1,-1]
 var stats := {}
 var tickets := 0
 var fraction := 0
@@ -123,11 +125,43 @@ func levels() -> Array:
 			"title":"+"+str(pick[1])+perk[2]+perk[0],"description":perk[1]})
 	return result
 
-func grant(slot:Vector2i):
-	while slot.y<5 and slot in held:
-		held.erase(slot)
-		slot.y += 1
+# Melee and spells centred on the wizard gain nothing from a crosshair.
+const SELF_CAST = ["Sweep","Thrust","Aura","Orbit","Summon","Trap","Deployable","Trail","Thorns"]
+
+# A fused slot can be aimed when either ingredient can.
+static func aimable(slot) -> bool:
+	return components(slot).any(func(spell): return spell!=B.FROST_CONTROL and B.SPELLS[spell].kind not in SELF_CAST)
+
+func can_aim(i:int) -> bool:
+	return i>=0 and i<held.size() and aimable(held[i]) and (i in aimed or -1 in aimed)
+
+func toggle_aim(i:int):
+	if not can_aim(i): return
+	var hand = aimed.find(i)
+	if hand>=0: aimed[hand] = -1
+	else: aimed[aimed.find(-1)] = i
+
+# Remove a slot, keep the other aimed spells on their buttons and return the
+# button it used so a merged or fused replacement can inherit it.
+func _drop(i:int) -> int:
+	var hand = aimed.find(i)
+	if hand>=0: aimed[hand] = -1
+	held.remove_at(i)
+	for j in aimed.size():
+		if aimed[j]>i: aimed[j] -= 1
+	return hand
+
+func _put(slot:Vector2i,hand:int):
 	held.append(slot)
+	if hand>=0: aimed[hand] = held.size()-1
+
+func grant(slot:Vector2i):
+	var hand := -1
+	while slot.y<5 and slot in held:
+		var freed = _drop(held.find(slot))
+		if hand<0: hand = freed
+		slot.y += 1
+	_put(slot,hand)
 
 func receive(p,index:int) -> String:
 	loot.append(index)
@@ -237,11 +271,14 @@ func transact(p,action:String,i:int):
 			var value = sale(i,p.ranks)
 			if value>0:
 				tickets += value
-				held.remove_at(i)
+				_drop(i)
 		"fuse":
 			if i not in recipes(): return
-			for spell in RECIPES[i].slice(1): held.erase(Vector2i(spell,5))
-			held.append(Vector2i(-1-i,5))
+			var hand := -1
+			for spell in RECIPES[i].slice(1):
+				var freed = _drop(held.find(Vector2i(spell,5)))
+				if hand<0: hand = freed
+			_put(Vector2i(-1-i,5),hand)
 		"lock","buy":
 			if i<0 or i>=4 or not stock[i].has("code"): return
 			var row = stock[i]
@@ -262,7 +299,7 @@ func transact(p,action:String,i:int):
 func view(p) -> Dictionary:
 	var sales := []
 	for i in held.size(): sales.append(sale(i,p.ranks))
-	return {"held":held,"stock":stock,"bank":tickets,"roll":reroll_cost(p.ranks),
+	return {"held":held,"aimed":aimed,"stock":stock,"bank":tickets,"roll":reroll_cost(p.ranks),
 		"sales":sales,"recipes":recipes(),"loot":loot}
 
 const SETS = {
