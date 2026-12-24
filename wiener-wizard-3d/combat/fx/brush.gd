@@ -332,26 +332,33 @@ func construct(f,spell:int):
 		return
 	var hue := Kit.ramp(spell)
 	var phase := fposmod(clock+f.id*0.21,1.0)
+	# Fused parts are larger or smaller versions of the ordinary construct.
+	var grow:float = clampf(f.radius/4.0,0.7,1.6)
 	match B.SPELLS[spell].kind:
+		"Bounce":
+			var lift:Vector3 = pos+Vector3.UP*(f.radius*0.6+absf(sin(clock*9+f.id))*0.5)
+			_floor(SPLAT,Kit.ramp(B.ACID_SPRAY),pos,f.radius*2.6,phase,0.5,FLAT,0.9)
+			_stamp(MOTIF[hue],hue,lift,f.radius*1.7,f.radius*1.7,phase,1,1.2,clock*6)
+			_stamp(STAR,hue,lift,f.radius*2.2,f.radius*2.2,0,0.8,1.2,-clock*4)
 		"Orbit":
-			_floor(SWIPE,hue,pos,1.87,0,1,FLAT*Basis(Vector3.BACK,clock*6),1.21)
-			_stamp(STAR,hue,pos,0.61,0.61,0,1,1.25,clock*3)
+			_floor(SWIPE,hue,pos,1.87*grow,0,1,FLAT*Basis(Vector3.BACK,clock*6),1.21)
+			_stamp(STAR,hue,pos,0.61*grow,0.61*grow,0,1,1.25,clock*3)
 		"Drift":
-			_floor(BURST,hue,pos,12.8,1.0-phase,0.78)
+			_floor(BURST,hue,pos,12.8*grow,1.0-phase,0.78)
 			# Read as one tapering funnel even when viewed side-on.
 			for i in 6:
-				var height := i*0.89+0.78
+				var height := (i*0.89+0.78)*grow
 				var drift := 0.24*sin(clock*8+i)
 				var band:Vector3 = pos+Vector3.UP*height+view.x*drift*2
-				var width := 2.5+i*1.12
+				var width:float = (2.5+i*1.12)*grow
 				_stamp(SMOKE,Kit.ASH,band,width,3.2,0.32+0.12*sin(clock*6+i),0.91,1.1,drift)
 				_stamp(SWIPE,hue,band+Vector3.UP*1.34,width,4.2,0,1,1.23,PI+drift)
 				_stamp(STAR,hue,band+view.x*width*0.44*cos(clock*7+i),0.86,1.3,0,0.98,1.15,clock*3)
 			for i in 9:
 				var u := fposmod(phase+i/9.0,1.0)
 				var angle := clock*7+i*2.4
-				var at:Vector3 = pos+Vector3.UP*5.84*u
-				var size := 1.4+7.9*u
+				var at:Vector3 = pos+Vector3.UP*5.84*u*grow
+				var size:float = (1.4+7.9*u)*grow
 				var spiral := Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,0.38)*FLAT
 				_floor(SWIPE,hue,at,size,0,sin(u*PI),spiral,1.12)
 				var dust := Vector3.RIGHT.rotated(Vector3.UP,angle)*size*0.33

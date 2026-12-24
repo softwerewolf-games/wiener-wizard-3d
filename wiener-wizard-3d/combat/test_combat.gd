@@ -87,6 +87,7 @@ func _run():
 	_test_kraut()
 	_test_cheese()
 	_test_depth()
+	_test_fusion()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -763,6 +764,107 @@ func _test_depth():
 		players[1].build.held = [Vector2i(Book.FLAME_DEPLOYABLE,1)]
 		combat._cast_step(1,players[1],0.1,{})
 	_check(_ground(Director.Arsenal.OBJECT+Book.FLAME_DEPLOYABLE).size()==3,"three pots at most")
+
+func _step(seconds:float):
+	for i in ceili(seconds*60):
+		elapsed += 1.0/60
+		combat.tick(1.0/60,{})
+
+# A tight pack in front of the wizard and a second one within a leap of it.
+func _packs(recipe:int,hp:float) -> Array:
+	_reset()
+	elapsed = 50
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	var mobs := []
+	for at in [Vector3(0,0,-9),Vector3(2,0,-9),Vector3(-2,0,-9),Vector3(1,0,-22),Vector3(-1,0,-22)]:
+		var e = combat._spawn(R.GRUNT,at)
+		e.hp = hp
+		e.full = hp
+		e.wait = 99.0
+		mobs.append(e)
+	combat._index_enemies(mobs)
+	players[1].build.held = [Vector2i(-1-recipe,5)]
+	combat._cast_step(1,players[1],1.0/60,{})
+	players[1].build.held = []
+	return mobs
+
+func _parts(spell:int) -> Array:
+	return _ground(Director.Arsenal.OBJECT+spell).filter(func(f): return f.has("fused"))
+
+func _test_fusion():
+	const Fusion = Director.Fusion
+	# Primed first, set off a moment later, and only a kill carries it on.
+	for row in [[Fusion.TRIPLE,"oil"],[Fusion.MONSOON,"wet"],[Fusion.PLATTER,"cube"]]:
+		var crowd := _packs(row[0],5000.0)
+		_step(0.1)
+		_check(crowd[0][row[1]]>0 and crowd[0].hp==5000,"fusion primes first "+row[1])
+		_step(0.4)
+		_check(crowd[0].hp<5000,"fusion goes off "+row[1])
+		_step(0.6)
+		_check((crowd[3].hp<5000)==(row[0]==Fusion.MONSOON),"survivors stop the chain "+row[1])
+		crowd = _packs(row[0],60.0)
+		_step(1.2)
+		_check(crowd.all(func(e): return e.hp<=0),"a kill carries the chain "+row[1])
+		_check(combat.fusion.longest==2,"second burst counted "+row[1])
+		_step(3)
+		_check(combat.fusion.reactions.is_empty() and combat.arsenal.tier==1,"chain settles "+row[1])
+	# A chain never runs past three bursts.
+	_packs(Fusion.TRIPLE,20.0)
+	for i in 6:
+		var e = combat._spawn(R.GRUNT,Vector3(0,0,-35-i*12))
+		e.hp = 20.0
+		e.wait = 99.0
+	_step(4)
+	_check(combat.fusion.longest==3,"three bursts at most %d" % combat.fusion.longest)
+	# Frankensausage: one grinder, fed by blood, launching biters.
+	var meat := _packs(Fusion.SAUSAGE,5000.0)
+	combat.fusion.cast(1,players[1],Fusion.SAUSAGE,Vector3.ZERO,1.0)
+	_check(_parts(Book.TORNADO).size()==1,"one grinder at a time")
+	_step(1.05)
+	_check(_parts(Book.NECROMANCY).size()==2 and _parts(Book.TORNADO)[0].fuel==0,"two sausages from stock %d" % _parts(Book.NECROMANCY).size())
+	combat.ground.pour(R.BLOOD,meat[0].pos,1.5,1,12)
+	_step(0.6)
+	_check(_parts(Book.NECROMANCY).any(func(f): return f.age<0.6),"blood makes another")
+	_check(meat[0].hp<5000,"grinder hurts")
+	_step(8)
+	_check(_parts(Book.TORNADO).is_empty() and _parts(Book.NECROMANCY).is_empty(),"grinder and sausages end")
+	# Rotten Candy: coats, then the fallen split.
+	var sweets := _packs(Fusion.CANDY,5000.0)
+	_step(0.6)
+	_check(sweets.any(func(e): return e.candy==0 and e.toxic>0 and e.goo>0),"candy coats")
+	for e in sweets: if e.candy==0: e.hp = 0
+	_step(0.5)
+	_check(_parts(Book.STICKY_BOUNCE).any(func(f): return f.gen==1),"fallen pop into candies")
+	for i in 40: combat.fusion._toss(1,Vector3.ZERO,Vector3.RIGHT,1.0,0)
+	_check(_parts(Book.STICKY_BOUNCE).size()==Fusion.MAX_CANDIES,"candy cap")
+	_step(5)
+	# Dijon Dynamo: three rings orbit, land, link up and send smaller ones on.
+	var linked := _packs(Fusion.DYNAMO,5000.0)
+	_check(_parts(Book.ONION_RING).size()==3,"three rings")
+	_check(not combat.fusion.cast(1,players[1],Fusion.DYNAMO,Vector3.ZERO,1.0),"one set of rings at a time")
+	_step(1.6)
+	_check(linked[0].shock>0 and linked[0].hp<5000,"rings trade lightning")
+	_step(1.5)
+	_check(_parts(Book.ONION_RING).any(func(f): return f.gen==1),"rings leap on")
+	# Clients see every part through the ordinary construct records.
+	_packs(Fusion.DYNAMO,5000.0)
+	combat.fusion.cast(1,players[1],Fusion.SAUSAGE,Vector3.RIGHT*5,1.0)
+	combat.fusion.cast(1,players[1],Fusion.CANDY,Vector3.RIGHT*5,1.0)
+	var data = combat.snapshot()
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	host = false
+	peer.apply_snapshot(data)
+	host = true
+	for f in combat.fields.values():
+		if f.has("fused"): _check(peer.fields.has(f.id) and peer.fields[f.id].type==f.type and absf(peer.fields[f.id].radius-f.radius)<0.01,"peer sees fused part")
+	peer.free()
+	# The owner leaving ends it.
+	players[1].hp = 0.0
+	_step(0.1)
+	_check(_parts(Book.TORNADO).is_empty() and _parts(Book.ONION_RING).is_empty(),"parts end with their owner")
 
 func _test_cheese():
 	_reset()

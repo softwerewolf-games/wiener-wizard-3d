@@ -18,7 +18,7 @@ Spells cast automatically with independent cooldowns. Up to two can be aimed ins
 
 Each level offers four distinct stat upgrades at the wave break. Roll Standard, Deluxe and Premium at 60%, 30% and 10%. The four shop slots draw from active spells (38%) and 27 passive items (62%), weighted by loadout affinity and recent offers. A full spell tray can redirect draws toward items. Locks survive rerolls and wave changes. A purchased slot stays empty until the next wave break. Chests grant three special squad powers.
 
-Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. A fused slot fires both ingredients together on the longer cooldown.
+Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
 
 | Master | Ingredients |
 |---|---|
@@ -32,7 +32,7 @@ Two matching copies of the same tier merge automatically up to tier 5. Each tier
 ## Conditional spells
 
 - Backsplash fires when you take damage while equipped. Roller Grill requires movement and gains power with speed.
-- Blood Sausage consumes a death within 14 metres from the last 12 seconds. Beefcake draws ordinary enemies toward itself.
+- Blood Sausage consumes a blood puddle within 14 metres. Beefcake draws ordinary enemies toward itself.
 - Blood Price requires at least 6 HP. It spends 4 HP and returns 3 on a hit. Hot Streak counts team kills since you took damage.
 - Ferment needs two seconds between casts and a target within 14 metres. Its damage grows for up to ten seconds.
 
