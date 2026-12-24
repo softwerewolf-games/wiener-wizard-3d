@@ -59,7 +59,16 @@ var profile = Progress.new()
 var started := false
 var heat := 0
 
+# Draw the world in chunky pixels of about the same apparent size on every
+# display. Whole-number scaling keeps them square. The HUD stays sharp.
+func _pixelate():
+	var view := get_viewport()
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	view.scaling_3d_scale = 1.0/maxi(1,roundi(get_window().size.y/450.0))
+
 func _ready():
+	_pixelate()
+	get_window().size_changed.connect(_pixelate)
 	if "--bot" in test_flags and "--join" in test_flags:
 		profile.apply({"acid_spray":300})
 		profile.hero = 1

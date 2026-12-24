@@ -1,6 +1,7 @@
 extends Node3D
 
 const R = preload("../rules.gd")
+const Grounds = preload("res://arena/grounds.gd")
 const SURFACE = preload("field.gdshader")
 
 var active := {}
@@ -33,6 +34,7 @@ func _footprint(field, terrain:Callable) -> Mesh:
 	var flat := true
 	for i in vertices.size():
 		var height:float = terrain.call(field.pos+vertices[i]*field.radius)
+		height = Grounds.drape(field.pos,field.pos+vertices[i]*field.radius,height)
 		vertices[i].y = (height-field.pos.y)/field.radius
 		if absf(vertices[i].y)>0.001: flat = false
 	if flat: return plane
@@ -46,7 +48,7 @@ func _anchors(f, terrain:Callable) -> PackedVector3Array:
 	for i in 10:
 		var offset:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,i*2.4+f.id)*(0.24+0.068*i)*f.radius
 		var pos:Vector3 = f.pos+offset
-		if terrain.is_valid(): pos.y = terrain.call(pos)
+		if terrain.is_valid(): pos.y = Grounds.drape(f.pos,pos,terrain.call(pos))
 		if pos.distance_squared_to(f.pos)<=f.radius*f.radius: points.append(pos)
 	return points
 

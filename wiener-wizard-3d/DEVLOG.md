@@ -1,5 +1,23 @@
 # Wiener Wizard 3D
 
+## Fairground stands, December 24
+
+Rebuilt the park around the slide controller with two kinds of piece: level slabs and straight ramps with vertical sides. Four stands, two small blocks, four stepping stones, nine jump ramps and four high strikers sit on flat ground. The radius stays at 250 metres, so packets and spawning are unchanged. Every position still has one height. Collision, enemies and spells read the same piece list in `arena/grounds.gd`.
+
+Walls are new for combat. Enemies still cross them in one step in the simulation. The crowd view shows them climbing or dropping at 30 m/s. Puddles, blasts and attack tells follow ramps but stay level past an edge.
+
+Surfaces use generated 64 px tiles at eight pixels per metre. The world renders at a whole-number fraction of the window, about 450 lines tall. The HUD stays at full resolution.
+
+`arena/check.gd` drives production wizards down every ramp and launcher. Median p95 of three 800p runs per side on an Apple M5 Ultra, in milliseconds:
+
+| Scenario | CPU tick before → after | Frame before → after |
+|---|---|---|
+| Movement | 0.132 → 0.061 | 2.198 → 2.413 |
+| Horde | 0.551 → 0.476 | 3.317 → 3.645 |
+| Squad | 0.899 → 0.867 | 5.058 → 5.592 |
+
+The primitive regression gate fails (squad 152k → 207k) because the old park had almost no scenery. Tracked baselines are unchanged. Handheld and Windows hardware are untested.
+
 ## Steam co-op, December 21
 
 Added Boxel-style Steam server codes, optional passwords, four-seat waiting rooms, rich presence and invite handling. The host runs the server in-process. Solo and direct LAN remain available without Steam. See [Steam setup and verification](../steam/README.md).
