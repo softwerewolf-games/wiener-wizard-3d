@@ -134,6 +134,16 @@ func _run():
 		if spell in [R.GREASE,R.GAS]: combat._field(spell,Vector3.ZERO,1)
 	combat.effect(combat.events)
 	combat.parade.draw_frame(0.016)
+	combat.hold()
+	var mover = combat.enemies.values()[0]
+	var stop:Vector3 = mover.pos+Vector3(0.4,0,0)
+	mover.pos = stop
+	combat.draw_between(0.25,0.016)
+	_check(mover.pos==stop and absf(stop.x-mover.stride_pos.x-0.3)<0.001,"frames between ticks blend and leave the simulation alone")
+	mover.pos = stop+Vector3(50,0,0)
+	combat.draw_between(0.25,0.016)
+	_check(mover.stride_pos==mover.pos,"teleports do not blend")
+	mover.pos = stop
 	var packet = combat.snapshot()
 	var replica = Director.new()
 	root.add_child(replica)

@@ -68,6 +68,14 @@ func _start() -> void:
 	player = PLAYER.new()
 	root.add_child(player)
 	player.setup(self,1,0,true)
+	_test(player.shown(0.5)==player.position,"first frame draws in place")
+	player.hold()
+	player.position.x += 0.5
+	_test(absf(player.shown(0.5).x-player.position.x+0.25)<0.001,"wizard is drawn between ticks")
+	player.position.x += 20
+	_test(player.shown(0.5)==player.position,"teleported wizard does not blend")
+	player.position.x -= 20.5
+	player.hold()
 
 class Flat:
 	func ground_height(_at: Vector3) -> float: return 0.0
@@ -137,7 +145,7 @@ func _physics_process(dt: float) -> bool:
 	var cmd := {"move": Vector2.ZERO, "aim": Vector3.FORWARD, "jump": false, "dash": false,
 		"slide": false, "cast": false, "spell": 1}
 	if tick == 5:
-		player._camera_step(dt,0)
+		player._camera_step(dt,0, player.global_position)
 		_test(player.camera.global_position.z < 2.28 and player.camera.global_position.z > 1.7,"wall avoids camera clipping")
 		_test(player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"aim matches camera forward")
 		var key := InputEventKey.new()
@@ -213,7 +221,7 @@ func _physics_process(dt: float) -> bool:
 	if tick == 212:
 		_test(player.sliding and ramp_start > 10 and player.velocity.x > ramp_start+0.5,"downhill slide gains speed")
 		player._view_yaw = -PI / 2
-		player._camera_step(dt, player.velocity.length())
+		player._camera_step(dt, player.velocity.length(), player.global_position)
 		_test(player._slope_pitch < 0 and player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"downhill camera keeps aim aligned")
 		player.velocity.y = 23
 	if tick == 213:

@@ -35,7 +35,7 @@ func dress(index: int) -> void:
 			if not _paint:
 				_paint = material.duplicate()
 				_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 				_paint.emission_enabled = true
 				_paint.emission = _accent.lightened(0.7)
 				_paint.emission_energy_multiplier = hurt
