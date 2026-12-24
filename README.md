@@ -82,7 +82,6 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Hotdog Water on fire | Puts it out. Soaked enemies steam dry before they catch, and fire boils water away |
 | Hotdog Water → Snow Cone | Water turns to ice, and soaked enemies stay cold longer |
 | Snow Cone → Pretzel Bite | Shatter frozen enemies. Chilled ones take double damage. Encased ones take triple and throw shards into the crowd |
-| Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
 | Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
