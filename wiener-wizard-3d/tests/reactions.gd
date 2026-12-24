@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -133,6 +133,47 @@ func _depth():
 	arsenal._launch(d,1,Book.FLAME_BOMB,Vector3(5,2,6),Vector3(0,-0.25,-1).normalized(),1.0)
 	arsenal.tier = 1
 	await _play("depth-bomb",1.6,[20,80])
+
+# Bill's sheet of flame, The Cook's leap and a spitter's shot, warnings first.
+func _bosses():
+	var wizard = game.players[1]
+	wizard.position = Vector3(8,0,8)
+	var bill = d._spawn(R.BILL,Vector3(3,0,-6))
+	bill.face = PI+0.3
+	bill.action = R.WAVE
+	bill.wind = R.WIND[R.WAVE]
+	bill.wait = 99.0
+	d.ground.pour(R.GREASE,Vector3(7,0,1),2.6,1,20)
+	await _play("boss-wave",2.6,[45,70,85,100,140])
+	d.enemies.clear()
+	d.fields.clear()
+	var cook = d._spawn(R.COOK,Vector3(-7,0,-7))
+	cook.wait = 0.0
+	cook.action = R.FAN
+	cook.face = atan2(-15,-15)
+	cook.wind = 0.5
+	cook.target = Vector3(8,1,8)
+	await _play("boss-fan",0.9,[15,48])
+	d.shots.clear()
+	cook.wait = 0.0
+	cook.action = R.WALK
+	cook.pos = Vector3(-14,0,-14)
+	for i in 80:
+		game.elapsed += DT
+		d.step += 1
+		if cook.action==R.FAN:
+			cook.action = R.WALK
+			cook.wind = 0.0
+			cook.wait = 0.0
+		for f in d.fields.values(): d._field_step(f,DT)
+		d._enemy_step(cook,DT)
+		d.effect(d.events)
+		d.events.clear()
+		d.parade.draw_frame(DT)
+		if i not in [25,52,70]: continue
+		await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(folder.path_join("boss-leap-%02d.png" % i))
 
 # All six master spells, one after another, against two packs.
 func _fusion():

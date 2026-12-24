@@ -490,12 +490,12 @@ func boost(id:int,impulse:Vector3):
 func _impulse(v:Vector3):
 	if players.has(me): players[me].velocity += v
 
-func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
-	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return
+func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO) -> bool:
+	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return false
 	var p = players[id]
-	if p.hp <= 0: return
+	if p.hp <= 0: return false
 	var dodge = 0.005*p.ranks[Progress.APRON]+0.01*p.build.stats.get("Dodge",0)
-	if dodge and combat.rng.randf()<minf(0.8,dodge): return
+	if dodge and combat.rng.randf()<minf(0.8,dodge): return false
 	amount = maxf(0,amount+(2 if heat>=1 else 0)-0.2*p.ranks[Progress.CRUST]-p.build.stats.get("Armour",0))
 	p.deeds.hits = p.deeds.get("hits",0)+1
 	p.hp = maxf(0,p.hp-amount)
@@ -509,6 +509,7 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
 	if p.hp <= 0:
 		_refresh_mouse()
 		_announce("Wizard %d down! Stay close to revive." % (slot(id)+1))
+	return true
 
 # Ground wears a wizard down without the knockback or grace period of a hit.
 # Wizards shrug off half, and resistance adds to that up to 85%.

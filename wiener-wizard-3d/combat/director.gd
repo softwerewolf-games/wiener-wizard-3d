@@ -118,6 +118,9 @@ func _process(dt):
 		for group in [enemies,shots,fields,drops]:
 			for item in group.values():
 				item.pos = item.pos.lerp(item.goal,minf(1,dt*24))
+		# Carry a leap through the gaps between snapshots.
+		for e in enemies.values():
+			if e.hop>0: e.hop = minf(1,e.hop+dt/Rules.LEAP_TIME)
 	parade.draw_frame(dt)
 
 func effect(data:Array):
@@ -216,7 +219,8 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
-		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1}
+		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
+		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1}
 	enemies[e.id] = e
 	return e
 
@@ -284,8 +288,13 @@ func _enemy_step(e,dt:float):
 	if e.cube<=0:
 		e.cold = e.cold+dt*(2 if e.slip>0 else 1) if e.ice>0 else maxf(0,e.cold-dt*3)
 		if e.cold>=Rules.ENCASE_COLD: encase(e)
+	if boss and step%60==0: e.stagger = 0.0
 	if e.cube>0:
 		e.push = Vector3.ZERO
+		# Ice holds a boss for at most 0.4 of any second.
+		if boss:
+			e.stagger += dt
+			if e.stagger>=BOSS_HOLD: e.cube = 0.0
 		return
 	if e.stuck>0:
 		e.stuck = maxf(0,e.stuck-dt)
@@ -293,6 +302,9 @@ func _enemy_step(e,dt:float):
 	if e.shock>0:
 		if not boss: return
 		dt *= 0.55
+	if e.action==Rules.LEAP:
+		_leap(e,dt)
+		return
 	if e.dash>0:
 		var dir = Vector3.FORWARD.rotated(Vector3.UP,e.face)
 		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(Grounds.MOB_LIMIT)
@@ -312,9 +324,9 @@ func _enemy_step(e,dt:float):
 	e.face = atan2(-delta.x,-delta.z)
 	if e.wait<=0:
 		var action = Rules.WALK
-		if boss and dist<32:
-			action = [Rules.WAVE,Rules.RUSH][e.phase%2] if e.type==Rules.BILL else [Rules.FAN,Rules.SLAM][e.phase%2]
-			if action==Rules.SLAM and dist>6: action = Rules.FAN
+		if boss and dist<45:
+			if e.type==Rules.BILL: action = Rules.RUSH if dist>15 else Rules.WAVE
+			else: action = Rules.LEAP if dist>22 or (dist>6.5 and rng.randf()<0.25) else Rules.FAN
 		elif e.type==Rules.CHARGER and dist<13: action = Rules.RUSH
 		elif e.type==Rules.SPITTER and dist<22: action = Rules.SPIT
 		elif e.type==Rules.BRUTE and dist<3.5: action = Rules.SLAM
@@ -323,7 +335,11 @@ func _enemy_step(e,dt:float):
 			e.action = action
 			e.wind = Rules.WIND[action]
 			e.target = p.position+Vector3.UP
-			e.phase += 1
+			if action==Rules.LEAP:
+				# Mark the landing spot from the first moment of the wind-up.
+				e.target = e.pos+(delta if dist<Rules.LEAP_REACH else delta/dist*Rules.LEAP_REACH)
+				var mark = _make_field(Rules.MARK,e.target,1,0,0.3,3.0)
+				e.mark = mark.id if mark else -1
 			return
 	var speed = Rules.SPEED[e.type]+minf(3.6,game.elapsed/285.0)
 	if e.goo>0: speed *= 0.46
@@ -332,12 +348,40 @@ func _enemy_step(e,dt:float):
 	if e.slip>0: speed *= 1.18
 	if e.ice>0: speed *= 0.55 if boss else 0.3
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
+	elif e.type==Rules.COOK and dist<11: speed *= -0.6
 	elif dist<1 or (boss and dist<2.3): speed = 0
 	var forward = delta.normalized()
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
 	if e.blocked and not boss: speed = 0.0
 	e.pos = (e.pos+(forward*speed+e.avoid)*dt).limit_length(Grounds.MOB_LIMIT)
+
+# The Cook drops onto wherever his target stood when he crouched.
+func _leap(e,dt:float):
+	var mark = fields.get(e.mark)
+	if e.air<=0:
+		e.wind = maxf(0,e.wind-dt)
+		if e.wind<=0:
+			e.air = Rules.LEAP_TIME
+			e.push = Vector3.ZERO
+			e.leap = _flat(e.target-e.pos)/Rules.LEAP_TIME
+	else:
+		e.pos = (e.pos+e.leap*minf(dt,e.air)).limit_length(Grounds.MOB_LIMIT)
+		e.air -= dt
+		e.hop = clampf(1-e.air/Rules.LEAP_TIME,0,1)
+		if e.air<=0:
+			e.air = 0.0
+			e.hop = 0.0
+			e.action = Rules.WALK
+			e.wait = 1.4
+			_vfx("blast",e.pos,Rules.PAN,Rules.LEAP_BLAST)
+			for id in game.players:
+				var diff:Vector3 = game.players[id].position-e.pos
+				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,30,_flat(diff).normalized()*9+Vector3.UP*6)
+			fields.erase(e.mark)
+			e.mark = -1
+			return
+	if mark: mark.radius = Rules.LEAP_BLAST*clampf(1-(e.wind if e.air<=0 else 0.0)/Rules.WIND[Rules.LEAP]*0.6-(e.air if e.air>0 else Rules.LEAP_TIME)/Rules.LEAP_TIME*0.4,0.05,1)
 
 func _attack(e):
 	var boss = e.type>=Rules.BILL
@@ -346,23 +390,25 @@ func _attack(e):
 	e.wait = 1.0
 	match e.action:
 		Rules.RUSH:
-			e.dash = 0.65 if boss else 0.48
+			e.dash = 0.8 if boss else 0.48
 			e.hit.clear()
 			e.wait = 2.4
 			return
 		Rules.SPIT,Rules.FAN:
-			for i in range(-3,4) if boss else [0]:
-				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*0.215)*16,1,-1)
-			e.wait = 2.25
+			for i in range(-Rules.BLADES,Rules.BLADES+1) if boss else [0]:
+				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,1,-1)
+			e.wait = 1.5 if boss else 2.25
 		Rules.WAVE:
-			_field(Rules.FIRE_WAVE,e.pos,1,e.face)
+			# The sheet rises behind Bill. Its radius carries where the gaps fall.
+			var ahead := Vector3.FORWARD.rotated(Vector3.UP,e.face)
+			_make_field(Rules.FIRE_WAVE,e.pos-ahead*Rules.WALL_BEHIND,1,e.face,rng.randf_range(0,Rules.WALL_STEP),5.0)
 			e.wait = 2.45
 		Rules.SLAM,Rules.BITE:
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
 				var diff = game.players[id].position-e.pos
 				if _flat(diff).length()<=radius and _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
-					game.hurt(id,26 if boss else (17 if e.type==Rules.BRUTE else 8),_flat(diff).normalized()*7+Vector3.UP*4)
+					game.hurt(id,17 if e.type==Rules.BRUTE else 8,_flat(diff).normalized()*7+Vector3.UP*4)
 			if e.action==Rules.SLAM:
 				_vfx("blast",e.pos,Rules.PAN,radius)
 				e.wait = 2.05
@@ -545,10 +591,14 @@ func _fly(s,dt:float):
 			var diff = center-Geometry3D.get_closest_point_to_segment(center,start,s.pos)
 			diff.y *= 0.7
 			if diff.length() < (1.12 if s.type==Rules.PAN else 0.84):
-				game.hurt(id,18 if s.type==Rules.PAN else 11,s.vel.normalized()*6)
+				var hit:bool = game.hurt(id,18 if s.type==Rules.PAN else 8,s.vel.normalized()*6)
+				if hit and s.type==Rules.GLOB: self.ground.afflict(id,"toxic",1.3)
 				impact = true
 				break
-		if impact: _vfx("blast",s.pos,s.type,1.0)
+		if impact:
+			_vfx("blast",s.pos,s.type,1.0)
+			# Spit leaves a small pool of acid, as long as spells have room.
+			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3: self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0)
 	else:
 		var victim = null
 		var special:bool = s.has("spell")
@@ -609,7 +659,9 @@ func chill(e,time:float,stats={}):
 	if e.cube<=0: e.cold += time*0.25
 
 func encase(e,time:=Rules.ENCASE_HOLD):
-	if e.type>=Rules.BILL: time *= 0.25
+	if e.type>=Rules.BILL:
+		if e.air>0 or e.stagger>=BOSS_HOLD: return
+		time *= 0.25
 	e.cube = maxf(e.cube,time)
 	e.ice = maxf(e.ice,time)
 	e.burn = 0.0
@@ -701,6 +753,7 @@ func _shatter(pos:Vector3,power:float,solid:bool):
 
 # Statuses and ground wear a boss down by at most 2% of its health a second.
 const BOSS_SAP = 0.02
+const BOSS_HOLD = 0.4
 func _drain(e,amount:float,source:String,kind:=""):
 	if e.hp<=0: return
 	if e.type>=Rules.BILL:
@@ -775,8 +828,7 @@ func _shock_ground(caster,muzzle:Vector3,point:Vector3,power:float) -> bool:
 	return true
 
 func _field(type:int,pos:Vector3,power:float,face:=0.0):
-	var wave = type==Rules.FIRE_WAVE
-	if wave: return _make_field(type,pos,power,face,1.0,3.0)
+	if type==Rules.FIRE_WAVE: return _make_field(type,pos,power,face,0.0,5.0)
 	return ground.pour(type,pos,Rules.RADIUS[Rules.GREASE if type==Rules.INFERNO else type],power,4.2)
 
 func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:float):
@@ -809,22 +861,27 @@ func _field_step(f,dt:float):
 		else: arsenal.step(self,f,dt)
 		arsenal.tier = 1
 		return
+	if f.type==Rules.MARK: return
 	if f.type==Rules.FIRE_WAVE:
-		f.radius += dt*13
+		var ahead := Vector3.FORWARD.rotated(Vector3.UP,f.face)
+		var across := Vector3.RIGHT.rotated(Vector3.UP,f.face)
+		f.pos += ahead*dt*Rules.WALL_SPEED
+		f.pos.y = _height(f.pos)
 		if step%4==0:
-			for puddle in ground.around(f.pos,f.radius):
+			for puddle in ground.around(f.pos,Rules.WALL):
 				var away := _flat(puddle.pos-f.pos)
-				if absf(away.length()-f.radius)>puddle.radius or not Ground.FUEL.has(puddle.type): continue
-				if away.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))<cos(Rules.GAP): ground.ignite(puddle,1.0)
+				if absf(away.dot(ahead))>puddle.radius or not Ground.FUEL.has(puddle.type): continue
+				if not Rules.gap(away.dot(across),f.radius): ground.ignite(puddle,1.0)
 		for id in game.players:
 			var diff = game.players[id].position-f.pos
 			var delta = _flat(diff)
-			if f.hit.has(id) or absf(delta.length()-f.radius)>0.95 or _clearance(id)>1.4: continue
-			if delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))>cos(Rules.GAP): continue
+			var along := delta.dot(across)
+			if f.hit.has(id) or absf(delta.dot(ahead))>1.0 or absf(along)>Rules.WALL or _clearance(id)>1.4: continue
+			if Rules.gap(along,f.radius): continue
 			var amount = 25.0 if game.players[id].get("hero")==4 else 20.0
 			if game.players[id].get("ranks"):
 				amount *= maxf(0,1-0.005*game.players[id].ranks[Progress.MITTS]-game.players[id].build.stats.get("FireResistance",0)*0.01)
-			game.hurt(id,amount,delta.normalized()*10+Vector3.UP*5)
+			if game.hurt(id,amount,ahead*10+Vector3.UP*5): ground.afflict(id,"burn",3.0)
 			f.hit[id] = true
 		return
 	ground.step(f,dt)
@@ -859,6 +916,7 @@ func _die(e):
 			if near.hp>0 and near.pos.distance_squared_to(e.pos)<4.0: scorch(near,e.heat*0.07)
 	# A body that drops while shocked discharges into whatever it lands in.
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
+	fields.erase(e.mark)
 	var boss = e.id==boss_id
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
@@ -947,7 +1005,8 @@ func snapshot() -> Array:
 				0:
 					buf[5*n+i] |= obj.action<<3
 					buf[6*n+i] = roundi(obj.face*256/TAU)&255
-					buf[7*n+i] = maxi(0,ceili(obj.wind*120))
+					# A leap in flight reuses the byte above any wind-up it could hold.
+					buf[7*n+i] = 128+roundi(obj.hop*127) if obj.air>0 else maxi(0,ceili(obj.wind*120))
 					var mask = 0
 					for b in STATUS.size():
 						if obj[STATUS[b]]>0: mask |= 1<<b
@@ -997,7 +1056,11 @@ func apply_snapshot(data:Array):
 					obj.action = obj.type>>3
 					obj.type &= 7
 					obj.face = buf[6*n+i]*TAU/256
+					obj.hop = 0.0
 					obj.wind = buf[7*n+i]/120.0
+					if obj.action==Rules.LEAP and buf[7*n+i]>=128:
+						obj.hop = (buf[7*n+i]-128)/127.0
+						obj.wind = 0.0
 					for b in STATUS.size(): obj[STATUS[b]] = buf[8*n+i] & (1<<b)
 				1:
 					obj.visual = obj.type

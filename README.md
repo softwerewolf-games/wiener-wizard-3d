@@ -104,11 +104,19 @@ Fusing two tier 5 spells frees a slot and replaces both with one bigger effect.
 - **Rotten Candy** bounces through a crowd and coats it. Coated enemies pop into smaller candies when they die.
 - **Dijon Dynamo** sends out three rings that trade lightning, burst and send smaller rings onward.
 
+### Enemies
+
+- **Spitters** leave a little acid where their shot lands, and a hit corrodes you for a moment.
+- **Bill** lunges when you are more than 15 metres away. Up close he raises a sheet of flame behind him that rolls over the arena. Stand in a gap or jump it. It sets you alight if it hits.
+- **The Cook** keeps his distance and throws five spatulas. He leaps at anyone far away, and sometimes at closer range. A ring marks where he will land, so move out of it or jump.
+
+Ice can hold a boss for at most 0.4 seconds out of every second.
+
 ### Ground
 
 Splashes land as several small puddles. Puddles that touch are linked, and a charge jumps from one to the next, losing a little strength each time. Aim Shock Mustard at open water to set it off with nobody standing there. Enemies killed while shocked discharge into whatever they fall in. Pouring on the same spot makes a puddle last longer, and different liquids thin or displace each other.
 
-Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's flame ring lights fuel everywhere except its gap.
+Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's sheet of flame lights fuel everywhere except its gaps.
 
 Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
 

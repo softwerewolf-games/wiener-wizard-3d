@@ -53,7 +53,7 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 	flares = flares.filter(func(row): return row[1]>clock)
 	var count := 0
 	for f in fields.values():
-		if f.type>=R.GROUND_TYPES or f.type==R.FIRE_WAVE or active.size()>limit: continue
+		if f.type>=R.GROUND_TYPES or f.type in [R.FIRE_WAVE,R.MARK] or active.size()>limit: continue
 		var patch:Patch = active.get(f.id)
 		var fresh := patch==null
 		if fresh:
