@@ -326,6 +326,7 @@ func _impact(b:Burst):
 	brush.impact(b)
 
 func _ambient(f, points:PackedVector3Array):
+	if f.type in [R.BLOOD,R.CRUST]: return
 	var type:int = FieldPool.RAMP.get(f.type,f.type)
 	for i in points.size():
 		var pos := points[i]

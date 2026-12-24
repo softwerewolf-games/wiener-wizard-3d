@@ -22,6 +22,8 @@ void fragment() {
 	float n = swirl(world * 0.13);
 	float coast = texture(cloud, world * 0.21).r + 0.4 * texture(cloud, world * 0.63).r;
 	float shore = (1.0 - length(offset)) * style.z - 0.34 * coast;
+	// Fumes are ragged and drift, so the acid below shows through.
+	if (gas && texture(cloud, world*0.17 + vec2(0.021,0.034)*clock).r < 0.5) discard;
 	if (outline) {
 		if (shore < 0.0) discard;
 		ALBEDO = mix(vec3(0.14,0.16,0.24), paint(element,0.35,0.0), 0.3);
@@ -44,6 +46,11 @@ void fragment() {
 			float seam = min(abs(a.x-a.y), 0.5-max(a.x,a.y));
 			float crack = 1.0 - smoothstep(0.012, 0.03, seam);
 			ink = paint(element, 0.52 + 0.18*step(a.y,a.x) + 0.3*crack, 0.0);
+		}
+		if (element==10.0) {
+			// Dark skin over a bright centre tells molten cheese from grease.
+			float skin = texture(cloud, world*0.19 + vec2(0.006,-0.004)*clock).r;
+			ink = mix(ink, paint(9.0,0.25,0.0), 0.85*smoothstep(0.52,0.57,skin));
 		}
 		if (live) {
 			// Two crossing contours of moving noise make branching current.

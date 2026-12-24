@@ -6,7 +6,7 @@ const R = preload("../rules.gd")
 const Kit = preload("kit.gd")
 const SURFACE = preload("field.gdshader")
 # Ground type to palette row. Anything missing uses its own number.
-const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY}
+const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.GRISTLE,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
 enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
 
 class Patch:
@@ -69,7 +69,7 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 			ignite.call(f.pos,f.radius*1.6)
 		patch.type = f.type
 		var flags := 0
-		if f.type==R.INFERNO: flags |= BURNING
+		if f.type in [R.INFERNO,R.LAVA]: flags |= BURNING
 		if f.type==R.GAS: flags |= GAS
 		if f.get("live",f.get("charge",0.0)>0 and f.get("fuse",0.0)<=0): flags |= LIVE
 		var height:float = 0.05+0.003*(f.type%8)+(0.09 if f.type==R.GAS else 0.0)

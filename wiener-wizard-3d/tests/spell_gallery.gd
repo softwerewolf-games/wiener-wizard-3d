@@ -50,8 +50,7 @@ func _capture():
 		d.automatic.clear()
 		d.parade.draw_frame(1.0)
 		d.parade.draw_frame(1.0)
-		d.arsenal.blood.clear()
-		d.arsenal.on_death(p.position+Vector3.FORWARD*2,game.elapsed)
+		if spell==Book.NECROMANCY: d.ground.pour(R.BLOOD,p.position+Vector3.FORWARD*2,1.5,1.0,12.0)
 		var close:bool = entry.kind in ["Sweep","Aura","Control","Orbit"]
 		var reach := 3.7 if close else 7.0
 		if entry.kind in ["Trap","Thrust"]: reach = 2.0
