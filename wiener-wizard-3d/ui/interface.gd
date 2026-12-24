@@ -224,7 +224,7 @@ func _activate(action: String):
 			if action.begins_with("shop_"):
 				var parts = action.split("_")
 				game.trade(parts[1],int(parts[2]))
-				focus = 0
+				if parts[1]!="aim": focus = 0
 			elif action.begins_with("pick"):
 				game.choose(int(action.right(1)))
 				focus = 0

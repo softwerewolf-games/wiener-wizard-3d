@@ -1,78 +1,85 @@
-extends Node3D
+extends MultiMeshInstance3D
 
+# All ground in one draw call. Each puddle is an outline disc with a fill just
+# above it, so the fills of linked puddles cover the outlines between them.
 const R = preload("../rules.gd")
+const Kit = preload("kit.gd")
+const Grounds = preload("res://arena/grounds.gd")
 const SURFACE = preload("field.gdshader")
+# Ground type to palette row. Anything missing uses its own number.
+const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.GRISTLE,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
+enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
+
+class Patch:
+	var type:int
+	var pos:Vector3
+	var radius := 0.0
+	var slope:Basis
+	var anchors:PackedVector3Array
 
 var active := {}
-var anchors := {}
-var unused:Array[MeshInstance3D] = []
-var materials := {}
-var plane := PlaneMesh.new()
-var grid := PlaneMesh.new()
+var flares := []
+var limit := 0
 
 func setup(kit, capacity:int):
-	grid.subdivide_width = 15
-	grid.subdivide_depth = 15
-	for type in [R.GREASE,R.GAS,R.WATER,R.INFERNO]:
-		var mat = kit.material(SURFACE)
-		mat.set_shader_parameter("element",float(R.FIRE if type==R.INFERNO else type))
-		mat.set_shader_parameter("burning",type==R.INFERNO)
-		mat.set_shader_parameter("gas",type==R.GAS)
-		materials[type] = mat
-	for i in capacity:
-		var surface := MeshInstance3D.new()
-		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(surface)
-		unused.append(surface)
+	limit = capacity
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	material_override = kit.material(SURFACE)
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = true
+	multimesh.mesh = PlaneMesh.new()
+	multimesh.instance_count = capacity*2
+	multimesh.visible_instance_count = 0
 
-# Ignition reuses the footprint. Drifting pools resample terrain as they move.
-func _footprint(field, terrain:Callable) -> Mesh:
-	if not terrain.is_valid(): return plane
-	var arrays := grid.get_mesh_arrays()
-	var vertices:PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var flat := true
-	for i in vertices.size():
-		var height:float = terrain.call(field.pos+vertices[i]*field.radius)
-		vertices[i].y = (height-field.pos.y)/field.radius
-		if absf(vertices[i].y)>0.001: flat = false
-	if flat: return plane
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return mesh
+func _drape(centre:Vector3, at:Vector3, terrain:Callable) -> float:
+	return Grounds.drape(centre,at,terrain.call(at))
 
-func _anchors(f, terrain:Callable) -> PackedVector3Array:
-	var points := PackedVector3Array()
-	for i in 10:
-		var offset:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,i*2.4+f.id)*(0.24+0.068*i)*f.radius
-		var pos:Vector3 = f.pos+offset
-		if terrain.is_valid(): pos.y = terrain.call(pos)
-		if pos.distance_squared_to(f.pos)<=f.radius*f.radius: points.append(pos)
-	return points
+# Follow ramps under the puddle, but stay level past a wall.
+func _settle(patch:Patch, f, terrain:Callable):
+	patch.pos = f.pos
+	patch.slope = Basis.IDENTITY
+	patch.anchors.clear()
+	if terrain.is_valid():
+		var x:Vector3 = Vector3.RIGHT*f.radius
+		var z:Vector3 = Vector3.BACK*f.radius
+		x.y = (_drape(f.pos,f.pos+x,terrain)-_drape(f.pos,f.pos-x,terrain))*0.5
+		z.y = (_drape(f.pos,f.pos+z,terrain)-_drape(f.pos,f.pos-z,terrain))*0.5
+		patch.slope = Basis(x/f.radius,Vector3.UP,z/f.radius)
+	for i in (3 if f.radius>1.5 else 2):
+		var offset:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,i*2.4+f.id)*(0.2+0.27*i)*f.radius
+		patch.anchors.append(f.pos+patch.slope*offset)
 
-func sync(fields:Dictionary, terrain:Callable, clock:float, ignite:Callable):
-	for mat in materials.values(): mat.set_shader_parameter("clock",clock)
+func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Callable):
+	material_override.set_shader_parameter("clock",clock)
 	for id in active.keys():
-		if not fields.has(id):
-			var old:MeshInstance3D = active[id]
-			old.mesh = null
-			old.material_override = null
-			unused.append(old)
-			active.erase(id)
-			anchors.erase(id)
+		if not fields.has(id): active.erase(id)
+	flares = flares.filter(func(row): return row[1]>clock)
+	var count := 0
 	for f in fields.values():
-		if not materials.has(f.type): continue
-		var surface:MeshInstance3D = active.get(f.id)
-		if not surface:
-			if unused.is_empty(): continue
-			surface = unused.pop_back()
-			active[f.id] = surface
-		var pos:Vector3 = f.pos+Vector3.UP*(0.058+0.002*(f.id%9))
-		if not surface.mesh or surface.position.distance_squared_to(pos)>0.01:
-			surface.position = pos
-			surface.scale = Vector3.ONE*f.radius
-			surface.mesh = _footprint(f,terrain)
-			anchors[f.id] = _anchors(f,terrain)
-		if surface.material_override==materials[R.GREASE] and f.type==R.INFERNO:
-			ignite.call(f.pos,f.radius)
-		surface.material_override = materials[f.type]
+		if f.type>=R.GROUND_TYPES or f.type in [R.FIRE_WAVE,R.MARK] or active.size()>limit: continue
+		var patch:Patch = active.get(f.id)
+		var fresh := patch==null
+		if fresh:
+			patch = Patch.new()
+			patch.type = f.type
+			patch.radius = f.radius*0.35
+			active[f.id] = patch
+		if fresh or patch.pos.distance_squared_to(f.pos)>0.01: _settle(patch,f,terrain)
+		# Spread into place instead of popping in at full size.
+		patch.radius = move_toward(patch.radius,f.radius,dt*maxf(4.0,f.radius*6.0))
+		if patch.type in [R.GREASE,R.SYRUP] and f.type==R.INFERNO and not flares.any(func(row): return row[0].distance_squared_to(f.pos)<12):
+			flares.append([f.pos,clock+0.3])
+			ignite.call(f.pos,f.radius*1.6)
+		patch.type = f.type
+		var flags := 0
+		if f.type in [R.INFERNO,R.LAVA]: flags |= BURNING
+		if f.type==R.GAS: flags |= GAS
+		if f.get("live",f.get("charge",0.0)>0 and f.get("fuse",0.0)<=0): flags |= LIVE
+		var height:float = 0.05+0.003*(f.type%8)+(0.09 if f.type==R.GAS else 0.0)
+		for fill in 2:
+			var basis := patch.slope*Basis.from_scale(Vector3(patch.radius,1,patch.radius))
+			multimesh.set_instance_transform(count,Transform3D(basis,patch.pos+Vector3.UP*(height+0.012*fill)))
+			multimesh.set_instance_custom_data(count,Color(RAMP.get(f.type,f.type),flags if fill else flags|OUTLINE,patch.radius,0))
+			count += 1
+	multimesh.visible_instance_count = count

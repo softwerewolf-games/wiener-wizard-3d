@@ -2,26 +2,64 @@ extends Node3D
 
 const Grounds = preload("res://arena/grounds.gd")
 const Paint = preload("res://arena/paint.gd")
+const Tiles = preload("res://arena/tiles.gd")
+const Blocks = preload("res://arena/blocks.gd")
+const Scenery = preload("res://arena/scenery.gd")
 const UP := Vector3.UP
-const LEMON := Color("ffe868")
 const WALLS := 128
-const LONG_TRACK := Vector4(Grounds.SPOKE,29,19,3.55) # angle, radius, half-length, height
-const SHORT_TRACK := Vector4(1.16,24,8,1.95)
+const HAZE := Color("e3b57c")
+const PAD_LIFT := 23.0
+# High strikers lob a wizard from the midway onto a hilltop.
+const STRIKERS := [
+	[Vector3(-44,0,-8),Grounds.BIG_TOP,Vector3(-14,0,8)],
+	[Vector3(26,0,-34),Grounds.BIG_WHEEL,Vector3(-14,0,6)],
+	[Vector3(12,0,40),Grounds.COASTER,Vector3(18,0,2)],
+	[Vector3(-36,0,28),Grounds.HELTER,Vector3(12,0,6)],
+]
+const STRIKER_REACH := 2.4
 
 var grounds := Grounds.new()
 var art := Paint.new()
 var solid := StaticBody3D.new()
+var paint := ShaderMaterial.new()
 var lights: MultiMeshInstance3D
+var pads: Array[Vector3] = []
+var scenery: Node3D
 var timer := 0.0
+var jump_frames := Grounds.kicker_frames()
 
 func _ready():
+	var tiles := Tiles.build()
+	paint.shader = preload("res://arena/prop.gdshader")
+	art.material = paint
 	_dusk()
 	solid.name = "Midway"
 	solid.collision_layer = 1
 	solid.collision_mask = 2
 	add_child(solid)
-	_court()
-	_routes()
+	_land(tiles)
+	_fence()
+	_kickers()
+	_strikers()
+	_springs()
+	_ink()
+	scenery = Scenery.new()
+	add_child(scenery)
+	scenery.build(self)
+
+# A screen-filling quad, drawn first among transparent things so spells and
+# warnings stay clear of it.
+func _ink():
+	var lines := ShaderMaterial.new()
+	lines.shader = preload("res://arena/ink.gdshader")
+	lines.render_priority = Material.RENDER_PRIORITY_MIN
+	var screen := MeshInstance3D.new()
+	screen.name = "Ink"
+	screen.mesh = QuadMesh.new()
+	screen.material_override = lines
+	screen.custom_aabb = AABB(Vector3.ONE*-1000,Vector3.ONE*2000)
+	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(screen)
 
 func _process(dt: float):
 	timer += dt
@@ -30,20 +68,38 @@ func _process(dt: float):
 func _dusk():
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
+	var backdrop := ShaderMaterial.new()
+	backdrop.shader = preload("res://arena/sky.gdshader")
+	backdrop.set_shader_parameter("haze",HAZE)
+	env.sky.sky_material = backdrop
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	# Leave headroom for the spell ramps and white enemy tells.
-	env.background_color = Color("384469")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("abb5e3")
-	env.ambient_light_energy = 0.48
+	env.ambient_light_color = Color("a9a6e8")
+	env.ambient_light_energy = 0.50
+	# Haze hides the far hills and gives each landmark a clean silhouette.
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = HAZE
+	env.fog_sky_affect = 0.0
+	env.fog_depth_begin = 95
+	env.fog_depth_end = 470
+	env.fog_depth_curve = 1.0
+	env.fog_density = 0.55
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.54
-	sun.rotation_degrees = Vector3(-49,-38,0)
+	sun.light_color = Color("ffe0a6")
+	sun.light_energy = 0.68
+	sun.rotation_degrees = Vector3(-43,-38,0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 76
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# One zone. With two, tall stands behind the camera dropped out of the near
+	# one and their shadows were cut along the seam.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_normal_bias = 1.4
 	add_child(sun)
 
@@ -57,127 +113,190 @@ func _collider(owner_node: Node3D, shape: Shape3D, pos := Vector3.ZERO, angle :=
 	c.rotation.y = angle
 	owner_node.add_child(c)
 
-func _court():
+func _land(tiles:Texture2DArray):
+	var floor_paint := ShaderMaterial.new()
+	floor_paint.shader = preload("res://arena/ground.gdshader")
+	var spots:Array[Vector4] = []
+	var grass:Array[Color] = []
+	var paths:Array[Vector4] = []
+	for i in Grounds.STANDS.size():
+		var stand:Dictionary = Grounds.STANDS[i]
+		spots.append(Vector4(stand.at.x,stand.at.z,stand.spread,0))
+		grass.append(stand.grass)
+	# Trodden paths: plaza to the four stands, then out to the ring road.
+	for i in 4: paths.append(Vector4(0,0,spots[i].x,spots[i].y))
+	for angle in [2.75,1.05,-0.45,-1.75]:
+		var out := _rad(angle)
+		paths.append(Vector4(out.x*30,out.z*30,out.x*Grounds.RING,out.z*Grounds.RING))
+	floor_paint.set_shader_parameter("stands",spots)
+	floor_paint.set_shader_parameter("grass",grass.map(func(c): return Vector3(c.r,c.g,c.b)))
+	floor_paint.set_shader_parameter("paths",paths)
+	floor_paint.set_shader_parameter("ring",Vector2(Grounds.RING,Grounds.RING_HALF))
+	floor_paint.set_shader_parameter("plaza",Grounds.PLAZA)
 	var ground := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("242940")
-	mat.roughness = 1.0
-	ground.mesh = grounds.build()
-	solid.add_child(grounds.collider())
-	ground.material_override = mat
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(620,620)
+	ground.mesh = plane
+	ground.material_override = floor_paint
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
+	var wood := ShaderMaterial.new()
+	wood.shader = preload("res://arena/block.gdshader")
+	var blocks := MeshInstance3D.new()
+	blocks.name = "Stands"
+	blocks.mesh = Blocks.new().build(grounds.pieces)
+	blocks.material_override = wood
+	add_child(blocks)
+	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tiles)
+	# Drawn after the wizards, so only visible arena pixels are marked for ink.
+	for material in [floor_paint,wood,paint]: material.render_priority = 1
+	for entry in grounds.colliders():
+		var node := CollisionShape3D.new()
+		node.shape = entry[0]
+		node.transform = entry[1]
+		solid.add_child(node)
+
+func _fence():
 	var guard := BoxShape3D.new()
 	var fence := Grounds.RADIUS+0.5
-	guard.size = Vector3(2*fence*tan(PI/WALLS),48,1)
+	var width := 2*fence*tan(PI/WALLS)
+	guard.size = Vector3(width,72,1)
 	for i in WALLS:
 		var a := TAU*i/WALLS
-		_collider(solid,guard,_rad(a)*fence+UP*22,a)
+		_collider(solid,guard,_rad(a)*fence+UP*32,a)
 		art.place(_rad(a)*fence,a)
-		art.box(UP*0.52,Vector3(guard.size.x,1.04,1),Color("484c52"))
-	art.flush(self,"Boundary")
+		var board:Color = [Color("d8432f"),Color("f2d79a"),Color("139aa6"),Color("f2d79a")][i%4]
+		art.box(UP*0.7,Vector3(width,3.4,0.5),board)
+		art.box(UP*2.5,Vector3(width,0.3,0.8),Color("2b1a2e"))
+	art.flush(self,"Boundary",false)
 
-func _routes():
-	var faces := PackedVector3Array()
-	for i in 3:
-		_track(faces,TAU*i/3,LONG_TRACK)
-		_track(faces,TAU*i/3,SHORT_TRACK)
-	var track := ConcavePolygonShape3D.new()
-	track.set_faces(faces)
-	_collider(solid,track)
-	art.flush(self,"Raceways")
-	var pads: Array[Vector3] = []
-	for i in 3:
-		pads.append(_rad(TAU*i/3+SHORT_TRACK.x)*14.2)
-		pads.append(_rad(TAU*i/3+LONG_TRACK.x)*41)
-		pads.append(_rad(TAU*i/3+SHORT_TRACK.x)*36)
-	for ring in 4:
-		var count := 6 if ring==0 else 12
-		for i in count:
-			var angle := Grounds.SPOKE+TAU*i/count
-			pads.append(_rad(angle)*(Grounds.FIRST_LOOP+ring*Grounds.LOOP_STEP))
-	for p in pads: _pad(p)
-	_pad_mesh()
-	_repeat("Springs",pads)
+# Surface height for systems that move on XZ without a physics body.
+func ground_height(pos: Vector3) -> float:
+	return grounds.height(pos)
+
+func _kickers():
+	for frame in jump_frames:
+		_lip(frame)
+		art.frame = frame
+		# Painted chevrons point at the lip and read from down the road.
+		for k in 3:
+			var along := 3.5+k*4.6
+			for side in [-1,1]:
+				var a := _on_kick(0,along+2.6)
+				var b := _on_kick(side*3.6,along)
+				var c := _on_kick(side*3.6,along+1.5)
+				var d := _on_kick(0,along+4.1)
+				if side<0: art.quad(a,d,c,b,Color("ffd02b"))
+				else: art.quad(a,b,c,d,Color("ffd02b"))
+	art.flush(self,"Jump ramps",false)
+
+func _on_kick(side:float, along:float) -> Vector3:
+	return Vector3(side,along*Grounds.KICK_HEIGHT/Grounds.KICK_LENGTH+0.09,-along)
+
+# The controller hugs the floor, so a sprung lip supplies the take-off and
+# gives back the speed lost on the climb. Faster approaches fly further.
+func _lip(frame:Transform3D):
+	var area := _trigger()
+	var box := BoxShape3D.new()
+	box.size = Vector3(Grounds.KICK_HALF*2+1,3,2.4)
+	_collider(area,box)
+	area.transform = frame*Transform3D(Basis.IDENTITY,Vector3(0,Grounds.KICK_HEIGHT+0.8,-Grounds.KICK_LENGTH+1.0))
+	var forward := -frame.basis.z
+	area.body_entered.connect(func(body):
+		if not _is_wizard(body): return
+		var speed:float = body.velocity.dot(forward)
+		if speed<5: return
+		body.velocity += forward*maxf(0,30-speed)
+		body.velocity.y = clampf(speed*0.6,17,26))
+	add_child(area)
+
+func _trigger() -> Area3D:
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	return area
+
+func _is_wizard(body:Node3D) -> bool:
+	return body is CharacterBody3D and body.is_in_group("wizard")
+
+func _strikers():
+	for i in STRIKERS.size():
+		var from:Vector3 = STRIKERS[i][0]
+		var to:Vector3 = Grounds.stand(STRIKERS[i][1])*STRIKERS[i][2]
+		from.y = ground_height(from)
+		to.y = ground_height(to)
+		var area := _trigger()
+		var shape := CylinderShape3D.new()
+		shape.radius = STRIKER_REACH
+		shape.height = 1.2
+		_collider(area,shape,UP*0.4)
+		area.position = from
+		area.body_entered.connect(func(body):
+			if _is_wizard(body): body.velocity = lob(body.position,to))
+		add_child(area)
+		# The tower stands behind the plate, facing the hill it aims for.
+		var hue:Color = [Color("d8432f"),Color("139aa6"),Color("f0a41c"),Color("8b43b0")][i]
+		art.place(from,atan2(from.x-to.x,from.z-to.z))
+		art.pipe(-UP*0.5,UP*0.16,STRIKER_REACH+0.4,Color("2b1a2e"),12)
+		art.pipe(UP*0.1,UP*0.3,STRIKER_REACH,hue,12)
+		art.pipe(UP*0.25,UP*0.36,1.1,Color("ffe9a8"),12)
+		var post := Vector3(0,0,4.2)
+		art.box(post+UP*6.5,Vector3(1.7,14,0.7),hue)
+		for rung in 9:
+			art.box(post+Vector3(0,1.6+rung*1.25,-0.4),Vector3(1.1,0.55,0.15),Color("ffe9a8") if rung%2 else Color("34203a"))
+		art.box(post+UP*13.6,Vector3(3.2,0.8,1.1),Color("34203a"))
+		art.oval(post+UP*14.9,Vector3.ONE*1.15,Color("ffd02b"),8,5)
+		var tower := BoxShape3D.new()
+		tower.size = Vector3(1.8,14,1)
+		var spot := art.frame*post
+		_collider(solid,tower,spot+UP*6.5,atan2(from.x-to.x,from.z-to.z))
+	art.flush(self,"High strikers")
+
+# Launch velocity that lands on the target under the controller's gravity.
+static func lob(from:Vector3, to:Vector3) -> Vector3:
+	const GRAVITY := 26.0
+	var flat := Vector3(to.x-from.x,0,to.z-from.z)
+	var seconds := clampf(flat.length()/33.0,2.6,3.6)
+	return flat/seconds+UP*((to.y-from.y+0.6)/seconds+GRAVITY*0.5*seconds)
+
+func _springs():
+	for i in 4: pads.append(_rad(PI/4+TAU*i/4+0.62)*20)
+	# Beside walls that a ramp does not serve, then between ring ramps.
+	for spot in [Vector3(10,0,-135),Vector3(38,0,-138),Vector3(64,0,-60),Vector3(74,0,18),Vector3(-90,0,-6),
+			Vector3(-62,0,84),Vector3(-34,0,150),Vector3(66,0,148),Vector3(92,0,68),Vector3(-190,0,22)]:
+		pads.append(spot)
+	for i in Grounds.KICKERS: pads.append(_rad(Grounds.KICKER_START+TAU*(i+0.55)/Grounds.KICKERS)*(Grounds.RING+13))
+	for i in pads.size():
+		pads[i].y = ground_height(pads[i])
+		var area := _trigger()
+		area.position = pads[i]
+		var shape := CylinderShape3D.new()
+		shape.radius = 1.8
+		shape.height = 0.62
+		_collider(area,shape,UP*0.22)
+		area.body_entered.connect(_launch)
+		add_child(area)
+	art.pipe(-UP*0.3,UP*0.1,2.05,Color("2b1a2e"),12)
+	art.pipe(-UP*0.04,UP*0.16,1.75,Color("19c9bd"),12)
+	_repeat("Springs")
 	for i in 8:
 		var d := _rad(TAU*i/8)
-		var h := UP*(0.3 if i%2 else 0.0)
-		art.oval(d*1.85+h,Vector3(0.10,0.19,0.10),LEMON,5,2)
-	lights = _repeat("Sparks",pads)
+		art.oval(d*1.85+UP*(0.3 if i%2 else 0.0),Vector3(0.12,0.19,0.12),Color("ffe04a"),4,2)
+	lights = _repeat("Sparks")
 
-func _repeat(label:String,positions:Array[Vector3]) -> MultiMeshInstance3D:
+func _repeat(label:String) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
 	node.name = label
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = art.bake()
-	batch.instance_count = positions.size()
-	for i in positions.size():
-		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,positions[i]))
+	batch.instance_count = pads.size()
+	for i in pads.size():
+		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,pads[i]))
 	node.multimesh = batch
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
 
-# Fast height estimate for systems that move on XZ without a physics body.
-func ground_height(pos: Vector3) -> float:
-	var radius := Vector2(pos.x,pos.z).length()
-	if radius>Grounds.FIRST_LOOP: return grounds.height(pos)
-	if radius<18 or radius>38: return 0.0
-	var angle := atan2(pos.x,pos.z)
-	for track: Vector4 in [LONG_TRACK, SHORT_TRACK]:
-		var arc := absf(wrapf(angle-track.x,-PI/3,PI/3))*track.y
-		if arc>=track.z: continue
-		var side := maxf(0.0,absf(radius-track.y)-2.6)
-		var plateau := maxf(0.0,track.w-side/1.72)
-		return plateau*minf(1.0,(1.0-arc/track.z)*1.55)
-	return 0.0
-
-# Curved tabletop jumps with banked shoulders. The same vertices generate
-# the visual mesh and walkable surface so all four sides are approachable.
-func _track(faces: PackedVector3Array, sector: float, track: Vector4):
-	var center := sector+track.x
-	var radius := track.y
-	var half := track.z
-	var height := track.w
-	var widths: Array[float] = [-2.6-height*1.72,-2.6,-2.35,-2.06,-1.96,1.96,2.06,2.35,2.6,2.6+height*1.72]
-	var steps := 32 if half>10 else 16
-	var prev := PackedVector3Array()
-	for i in steps+1:
-		var f := 2.0*i/steps-1.0
-		var d := _rad(center+f*half/radius)
-		var y := height*clampf((1.0-absf(f))*1.55,0,1)+0.008
-		var row := PackedVector3Array()
-		for j in widths.size():
-			var edge := j==0 or j==widths.size()-1
-			var pos := d*(radius+widths[j])+UP*(-0.02 if edge or i==0 or i==steps else y)
-			row.append(pos)
-			if i==0 or j==0: continue
-			var paint := Color("636580") if j in [1,9] else Color("454968")
-			var a := prev[j-1]
-			var b := prev[j]
-			var c := row[j-1]
-			art.tri(a,b,pos,paint)
-			art.tri(a,pos,c,paint)
-			faces.append_array(PackedVector3Array([a,pos,b,a,c,pos]))
-		prev = row
-
-func _pad(p: Vector3):
-	var area := Area3D.new()
-	area.position = p
-	area.collision_layer = 0
-	area.collision_mask = 2
-	var shape := CylinderShape3D.new()
-	shape.radius = 1.8
-	shape.height = 0.62
-	_collider(area,shape,UP*0.22)
-	area.body_entered.connect(_launch)
-	add_child(area)
-
-func _pad_mesh():
-	art.place()
-	art.pipe(-UP*0.04,UP*0.12,1.8,Color("32c6b9"),24)
-
 func _launch(body: Node3D):
-	if body is CharacterBody3D and body.is_in_group("wizard"):
-		body.velocity.y = 23.0
+	if _is_wizard(body): body.velocity.y = PAD_LIFT

@@ -66,9 +66,9 @@ Progress saves locally in `user://progress.cfg`. Co-op shares kills, environment
 
 ## First run
 
-Move with **WASD** and turn the camera with the mouse. All equipped spells cast automatically. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
 
-The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can fuse into a master spell. Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
+The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
 Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
 
@@ -76,18 +76,61 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 
 | Cast | Result |
 |---|---|
-| Fryer Grease → Chili Blast | Ignite the slick and burn the crowd |
-| Hotdog Water → Shock Mustard | Each soaked target takes triple lightning damage and dries off |
-| Hotdog Water → Snow Cone | A longer freeze |
-| Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
-| Expired Kraut | Poison gas that lingers on the ground |
-| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage |
+| Fryer Grease → Chili Blast | Light the slick. Fire creeps through every linked puddle and burns greasy enemies twice as hot |
+| Squeeze Bottle → Chili Blast | Syrup slows a crowd to a crawl, then burns too, slower and cooler than grease |
+| Hotdog Water → Shock Mustard | Current runs through every linked puddle, roots enemies and hits three times as hard while they are soaked |
+| Hotdog Water on fire | Puts it out. Soaked enemies steam dry before they catch, and fire boils water away |
+| Hotdog Water → Snow Cone | Water turns to ice, and soaked enemies stay cold longer |
+| Snow Cone → Pretzel Bite | Shatter frozen enemies. Chilled ones take double damage. Encased ones take triple and throw shards into the crowd |
+| Expired Kraut | Acid that corrodes and soaks enemies, eats other liquids and gives off poison. It conducts Shock Mustard, which makes it fume faster |
+| Nacho Pump | Molten cheese. It lights grease on contact and burns straight through a soaking. Water, acid and snow set it |
+| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
-**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too. Each strike also sends a charge into the ground.
+
+### Tiers
+
+Two matching spells merge into a higher tier. Tier 2 melee swings cover both flanks and tier 3 Chili Blasts hit a wider area. Tier 5 changes how a spell works. For example, Hotdog Water floods the area, Fryer Grease keeps seeping, Shock Mustard strikes 14 enemies, Snow Cone and Ice Strike leave a sheet of ice, Pinball Pretzel hits up to 24 times and Blood Price is free while you are badly hurt.
+
+Some spells carry the ground with them. Condiment Cart squirts whatever puddle it stands in, Croissant trails it, and Meat Grinder drinks it up and flings it around. If the grinder crosses fire, everything it catches burns. Busted Keg keeps flowing after it lands.
+
+### Master spells
+
+Fusing two tier 5 spells frees a slot and replaces both with one bigger effect.
+
+- **Triple Fried** pours grease and lights it. **Shatter Platter** freezes a crowd solid and smashes it. If either kills something, it jumps to the next crowd, up to three bursts.
+- **Mustard Monsoon** floods a crowd and electrifies it, then always splits into two more along a live stream of brine.
+- **Frankensausage** drops a giant grinder that pulls enemies in and turns fresh blood into biting sausages.
+- **Rotten Candy** bounces through a crowd and coats it. Coated enemies pop into smaller candies when they die.
+- **Dijon Dynamo** sends out three rings that trade lightning, burst and send smaller rings onward.
+
+### Enemies
+
+- **Spitters** leave a little acid where their shot lands, and a hit corrodes you for a moment.
+- **Bill** lunges when you are more than 15 metres away. Up close he raises a sheet of flame behind him that rolls over the arena. Stand in a gap or jump it. It sets you alight if it hits.
+- **The Cook** keeps his distance and throws five spatulas. He leaps at anyone far away, and sometimes at closer range. A ring marks where he will land, so move out of it or jump.
+
+Ice can hold a boss for at most 0.4 seconds out of every second.
+
+### Ground
+
+Splashes land as several small puddles. Puddles that touch are linked, and a charge jumps from one to the next, losing a little strength each time. Aim Shock Mustard at open water to set it off with nobody standing there. Enemies killed while shocked discharge into whatever they fall in. Pouring on the same spot makes a puddle last longer, and different liquids thin or displace each other.
+
+Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's sheet of flame lights fuel everywhere except its gaps.
+
+Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
+
+You can see the same things on every body, wizard or enemy: flames, blue running water, amber grease, yellow lightning and green acid blisters. Pink gum climbs an enemy's legs. Frost whitens a chilled enemy, and a frozen one stands in a block of ice that breaks into pieces when you shatter it.
+
+Bodies leave blood. It conducts poorly, burns briefly, dissolves in other liquids and feeds Blood Sausage. Corroded enemies pass their corrosion on when they die. Blood and fumes give up their space first when the ground is crowded.
+
+Cold slows enemies to a crawl. Keep them cold for about three seconds, less on ice, and they freeze solid for two and a half. Bosses break out four times sooner. Only heavy hits shatter: Pretzel Bite and Pierce, Pinball Pretzel, Croissant, Onion Rings, Tenderizer, Snap Trap, Shish Kebab, Cleave and Chill Cleave. Fire thaws.
+
+Ice stops current and carries you: you keep your speed, slide further and steer less. Fire melts it, and it thaws back into water by itself. Frosted grease and syrup will not light for a few seconds. Bosses lose at most 2% of their health a second to ground and status damage.
 
 Teammates can complete each other's combinations.
 
-The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+The fairground spans 500 metres of flat ground, raised platforms and straight ramps. Four stands surround the plaza: the Big Top at 32 metres, the Big Wheel at 24, and the Coaster and Helter Skelter at 16. Step on a high striker plate beside the plaza to be thrown onto a stand, then hold slide and ride a ramp back down. The Big Top and Big Wheel have side terraces that break the descent into two ramps with a turn between them. Stepping stones link their terraces at the north end. Jump ramps on the outer ring road chain anticlockwise. Star pads give a quick lift anywhere else. Three stands hold a chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 

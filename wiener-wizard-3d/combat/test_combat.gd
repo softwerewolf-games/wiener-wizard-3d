@@ -14,6 +14,7 @@ var kind := "solo"
 var endless := false
 var xp := 0
 var damage := {}
+var scalds := {}
 var wins := 0
 var combat
 var failed := false
@@ -24,11 +25,15 @@ func _initialize():
 func fx(data):
 	combat.effect(data)
 
+func scald(id,amount):
+	scalds[id] = scalds.get(id,0.0)+amount
+
 func boost(id,v):
 	players[id].velocity += v
 
-func hurt(id,d,_knockback=Vector3.ZERO):
+func hurt(id,d,_knockback=Vector3.ZERO) -> bool:
 	damage[id] = damage.get(id,0)+d
+	return true
 
 func award(n):
 	xp += n
@@ -51,9 +56,10 @@ func _reset():
 	elapsed = 0
 	players.clear()
 	damage.clear()
+	scalds.clear()
 	for id in [1,2]:
 		players[id] = {"hp":100.0,"max_hp":100.0,"position":Vector3.ZERO,"velocity":Vector3.ZERO,
-			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD}
+			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD,"ail":0}
 
 func _run():
 	_reset()
@@ -64,7 +70,9 @@ func _run():
 	_reset()
 	_test_spell_fx()
 	_test_impact_layers()
+	_test_status_looks()
 	_test_chain()
+	_test_aimed()
 	_test_discharge()
 	_reset()
 	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -72,21 +80,31 @@ func _run():
 	combat._impact(R.WATER,a.pos,1,1)
 	var old = a.hp
 	combat._chain(players[2],Vector3.UP,a,1,{})
-	_check(old-a.hp==54 and is_equal_approx(b.full-b.hp,14.4) and a.wet==0,"wet shock triple damage & dry chain")
+	_check(old-a.hp==18 and is_equal_approx(b.full-b.hp,14.4) and a.wet>0,"direct strike and dry chain keep a body wet")
+	_settle([a,b],0.5)
+	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
+	_test_water()
+	_test_fire()
+	_test_cold()
+	_test_kraut()
+	_test_cheese()
+	_test_depth()
+	_test_fusion()
+	_test_bosses()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
 	combat._impact(R.FIRE,a.pos,1,1)
-	_check(a.burn>0 and a.hp==a.full-55 and combat.fields.values()[0].type==R.INFERNO,"grease ignition")
+	_check(a.burn>0 and a.hp==a.full-31 and combat.fields.values().all(func(f): return f.type==R.INFERNO),"grease ignition")
 	_check(players[1].velocity.y==18 and players[2].velocity.y==18,"team blast jump")
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.SNOW,a.pos,1,1)
 	combat._enemy_step(a,0.1)
-	_check(a.ice>0 and a.pos==Vector3.ZERO,"freeze")
+	_check(a.ice>0 and a.cube==0,"snow chills")
 	old = a.hp
 	combat._impact(R.FIRE,a.pos,1,2)
-	_check(a.ice==0 and old-a.hp==51,"shatter")
+	_check(a.ice==0 and a.burn>0 and old-a.hp==24,"fire thaws without shattering")
 	_reset()
 	combat._impact(R.GAS,Vector3.ZERO,1,2)
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -102,10 +120,15 @@ func _run():
 	bill.face = 0
 	bill.action = R.WAVE
 	combat._attack(bill)
+	var sheet = combat.fields.values()[0]
+	_check(sheet.pos.z>7 and sheet.radius<R.WALL_STEP,"the sheet rises behind Bill")
+	sheet.radius = 3.0
+	players[1].position = Vector3(3,0,-3)
+	players[2].position = Vector3(10,0,-3)
+	for i in 90: combat._field_step(sheet,1.0/60)
+	_check(not damage.has(1) and damage.get(2)==20,"the sheet hits once and spares its gaps")
+	combat._index_enemies([])
 	players[1].position = Vector3.FORWARD*3
-	players[2].position = Vector3.RIGHT*3
-	combat._field_step(combat.fields.values()[0],2.0/13.0)
-	_check(not damage.has(1) and damage.has(2),"Bill's wave gap")
 	bill.action = R.RUSH
 	combat._attack(bill)
 	combat._enemy_step(bill,0.1)
@@ -117,15 +140,16 @@ func _run():
 	_check(cook.type==R.COOK and cook.final,"final Cook")
 	cook.action = R.FAN
 	combat._attack(cook)
-	_check(combat.shots.size()==7,"spatula volley")
+	_check(combat.shots.size()==5,"spatula volley")
 	players[1].position = cook.pos+Vector3.UP*4
 	players[2].position = cook.pos
 	damage.clear()
-	cook.action = R.SLAM
-	combat._attack(cook)
+	var brute = combat._spawn(R.BRUTE,cook.pos)
+	brute.action = R.SLAM
+	combat._attack(brute)
 	_check(not damage.has(1) and damage.has(2),"jump over ground slam")
-	for action in range(1,7):
-		var enemy = combat._spawn(action-1,Vector3(action,0,2))
+	for action in range(1,8):
+		var enemy = combat._spawn(mini(action-1,R.COOK),Vector3(action,0,2))
 		enemy.action = action
 		enemy.wind = 0.25
 		enemy.ice = 0.4
@@ -134,6 +158,16 @@ func _run():
 		if spell in [R.GREASE,R.GAS]: combat._field(spell,Vector3.ZERO,1)
 	combat.effect(combat.events)
 	combat.parade.draw_frame(0.016)
+	combat.hold()
+	var mover = combat.enemies.values()[0]
+	var stop:Vector3 = mover.pos+Vector3(0.4,0,0)
+	mover.pos = stop
+	combat.draw_between(0.25,0.016)
+	_check(mover.pos==stop and absf(stop.x-mover.stride_pos.x-0.3)<0.001,"frames between ticks blend and leave the simulation alone")
+	mover.pos = stop+Vector3(50,0,0)
+	combat.draw_between(0.25,0.016)
+	_check(mover.stride_pos==mover.pos,"teleports do not blend")
+	mover.pos = stop
 	var packet = combat.snapshot()
 	var replica = Director.new()
 	root.add_child(replica)
@@ -175,7 +209,7 @@ func _stride():
 	for kind in R.SIZE.size():
 		for frames_per_tick in [1,4]:
 			var dt:float = 1.0/(60*frames_per_tick)
-			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"wind":0,"action":R.WALK}
+			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"cube":0,"wind":0,"action":R.WALK}
 			var low := 1.0
 			var high := 1.0
 			crowd.stretch(e,dt)
@@ -188,9 +222,9 @@ func _stride():
 			for frame in 30*frames_per_tick: crowd.stretch(e,dt)
 			_check(crowd.stretch(e,dt)==1.0,"stationary enemy settles")
 			e.pos.z += 0.1
-			e.ice = 1
+			e.cube = 1
 			_check(crowd.stretch(e,dt)==1.0,"frozen enemy stops stretching")
-			e.ice = 0
+			e.cube = 0
 			e.action = R.RUSH
 			e.pos.z += 0.4
 			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
@@ -244,7 +278,7 @@ func _crowd():
 	for e in combat.enemies.values():
 		e.action = R.BITE
 		e.wind = 0.25
-		e.ice = 1
+		e.cube = 1
 	parade.draw_frame(1.0/60)
 	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
 
@@ -268,7 +302,7 @@ func _packed_snapshot():
 	ferment.spell = Book.FERMENT
 	for type in [R.GLOB,R.PAN]:
 		combat._shoot(type,Vector3(231,2,-238),Vector3.LEFT,1,-1)
-	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84)
+	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84).radius = 5.5
 	var summon = combat._make_field(Director.Arsenal.OBJECT+Book.ROT_RANGED,Vector3(-220,0,-90),1,0,4,7)
 	combat._drop(Vector3(-9,1,4),R.HEART,1)
 	var packet = var_to_bytes(combat.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
@@ -298,7 +332,7 @@ func _packed_snapshot():
 	_check(shot_group[2].type==R.GLOB and shot_group[3].type==R.PAN,"enemy projectile tags remain reserved")
 	_check(shot.goal.distance_to(Vector3(253,2.75,-1))<0.03 and shot.vel.dot(Vector3(-5,3,1).normalized())>0.999,"projectile position and direction")
 	var field = replica.fields.values()[0]
-	_check(field.radius==1 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave size, gap and terrain")
+	_check(field.radius==5.5 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave gap, heading and terrain")
 	var ally = replica.fields[summon.id]
 	_check(ally.type==summon.type and ally.goal==summon.pos,"summon ID preserves signed outer park coordinates")
 	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
@@ -373,6 +407,7 @@ func _test_roster():
 			# No lingering burst from the previous cast can satisfy the next check.
 			for peer in [combat,replica]:
 				peer.fields.clear()
+				peer.ground.dirty = true
 				peer.shots.clear()
 				peer.parade.draw_frame(1.0)
 				peer.parade.draw_frame(1.0)
@@ -384,8 +419,7 @@ func _test_roster():
 			var near = combat._spawn(R.BRUTE,Vector3.FORWARD*2)
 			var far = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
 			combat._index_enemies(combat.enemies.values())
-			combat.arsenal.blood.clear()
-			combat.arsenal.on_death(near.pos,elapsed)
+			if index==Book.NECROMANCY: combat.ground.pour(R.BLOOD,near.pos,1.2,1,12)
 			combat._cast_step(1,p,STEP,{})
 			if index==Book.BACKSPLASH:
 				_check(combat.shots.is_empty(),"backsplash waits for damage")
@@ -396,7 +430,7 @@ func _test_roster():
 			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
 			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
 			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
-			if index==Book.NECROMANCY: _check(combat.arsenal.blood.is_empty(),"consume recent death")
+			if index==Book.NECROMANCY: _check(combat.fields.values().all(func(f): return f.type!=R.BLOOD),"spend the blood")
 			host = false
 			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
 			replica.parade.draw_frame(STEP)
@@ -469,6 +503,653 @@ func _test_roster():
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
 
+func _test_aimed():
+	const DT = 1.0/60
+	_reset()
+	var p = players[1]
+	var kit = p.build
+	kit.held = [Vector2i(R.FIRE,1),Vector2i(R.SHOCK,1),Vector2i(R.SNOW,1)]
+	kit.toggle_aim(0)
+	kit.toggle_aim(1)
+	kit.toggle_aim(2)
+	_check(kit.aimed==[0,1],"two aimed spells at most")
+	var near = combat._spawn(R.BRUTE,Vector3.BACK*5)
+	var picked = combat._spawn(R.BRUTE,Vector3(1.05,0,-14))
+	var eye := Vector3(1.05,2.54,0)
+	p.aim = eye.direction_to(combat._center(picked))
+	combat._cast_step(1,p,DT,{"cast":0})
+	_check(combat.shots.size()==1 and combat.shots.values()[0].type==R.SNOW,"aimed spells wait while the automatic one fires")
+	_check(combat.shots.values()[0].vel.z>0,"automatic spell still picks the nearest enemy")
+	combat.shots.clear()
+	combat._cast_step(1,p,DT,{"cast":1})
+	var shot = combat.shots.values()[0]
+	_check(combat.shots.size()==1 and shot.type==R.FIRE and shot.vel.z<0,"first button fires at the crosshair")
+	_check(is_equal_approx(shot.power,1.0) and is_equal_approx(combat.automatic[1][0],Book.cooldown(R.FIRE,1.0)),"aimed power and cooldown match automatic")
+	combat._cast_step(1,p,DT,{"cast":1})
+	_check(combat.shots.size()==1,"holding respects the cooldown")
+	combat._cast_step(1,p,DT,{"cast":2})
+	_check(picked.hp<picked.full and near.hp==near.full,"second button shocks the enemy under the crosshair")
+	# Empty ground: shots land where the crosshair does, shock has nothing to hit.
+	combat.shots.clear()
+	combat.enemies.clear()
+	combat.automatic.clear()
+	p.aim = Vector3(0,-0.3,-1).normalized()
+	combat._cast_step(1,p,DT,{"cast":3})
+	var spot:Vector3 = combat._sight(p).point
+	_check(absf(spot.y)<0.01 and combat.shots.size()==1,"crosshair finds the ground")
+	shot = combat.shots.values()[0]
+	_check(shot.vel.normalized().is_equal_approx((Vector3.UP*1.17).direction_to(spot)),"ground shot flies to the crosshair")
+	_check(combat.automatic[1][1]<=0,"shock without an enemy keeps its cooldown")
+	combat.automatic.clear()
+	kit.held = [Vector2i(Book.STICKY_CONTROL,1)]
+	kit.aimed = [0,-1]
+	var mark = combat._spawn(R.GRUNT,spot+Vector3.RIGHT*3)
+	combat._cast_step(1,p,DT,{"cast":1})
+	_check(mark.goo>0 and combat.automatic[1][0]>0,"area spells land on aimed ground")
+	# Aim follows the spell while slots around it move.
+	kit = Director.Build.new()
+	kit.held = [Vector2i(0,1),Vector2i(1,1),Vector2i(3,1),Vector2i(4,2)]
+	kit.aimed = [2,1]
+	kit.grant(Vector2i(0,1))
+	_check(kit.held[kit.aimed[0]]==Vector2i(3,1) and kit.held[kit.aimed[1]]==Vector2i(1,1),"aim survives another spell merging")
+	kit.grant(Vector2i(1,1))
+	_check(kit.held[kit.aimed[1]]==Vector2i(1,2) and kit.held[kit.aimed[0]]==Vector2i(3,1),"a merged spell stays aimed")
+	kit._drop(kit.aimed[0])
+	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"selling frees its button")
+	kit.aimed = [-1,-1]
+	for spell in [Book.CLEAVE,Book.SKEWER,Book.FRYER,Book.ONION_RING,Book.STORM_RANGED,Book.FLAME_TRAP,Book.SENTRY,Book.SQUEEZE_BOTTLE,Book.FROST_CONTROL,Book.BACKSPLASH,-6]:
+		kit.held = [Vector2i(spell,1)]
+		kit.toggle_aim(0)
+		_check(kit.aimed==[-1,-1],"always automatic "+str(spell))
+	kit.toggle_aim(7)
+	_check(kit.aimed==[-1,-1],"missing slots cannot be aimed")
+	for spell in [Book.OIL_FLASK,Book.FLAME_BEAM,Book.DISCUS,Book.FLAME_BOMB,Book.KINETIC_STRIKE,Book.STICKY_CONTROL,Book.TORNADO,Book.BUSTED_KEG,Book.ROLLER,Book.FERMENT,-4]:
+		_check(Director.Build.aimable(Vector2i(spell,1)),"aimable "+str(spell))
+
+# Run statuses and ground without letting anybody walk or attack.
+func _settle(bodies:Array,time:float):
+	for i in ceili(time*60):
+		combat.step += 1
+		elapsed += 1.0/60
+		for f in combat.fields.values(): combat._field_step(f,1.0/60)
+		for e in bodies:
+			var spot = e.pos
+			e.wait = 9.0
+			e.push = Vector3.ZERO
+			combat._enemy_step(e,1.0/60)
+			e.pos = spot
+		if combat.step%6==0:
+			for id in players: combat.ground.expose(id,players[id])
+
+func _test_water():
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,30)
+	var pool = combat.fields.values()
+	_check(pool.size()==6 and pool.all(func(f): return combat.ground.touching(f).size()>=3),"a splash is several linked puddles")
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,30)
+	_check(combat.fields.size()==6,"pouring again tops up the same puddles")
+	combat.ground.pour(R.WATER,Vector3.RIGHT*7,4.25,1,30)
+	combat.ground.pour(R.WATER,Vector3.LEFT*20,4.25,1,30)
+	var hit = combat._spawn(R.BRUTE,Vector3.ZERO)
+	var linked = combat._spawn(R.BRUTE,Vector3.RIGHT*10)
+	var apart = combat._spawn(R.BRUTE,Vector3.LEFT*20)
+	players[1].position = Vector3.RIGHT*8
+	players[2].position = Vector3(8,2,0)
+	_settle([hit,linked,apart],0.4)
+	_check(hit.wet>0 and linked.wet>0 and scalds.is_empty(),"puddles soak without hurting")
+	combat._chain(players[1],Vector3.UP,hit,1,{hit.id:true,linked.id:true,apart.id:true})
+	_check(linked.hp==linked.full,"the bolt itself stays on its target")
+	_settle([hit,linked,apart],0.1)
+	_check(linked.hp==linked.full,"charge takes time to travel")
+	_settle([hit,linked,apart],0.25)
+	_check(linked.hp<linked.full and linked.shock>0 and apart.hp==apart.full,"charge crosses linked puddles and stops at the gap")
+	_settle([hit,linked,apart],0.8)
+	_check(linked.shock==0 and combat.fields.values().all(func(f): return f.charge<=0),"charge fades")
+	_check(scalds.has(1) and scalds[1]<=16.0 and not scalds.has(2),"live water bites any wizard who is not airborne")
+	var spent = linked.hp
+	_settle([linked],0.5)
+	_check(linked.hp==spent and linked.wet>0,"a drained puddle is safe but still wet")
+	# Aim at open water, or let a shocked body fall into it.
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.FORWARD*12,4.25,1,30)
+	var wader = combat._spawn(R.BRUTE,Vector3(3,0,-12))
+	_settle([wader],0.35)
+	var soaked_hp = wader.hp
+	_check(combat._shock_ground(players[1],Vector3.UP,Vector3.FORWARD*12,1),"aimed bolt grounds in water")
+	_settle([wader],0.4)
+	_check(wader.hp<soaked_hp,"and shocks whoever stands in it")
+	_check(not combat._shock_ground(players[1],Vector3.UP,Vector3.BACK*12,1) and not combat._shock_ground(players[1],Vector3.UP,Vector3.FORWARD*60,1),"dry or distant ground wastes nothing")
+	_settle([wader],1.0)
+	var fallen = combat._spawn(R.GRUNT,Vector3.FORWARD*12)
+	soaked_hp = wader.hp
+	combat.jolt(fallen,1,3,0.3)
+	combat._die(fallen)
+	_settle([wader],0.4)
+	_check(wader.hp<soaked_hp,"a shocked body discharges as it falls")
+	# Mobile rules: water puts out fire and thins other liquids.
+	_reset()
+	var burning = combat._spawn(R.BRUTE,Vector3.ZERO)
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,3.8,1,4)
+	_settle([burning],0.1)
+	_check(burning.burn>0,"burning ground")
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,4)
+	_settle([burning],0.1)
+	_check(burning.burn==0 and burning.wet>0 and combat.fields.values().any(func(f): return f.type==R.WATER),"water puts out fire")
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,1.5,1,5)
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,3)
+	_check(combat.fields.size()==1 and combat.fields.values()[0].type==R.GREASE and is_equal_approx(combat.fields.values()[0].life,2.0),"a shallow splash only thins grease")
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,3)
+	_check(combat.fields.values()[0].type==R.WATER,"a deeper one displaces it")
+	# Bosses take at most 2% of their health a second from statuses.
+	_reset()
+	var bill = combat._spawn(R.BILL,Vector3.ZERO)
+	bill.heat = 5000.0
+	bill.burn = 1.0
+	_settle([bill],1.0)
+	_check(bill.hp>bill.full*0.95 and bill.hp<bill.full,"bosses resist status damage")
+	# A crowded arena keeps the newest puddles and never evicts constructs.
+	_reset()
+	var trap = combat._make_field(Director.Arsenal.OBJECT+Book.KINETIC_TRAP,Vector3.ZERO,1,0,4,60)
+	for i in 60: combat.ground.pour(R.WATER,Vector3((i%8)*12-40,0,floori(i/8.0)*12-40),4.25,1,9)
+	_check(combat.fields.size()==Director.MAX_FIELDS and combat.fields.has(trap.id),"puddle budget holds")
+	# The replica sees which puddles are live.
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,9)
+	combat.ground.electrify(Vector3.ZERO,0.5,1,3)
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	host = false
+	peer.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	_check(peer.fields.values()[0].live,"replicated charge")
+	peer.free()
+	host = true
+
+func _burning() -> Array:
+	return combat.fields.values().filter(func(f): return f.type==R.INFERNO)
+
+func _test_kraut():
+	_reset()
+	players[2].position = Vector3.RIGHT*40
+	combat._impact(R.GAS,Vector3.ZERO,1,1)
+	var acid = combat.fields.values()[0]
+	_check(acid.type==R.ACID and combat.fields.values().all(func(f): return f.type==R.ACID),"kraut leaves acid")
+	var eaten = combat.ground.pour(R.GREASE,Vector3.RIGHT*3.6,1.5,1,5)
+	var body = combat._spawn(R.BRUTE,Vector3.ZERO)
+	body.hp = 900.0
+	_settle([body],2.0)
+	_check(body.toxic>0 and body.wet>0 and body.hp<900,"acid corrodes and soaks")
+	_check(eaten.life<2.8,"acid eats the grease beside it")
+	_check(players[1].ail&32 and scalds[1]>5,"acid burns wizards")
+	_settle([body],1.5)
+	_check(combat.fields.values().any(func(f): return f.type==R.GAS),"acid gives off poison")
+	_check(combat.ground.electrify(Vector3.ZERO,0.5,1,3)>1,"acid conducts")
+	var drops:int = combat.fields.size()
+	combat.ground._drop(R.INFERNO,acid.pos,1.2,1,3)
+	_check(combat.fields.size()==drops,"acid douses fire")
+	# Deaths bleed and pass corrosion on.
+	_reset()
+	var sick = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var near = combat._spawn(R.GRUNT,Vector3.RIGHT*2)
+	var far = combat._spawn(R.GRUNT,Vector3.RIGHT*6)
+	sick.toxic = 2.0
+	sick.venom = 9.0
+	combat._die(sick)
+	_check(near.toxic==1.0 and near.venom==9 and far.toxic==0,"corrosion passes to neighbours")
+	var stain = combat.fields.values().filter(func(f): return f.type==R.BLOOD)
+	_check(stain.size()==1,"bodies leave blood")
+	_check(combat.ground.electrify(Vector3.ZERO,0.2,1,3)==1,"blood conducts")
+	_check(not combat.ground.burn_area(Vector3.ZERO,0.5,1) and stain[0].type==R.INFERNO,"blood burns without a blast jump")
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,2,1,9)
+	combat._bleed(combat._spawn(R.GRUNT,Vector3.ZERO))
+	_check(combat.fields.values().all(func(f): return f.type==R.WATER),"blood dissolves in water")
+	# Stains give way before spells do.
+	_reset()
+	for i in Director.MAX_FIELDS+20: combat.ground._drop(R.GREASE if i<20 else R.BLOOD,Vector3((i%20)*5-50,0,(i/20)*5),1.2,1,12)
+	var newest = combat.ground._drop(R.WATER,Vector3(0,0,-60),1.2,1,12)
+	_check(newest!=null and combat.fields.size()==Director.MAX_FIELDS and combat.fields.values().filter(func(f): return f.type==R.GREASE).size()==20,"blood makes room for spells")
+
+func _ground(type:int) -> Array:
+	return combat.fields.values().filter(func(f): return f.type==type)
+
+# Cast one spell at one tier into a small crowd and let it play out.
+func _demo(spell:int,tier:int,seconds:float,before:=Callable()) -> Array:
+	_reset()
+	elapsed = 50
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	var p = players[1]
+	p.build.held = [Vector2i(spell,tier)]
+	p.velocity = Vector3.RIGHT*6
+	var crowd := []
+	for at in [Vector3(0,0,-4),Vector3(1.5,0,-5),Vector3(-1.5,0,-7),Vector3(0,0,-13),Vector3(0,0,4)]:
+		var e = combat._spawn(R.BRUTE,at)
+		e.hp = 5000.0
+		e.full = 5000.0
+		e.wait = 99.0
+		crowd.append(e)
+	if spell==Book.NECROMANCY: combat.ground.pour(R.BLOOD,Vector3.FORWARD*2,1.5,1,12)
+	if before.is_valid(): before.call()
+	combat._index_enemies(crowd)
+	combat._cast_step(1,p,1.0/60,{})
+	p.build.held = []
+	if spell==Book.BACKSPLASH:
+		p.build.held = [Vector2i(spell,tier)]
+		combat.arsenal.on_hurt(combat,1,p)
+	for i in ceili(seconds*60):
+		elapsed += 1.0/60
+		combat.tick(1.0/60,{})
+	return crowd
+
+func _loss(crowd:Array) -> float:
+	return crowd.reduce(func(sum,e): return sum+e.full-e.hp,0.0)
+
+func _test_depth():
+	for index in Book.SPELLS.size():
+		var low := _loss(_demo(index,1,2.5))
+		var high := _loss(_demo(index,5,2.5))
+		if index not in [Book.GRISTLE_TANK,Book.FROST_CONTROL,Book.SQUEEZE_BOTTLE,Book.BUSTED_KEG]:
+			_check(high>low,"tier 5 outdoes tier 1: %s %d %d" % [Book.SPELLS[index].id,low,high])
+		_check(combat.arsenal.tier==1,"tier does not leak "+Book.SPELLS[index].id)
+	# Spells that leave ground behind.
+	for row in [[Book.FLAME_BOMB,R.INFERNO],[Book.ROT_BOMB,R.GAS],[Book.TIDE_BOUNCE,R.WATER],[Book.GRISTLE_ON_HIT,R.BLOOD],
+			[Book.ROT_RANGED,R.ACID],[Book.FERMENT,R.ACID],[Book.BUSTED_KEG,R.WATER],[Book.NACHO_PUMP,R.LAVA],[Book.SQUEEZE_BOTTLE,R.SYRUP]]:
+		_demo(row[0],1,1.6)
+		_check(not _ground(row[1]).is_empty(),"leaves ground "+Book.SPELLS[row[0]].id)
+	for row in [[Book.SNOWBALL,R.ICE],[Book.FROST_STRIKE,R.ICE],[Book.FROST_CONTROL,R.ICE],[Book.FLAME_SWEEP,R.INFERNO],[Book.FIREBOLT,R.INFERNO]]:
+		_demo(row[0],5,0.8)
+		_check(not _ground(row[1]).is_empty(),"top tier leaves ground "+Book.SPELLS[row[0]].id)
+	# Spells that carry ground with them.
+	_demo(Book.SENTRY,1,1.5,func():
+		combat.ground.pour(R.WATER,Vector3.FORWARD*3,1.5,1,20)
+		for e in combat.enemies.values(): e.pos = Vector3.FORWARD*(10+e.id))
+	_check(_ground(R.WATER).any(func(f): return f.pos.z<-6),"cart squirts its puddle")
+	_demo(Book.DISCUS,1,1.4,func(): combat.ground.pour(R.GREASE,Vector3.FORWARD*2,1.9,1,20))
+	_check(_ground(R.GREASE).size()>1,"croissant trails grease")
+	_demo(Book.TORNADO,1,2.0,func(): combat.ground.pour(R.ACID,Vector3.FORWARD*4,2.5,1,20))
+	_check(_ground(R.ACID).any(func(f): return absf(f.pos.x)>3.0),"grinder flings acid")
+	var caught := _demo(Book.TORNADO,1,1.0,func(): combat.ground.pour(R.INFERNO,Vector3.FORWARD*4,1.9,1,20))
+	_check(caught[2].burn>0,"grinder carries fire")
+	# A keg keeps running and stops between waves.
+	_demo(Book.BUSTED_KEG,1,7.0)
+	_check(_ground(R.WATER).size()>3,"keg keeps flowing")
+	combat.ground.reset()
+	_check(combat.ground.seeps.is_empty(),"springs stop between waves")
+	# Kraut plague.
+	_reset()
+	players[1].build.held = [Vector2i(Book.ACID_SPRAY,5)]
+	var sick = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var near = combat._spawn(R.GRUNT,Vector3.RIGHT*2)
+	sick.toxic = 0.5
+	combat._die(sick)
+	_check(near.toxic==0.5,"top kraut passes everything on")
+	_demo(Book.FLAME_DEPLOYABLE,1,0.1)
+	for i in 4:
+		combat.automatic.clear()
+		players[1].build.held = [Vector2i(Book.FLAME_DEPLOYABLE,1)]
+		combat._cast_step(1,players[1],0.1,{})
+	_check(_ground(Director.Arsenal.OBJECT+Book.FLAME_DEPLOYABLE).size()==3,"three pots at most")
+
+func _step(seconds:float):
+	for i in ceili(seconds*60):
+		elapsed += 1.0/60
+		combat.tick(1.0/60,{})
+
+# A tight pack in front of the wizard and a second one within a leap of it.
+func _packs(recipe:int,hp:float) -> Array:
+	_reset()
+	elapsed = 50
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	var mobs := []
+	for at in [Vector3(0,0,-9),Vector3(2,0,-9),Vector3(-2,0,-9),Vector3(1,0,-22),Vector3(-1,0,-22)]:
+		var e = combat._spawn(R.GRUNT,at)
+		e.hp = hp
+		e.full = hp
+		e.wait = 99.0
+		mobs.append(e)
+	combat._index_enemies(mobs)
+	players[1].build.held = [Vector2i(-1-recipe,5)]
+	combat._cast_step(1,players[1],1.0/60,{})
+	players[1].build.held = []
+	return mobs
+
+func _parts(spell:int) -> Array:
+	return _ground(Director.Arsenal.OBJECT+spell).filter(func(f): return f.has("fused"))
+
+func _test_fusion():
+	const Fusion = Director.Fusion
+	# Primed first, set off a moment later, and only a kill carries it on.
+	for row in [[Fusion.TRIPLE,"oil"],[Fusion.MONSOON,"wet"],[Fusion.PLATTER,"cube"]]:
+		var crowd := _packs(row[0],5000.0)
+		_step(0.1)
+		_check(crowd[0][row[1]]>0 and crowd[0].hp==5000,"fusion primes first "+row[1])
+		_step(0.4)
+		_check(crowd[0].hp<5000,"fusion goes off "+row[1])
+		_step(0.6)
+		_check((crowd[3].hp<5000)==(row[0]==Fusion.MONSOON),"survivors stop the chain "+row[1])
+		crowd = _packs(row[0],60.0)
+		_step(1.2)
+		_check(crowd.all(func(e): return e.hp<=0),"a kill carries the chain "+row[1])
+		_check(combat.fusion.longest==2,"second burst counted "+row[1])
+		_step(3)
+		_check(combat.fusion.reactions.is_empty() and combat.arsenal.tier==1,"chain settles "+row[1])
+	# A chain never runs past three bursts.
+	_packs(Fusion.TRIPLE,20.0)
+	for i in 6:
+		var e = combat._spawn(R.GRUNT,Vector3(0,0,-35-i*12))
+		e.hp = 20.0
+		e.wait = 99.0
+	_step(4)
+	_check(combat.fusion.longest==3,"three bursts at most %d" % combat.fusion.longest)
+	# Frankensausage: one grinder, fed by blood, launching biters.
+	var meat := _packs(Fusion.SAUSAGE,5000.0)
+	combat.fusion.cast(1,players[1],Fusion.SAUSAGE,Vector3.ZERO,1.0)
+	_check(_parts(Book.TORNADO).size()==1,"one grinder at a time")
+	_step(1.05)
+	_check(_parts(Book.NECROMANCY).size()==2 and _parts(Book.TORNADO)[0].fuel==0,"two sausages from stock %d" % _parts(Book.NECROMANCY).size())
+	combat.ground.pour(R.BLOOD,meat[0].pos,1.5,1,12)
+	_step(0.6)
+	_check(_parts(Book.NECROMANCY).any(func(f): return f.age<0.6),"blood makes another")
+	_check(meat[0].hp<5000,"grinder hurts")
+	_step(8)
+	_check(_parts(Book.TORNADO).is_empty() and _parts(Book.NECROMANCY).is_empty(),"grinder and sausages end")
+	# Rotten Candy: coats, then the fallen split.
+	var sweets := _packs(Fusion.CANDY,5000.0)
+	_step(0.6)
+	_check(sweets.any(func(e): return e.candy==0 and e.toxic>0 and e.goo>0),"candy coats")
+	for e in sweets: if e.candy==0: e.hp = 0
+	_step(0.5)
+	_check(_parts(Book.STICKY_BOUNCE).any(func(f): return f.gen==1),"fallen pop into candies")
+	for i in 40: combat.fusion._toss(1,Vector3.ZERO,Vector3.RIGHT,1.0,0)
+	_check(_parts(Book.STICKY_BOUNCE).size()==Fusion.MAX_CANDIES,"candy cap")
+	_step(5)
+	# Dijon Dynamo: three rings orbit, land, link up and send smaller ones on.
+	var linked := _packs(Fusion.DYNAMO,5000.0)
+	_check(_parts(Book.ONION_RING).size()==3,"three rings")
+	_check(not combat.fusion.cast(1,players[1],Fusion.DYNAMO,Vector3.ZERO,1.0),"one set of rings at a time")
+	_step(1.6)
+	_check(linked[0].shock>0 and linked[0].hp<5000,"rings trade lightning")
+	_step(1.5)
+	_check(_parts(Book.ONION_RING).any(func(f): return f.gen==1),"rings leap on")
+	# Clients see every part through the ordinary construct records.
+	_packs(Fusion.DYNAMO,5000.0)
+	combat.fusion.cast(1,players[1],Fusion.SAUSAGE,Vector3.RIGHT*5,1.0)
+	combat.fusion.cast(1,players[1],Fusion.CANDY,Vector3.RIGHT*5,1.0)
+	var data = combat.snapshot()
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	host = false
+	peer.apply_snapshot(data)
+	host = true
+	for f in combat.fields.values():
+		if f.has("fused"): _check(peer.fields.has(f.id) and peer.fields[f.id].type==f.type and absf(peer.fields[f.id].radius-f.radius)<0.01,"peer sees fused part")
+	peer.free()
+	# The owner leaving ends it.
+	players[1].hp = 0.0
+	_step(0.1)
+	_check(_parts(Book.TORNADO).is_empty() and _parts(Book.ONION_RING).is_empty(),"parts end with their owner")
+
+func _boss(type:int,far:float):
+	_reset()
+	elapsed = 50
+	players[2].hp = 0.0
+	players[1].position = Vector3.FORWARD*far
+	combat._spawn_boss(type,Vector3.ZERO)
+	var boss = combat.enemies[combat.boss_id]
+	boss.wait = 0.0
+	return boss
+
+func _test_bosses():
+	# Bill lunges to close a gap and rolls fire up close.
+	for row in [[24.0,R.RUSH],[9.0,R.WAVE]]:
+		var bill = _boss(R.BILL,row[0])
+		_step(0.05)
+		_check(bill.action==row[1],"Bill picks by range %d" % row[1])
+	# The Cook keeps his distance, throws up close and leaps from afar.
+	var cook = _boss(R.COOK,5.0)
+	_step(0.05)
+	_check(cook.action==R.FAN,"The Cook throws up close")
+	cook.wind = 0.0
+	cook.action = R.WALK
+	cook.wait = 9.0
+	_step(0.5)
+	_check(cook.pos.z>1,"The Cook backs off")
+	cook = _boss(R.COOK,28.0)
+	_step(0.05)
+	_check(cook.action==R.LEAP and _ground(R.MARK).size()==1,"The Cook marks his landing")
+	var mark = _ground(R.MARK)[0]
+	_check(mark.pos.distance_to(Vector3.FORWARD*28)<0.6,"he aims for where you stood")
+	players[1].position = Vector3(12,0,-28)
+	_step(R.WIND[R.LEAP]+0.2)
+	_check(cook.air>0 and cook.hop>0.2 and cook.pos.z<-5 and mark.radius>2.5,"The Cook flies")
+	var flight:float = cook.hop
+	cook.from_hop = flight-0.1
+	combat.draw_between(0.5,0.016)
+	_check(cook.hop==flight,"drawing a leap between ticks leaves it alone")
+	combat.encase(cook)
+	_check(cook.cube==0,"no freezing in mid air")
+	# Clients draw the same flight and landing spot from a snapshot.
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	var data = combat.snapshot()
+	host = false
+	peer.apply_snapshot(data)
+	var remote = peer.enemies[cook.id]
+	_check(remote.action==R.LEAP and absf(remote.hop-cook.hop)<0.01 and remote.wind==0,"peer sees the leap")
+	_check(peer.fields[mark.id].type==R.MARK and absf(peer.fields[mark.id].radius-mark.radius)<0.01,"peer sees the landing spot")
+	var height:float = remote.hop
+	peer._process(0.016)
+	_check(remote.hop>height,"peer carries the leap between snapshots")
+	host = true
+	peer.free()
+	players[2].hp = 100.0
+	players[2].position = Vector3(2,0,-27)
+	combat.parade.draw_frame(0.016)
+	_step(0.4)
+	_check(damage.get(2)==30 and not damage.has(1) and _ground(R.MARK).is_empty() and cook.hop==0 and cook.action!=R.LEAP,"landing hits whoever stayed")
+	# He falls in mid leap and leaves no marker behind.
+	cook = _boss(R.COOK,28.0)
+	_step(0.9)
+	cook.hp = 0.0
+	_step(0.1)
+	_check(_ground(R.MARK).is_empty() and combat.boss_id<0,"marker goes with him")
+	wins = 0
+	# Ice holds a boss for at most 0.4 of every second.
+	var bill = _boss(R.BILL,12.0)
+	var held := 0
+	for i in 300:
+		combat.encase(bill)
+		_step(1.0/60)
+		if bill.cube>0: held += 1
+	_check(held>60 and held<=130,"boss held %d of 300 ticks" % held)
+	# Fire and spit leave their mark on a wizard.
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	players[1].position = Vector3(7,0,0)
+	combat._field(R.FIRE_WAVE,Vector3.BACK*3,1)
+	_step(0.5)
+	_check(damage.get(1)==20 and players[1].ail&1,"fire wall burns")
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	combat._shoot(R.GLOB,Vector3(0,1,-3),Vector3.BACK*16,1,-1)
+	_step(0.4)
+	_check(damage.get(1)==8 and players[1].ail&32,"spit corrodes")
+	_check(not _ground(R.ACID).is_empty() and combat.fields.values()[0].full<=1.3,"spit leaves a little acid")
+	combat._shoot(R.GLOB,Vector3(30,9,-3),Vector3.UP*4,1,-1)
+	_step(2.5)
+	_check(_ground(R.ACID).all(func(f): return f.pos.x<20),"spit that fades in the air leaves nothing")
+
+func _test_cheese():
+	_reset()
+	players[1].position = Vector3.RIGHT*40
+	players[2].position = Vector3.RIGHT*40
+	var cheese = combat.ground.pour(R.LAVA,Vector3.ZERO,1.5,1,9)
+	var fuel = combat.ground.pour(R.GREASE,Vector3.RIGHT*2.2,1.5,1,9)
+	var body = combat._spawn(R.BRUTE,Vector3.ZERO)
+	body.wet = 3.0
+	body.hp = 900.0
+	_settle([body],0.4)
+	_check(fuel.type==R.INFERNO,"molten cheese lights fuel")
+	_check(body.burn>4 and body.wet==0 and body.hp<900,"molten cheese burns through a soaking")
+	combat._impact(R.WATER,Vector3.ZERO,1,1)
+	_check(cheese.type==R.CRUST,"water sets cheese")
+	_settle([],3.2)
+	_check(not combat.fields.has(cheese.id),"crust crumbles")
+	_reset()
+	cheese = combat.ground.pour(R.LAVA,Vector3.ZERO,1.5,1,1.5)
+	var pool = combat.ground.pour(R.WATER,Vector3.RIGHT*2.2,1.5,1,3)
+	_settle([],0.8)
+	_check(cheese.type==R.CRUST and pool.life<1.5,"cheese and water spend each other")
+	cheese = combat.ground.pour(R.LAVA,Vector3.BACK*20,1.5,1,5)
+	combat._impact(R.SNOW,Vector3.BACK*20,1,1)
+	_check(cheese.type==R.CRUST,"snow sets cheese")
+
+func _test_cold():
+	_reset()
+	players[1].position = Vector3.BACK*30
+	players[2].position = Vector3.BACK*30
+	var walker = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var free = combat._spawn(R.GRUNT,Vector3.RIGHT*12)
+	for e in [walker,free]:
+		e.hp = 900.0
+		e.wait = 99.0
+	combat.chill(walker,3.0)
+	for i in 60:
+		for e in [walker,free]: combat._enemy_step(e,1.0/60)
+	_check(walker.pos.z>0.3 and walker.pos.z<free.pos.z*0.4,"chilled enemies crawl")
+	for i in 100: combat._enemy_step(walker,1.0/60)
+	_check(walker.cube>0 and walker.cold==0,"a long chill encases")
+	var stuck:Vector3 = walker.pos
+	combat._damage(walker,1,Vector3.ZERO,R.SHOCK)
+	combat._enemy_step(walker,0.2)
+	_check(walker.pos==stuck and walker.cube>0,"encased enemies hold still")
+	var hp:float = walker.hp
+	combat.arsenal._hit(combat,1,Book.STORM_PIERCE,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,10) and walker.cube>0,"light hits leave the ice alone")
+	hp = walker.hp
+	var beside = combat._spawn(R.GRUNT,walker.pos+Vector3.RIGHT*2)
+	combat.arsenal._hit(combat,1,Book.STONE_SHOT,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,30) and walker.cube==0 and walker.ice==0 and beside.hp<beside.full,"a heavy hit triples and throws shards")
+	combat.chill(walker,1.0)
+	hp = walker.hp
+	combat.arsenal._hit(combat,1,Book.CLEAVE,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,20),"a chilled body takes double")
+	var boss = combat._spawn(R.BILL,Vector3.LEFT*30)
+	combat.encase(boss)
+	_check(boss.cube<R.ENCASE_HOLD*0.3,"bosses break out sooner")
+	# Water freezes, stops conducting, then thaws.
+	_reset()
+	var pool = combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,9)
+	var fuel = combat.ground.pour(R.GREASE,Vector3.RIGHT*4,1.5,1,9)
+	combat._impact(R.SNOW,Vector3.RIGHT*2,1,1)
+	_check(pool.type==R.ICE and combat.ground.slick(Vector3.ZERO) and not combat.ground.slick(Vector3.RIGHT*4),"snow freezes water into a slick sheet")
+	_check(combat.ground.electrify(Vector3.ZERO,0.5,1,3)==0,"ice does not conduct")
+	_check(not combat.ground.burn_area(fuel.pos,1,1) and fuel.type==R.GREASE,"frosted fuel will not light")
+	elapsed += 5
+	_check(combat.ground.burn_area(fuel.pos,1,1),"and lights again once it warms")
+	var skater = combat._spawn(R.GRUNT,Vector3.ZERO)
+	_settle([skater],0.4)
+	_check(skater.slip>0,"enemies slide on ice")
+	host = false
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	combat.encase(skater)
+	replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	_check(replica.ground.slick(Vector3.ZERO) and replica.enemies[skater.id].cube>0,"peers see the same ice")
+	replica.free()
+	host = true
+	combat.ground.burn_area(Vector3.ZERO,1,1)
+	_check(pool.type==R.WATER,"fire melts ice back to water")
+	combat.chill(skater,3)
+	combat.ground._touch(pool,skater)
+	_check(pool.type==R.ICE,"a chilled enemy freezes the water it wades in")
+	pool.life = 0.01
+	combat._field_step(pool,0.1)
+	_check(pool.type==R.WATER and combat.fields.has(pool.id),"old ice thaws into water")
+
+func _test_fire():
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,3.8,1,20)
+	combat.ground.pour(R.GREASE,Vector3.RIGHT*6,3.8,1,20)
+	combat.ground.pour(R.GREASE,Vector3.LEFT*14,3.8,1,20)
+	var bather = combat._spawn(R.BRUTE,Vector3.RIGHT*8)
+	bather.hp = 900.0
+	_settle([bather],0.4)
+	combat._impact(R.FIRE,Vector3.LEFT*3.5,1,1)
+	var first := _burning().size()
+	_check(first>0 and first<8 and bather.burn==0,"fire starts where it lands")
+	_settle([bather],1.4)
+	_check(_burning().size()>first and bather.burn>0,"fire creeps through linked grease")
+	_check(combat.fields.values().any(func(f): return f.type==R.GREASE and f.pos.x < -9),"separate grease stays cold")
+	var oiled:float = bather.heat
+	var dry = combat._spawn(R.BRUTE,Vector3.BACK*20)
+	combat.scorch(dry,1.3)
+	_check(is_equal_approx(oiled,dry.heat*2) and bather.burn>dry.burn-0.4,"oil burns twice as hot")
+	# Syrup is slower to catch than grease.
+	_reset()
+	var sticky = combat.ground.pour(R.SYRUP,Vector3.RIGHT*2,1.5,1,20)
+	var slick = combat.ground.pour(R.GREASE,Vector3.LEFT*2,1.5,1,20)
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,1.5,1,9)
+	_settle([],0.3)
+	_check(slick.type==R.INFERNO and sticky.type==R.SYRUP,"grease catches first")
+	_settle([],0.3)
+	_check(sticky.type==R.INFERNO and sticky.hot<1,"syrup catches later and burns cooler")
+	# Water protects bodies and is boiled away by a neighbouring fire.
+	_reset()
+	var pool = combat.ground.pour(R.WATER,Vector3.RIGHT*1.2,1.5,1,3.0)
+	combat.ground.pour(R.INFERNO,Vector3.LEFT*0.8,1.5,1,9)
+	_settle([],1.8)
+	_check(not combat.fields.has(pool.id) and combat.deeds.has("boiled"),"fire boils neighbouring water")
+	var wet = combat._spawn(R.BRUTE,Vector3.BACK*20)
+	wet.wet = 1.0
+	combat.scorch(wet,1)
+	_check(wet.burn==0 and wet.wet<1,"soaked bodies steam before they burn")
+	# Burning bodies carry fire.
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,1.5,1,20)
+	var torch = combat._spawn(R.BRUTE,Vector3.RIGHT*6)
+	combat.scorch(torch,1)
+	_settle([torch],0.3)
+	_check(_burning().is_empty(),"torch is still outside")
+	torch.pos = Vector3.ZERO
+	_settle([torch],0.4)
+	_check(_burning().size()==1,"a burning enemy lights the grease it walks into")
+	var neighbour = combat._spawn(R.GRUNT,torch.pos+Vector3.RIGHT)
+	torch.burn = 1.0
+	combat._die(torch)
+	_check(neighbour.burn>0,"and passes fire on as it falls")
+	# Wizards burn too, harder in grease and not while soaked.
+	_reset()
+	players[1].position = Vector3.ZERO
+	players[2].position = Vector3.RIGHT*40
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,1.5,1,30)
+	combat.ground.pour(R.INFERNO,Vector3.RIGHT*40,1.5,1,30)
+	combat.ground.expose(2,players[2])
+	combat.ground.ails[2].oil = 9.0
+	_settle([],1.0)
+	_check(players[1].ail&1 and scalds[1]>5 and scalds[2]>scalds[1]*1.5,"greasy wizards burn worse")
+	players[1].position = Vector3.LEFT*30
+	combat.ground.pour(R.WATER,players[1].position,1.5,1,9)
+	_settle([],0.2)
+	_check(players[1].ail==2,"water puts a burning wizard out")
+	# Bill's sheet of flame lights fuel everywhere except its gaps.
+	_reset()
+	players[1].position = Vector3.UP*50
+	players[2].position = Vector3.UP*50
+	var struck = combat.ground.pour(R.GREASE,Vector3(7,0,-8),1.5,1,20)
+	var gap = combat.ground.pour(R.GREASE,Vector3(0,0,-8),1.5,1,20)
+	combat._field(R.FIRE_WAVE,Vector3.ZERO,1)
+	_settle([],1.0)
+	_check(struck.type==R.INFERNO and gap.type==R.GREASE,"flames light fuel outside the gaps")
+
 func _test_chain():
 	const DT = 1.0/60
 	_reset()
@@ -513,7 +1194,7 @@ func _test_chain():
 	var far = combat._spawn(R.BRUTE,Vector3.LEFT*17)
 	combat._cast_step(1,p,0.1,{})
 	_check(first.hp<=0 and dead.hp==0 and far.hp==far.full,"lethal strike continues, skips dead, stops at gap")
-	_check(is_equal_approx(next.hp,300-(18*0.8+27)*3) and next.wet==0 and next.ice==0,"wet and frozen reactions on later links")
+	_check(is_equal_approx(next.hp,300-18*0.8) and next.wet>0 and next.ice>0 and next.jolt>0,"later links soak up current and stay frozen")
 	_check(combat.shots.is_empty() and combat.automatic[1][0]>0,"automatic shock is instant")
 	_reset()
 	p = players[1]
@@ -585,10 +1266,10 @@ func _test_spell_fx():
 	replica.fields.clear()
 	replica._process(remote.bursts[0].life)
 	_check(remote.bursts.is_empty(),"ignition expires after the smoke clears")
-	_check(remote.grounds.active.is_empty() and remote.grounds.unused.size()==Director.MAX_FIELDS,"release expired fields")
+	_check(remote.grounds.active.is_empty() and remote.grounds.multimesh.visible_instance_count==0,"release expired fields")
 	replica.apply_snapshot(burning)
 	replica._process(DT)
-	_check(remote.bursts.is_empty() and remote.grounds.active[id].material_override==remote.grounds.materials[R.INFERNO],"late join directly into fire")
+	_check(remote.bursts.is_empty() and remote.grounds.active[id].type==R.INFERNO,"late join directly into fire")
 	replica.free()
 	host = true
 	_reset()
@@ -598,6 +1279,7 @@ func _test_spell_fx():
 	a.hp = 300
 	combat._spawn(R.BRUTE,Vector3.RIGHT*6)
 	for spell in [R.WATER,R.SNOW]: combat._impact(spell,a.pos,1,1)
+	combat.crack(a,1,1,Book.STONE_SHOT,players[1])
 	combat._chain(players[1],Vector3.UP,a,1,{})
 	combat.effect(combat.events)
 	var kinds = fx_view.bursts.map(func(b): return b.kind)
@@ -641,6 +1323,81 @@ func _test_impact_layers():
 	combat.parade.draw_frame(0.65)
 	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
+
+func _test_status_looks():
+	_reset()
+	var view = combat.parade.spell_fx
+	var crowd = combat.parade.crowd
+	var film = view.mask
+	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
+	var layers := {"burn":1,"wet":2,"oil":4,"toxic":8,"shock":16,"goo":32,"stuck":32}
+	_check(film.call(a)==0,"clean body has no film")
+	for key in layers:
+		a[key] = 1.0
+		_check(film.call(a)==layers[key],"own film for "+key)
+		a[key] = 0.0
+	# Gum shares a byte with the wind-up and the leap. All three must survive the trip.
+	var gummed = combat._spawn(R.CHARGER,Vector3.RIGHT*4)
+	gummed.goo = 1.0
+	gummed.wind = 1.05
+	var leaper = combat._spawn(R.BRUTE,Vector3.RIGHT*8)
+	leaper.action = R.LEAP
+	leaper.goo = 1.0
+	leaper.wind = 0.5
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.apply_snapshot(combat.snapshot())
+	var seen = replica.enemies
+	_check(seen[a.id].goo==0 and seen[gummed.id].goo>0 and absf(seen[gummed.id].wind-1.05)<0.009,"gum replicates beside the longest wind-up")
+	_check(seen[leaper.id].hop==0 and absf(seen[leaper.id].wind-0.5)<0.009,"gummed leaper still shows its wind-up")
+	gummed.goo = 0.0
+	leaper.air = 0.4
+	leaper.hop = 0.5
+	replica.apply_snapshot(combat.snapshot())
+	_check(seen[gummed.id].goo==0 and absf(seen[leaper.id].hop-0.5)<0.009 and seen[leaper.id].goo==0,"gum clears and a leap is not mistaken for it")
+	replica.free()
+	host = true
+	_reset()
+	view = combat.parade.spell_fx
+	crowd = combat.parade.crowd
+	a = combat._spawn(R.BRUTE,Vector3.ZERO)
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==0,"no block on a thawed body")
+	a.ice = 2.0
+	a.cube = 2.0
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==1 and crowd.ice.visible_instance_count==1,"one block per frozen body")
+	a.cube = 0.0
+	combat.effect([["shard",Vector3.UP,R.SNOW,1.8]])
+	_check(crowd.chunks.is_empty(),"cracking chilled ice leaves no block debris")
+	combat.effect([["shard",Vector3.UP,R.SNOW,3.0]])
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==8,"a broken block tumbles in pieces")
+	for i in 40: crowd.shatter(Vector3.UP)
+	_check(crowd.chunks.size()==crowd.MAX_CHUNKS,"bounded debris")
+	for i in 70: combat.parade.draw_frame(0.016)
+	_check(crowd.chunks.is_empty() and crowd.ice.visible_instance_count==0,"debris melts away")
+	# Wizards wear the same film over every mesh, and lose it once clean.
+	var wizard := Node3D.new()
+	var robe := MeshInstance3D.new()
+	wizard.add_child(robe)
+	var ink := MeshInstance3D.new()
+	ink.name = "Robe_Ink"
+	wizard.add_child(ink)
+	root.add_child(wizard)
+	view.dress(wizard,{"pos":Vector3.ZERO,"id":1,"burn":1,"wet":0,"oil":4,"shock":0,"ice":16,"toxic":0})
+	_check(robe.material_overlay!=null and robe.material_overlay.get_shader_parameter("mask")==69.0 and ink.material_overlay==null,"wizard film leaves the outline alone")
+	robe.free()
+	robe = MeshInstance3D.new()
+	wizard.add_child(robe)
+	view.dress(wizard,{"pos":Vector3.ZERO,"id":1,"burn":1,"wet":0,"oil":0,"shock":0,"ice":0,"toxic":0})
+	_check(robe.material_overlay!=null,"a changed costume is painted again")
+	view.dress(wizard,{})
+	_check(robe.material_overlay==null and not wizard.has_meta("coat"),"clean wizard drops the film")
+	wizard.free()
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

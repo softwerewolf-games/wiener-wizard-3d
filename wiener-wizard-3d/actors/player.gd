@@ -3,11 +3,15 @@ extends CharacterBody3D
 # Keyboard / gamepad
 # WASD / left stick - move, mouse / right stick - look
 # Space / A - jump, Shift / B - dash, Ctrl or C / LT - slide
+# Left / right mouse, RT / RB - hold to fire the two aimed spells
 
 
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 11.5
+const SLIDE_SPEED_LIMIT := 62.0
+const SLIDE_DRAG := 0.85
+const SLIDE_TURN_RATE := 1.9 # radians per second
 const GRAVITY := 26.0
 const COYOTE := 0.115
 const JUMP_BUFFER := 0.135
@@ -27,6 +31,7 @@ var hero := 0:
 		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
+var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8, on ice 16, corroded 32. Set by the host.
 
 func usable(spell:int) -> bool:
 	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))
@@ -60,9 +65,11 @@ var camera: Camera3D
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 1.0
 var _view_yaw := 0.0
+var _slope_pitch := 0.0
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
+var _cast_pressed := 0
 var _coyote := 0.0
 var _ground_age := 0.0
 var _jump_buffer := 0.0
@@ -75,6 +82,8 @@ var _costume
 var _effects
 var _last_vy := 0.0
 var _last_hp := 100.0
+var _from := Vector3.INF # position and yaw at the previous tick
+var _from_yaw := 0.0
 
 func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	game = owner_game
@@ -83,8 +92,7 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	preview = game.mode == "menu"
 	collision_layer = 0 if preview else 2
 	collision_mask = 1
-	floor_snap_length = 0.38
-	floor_max_angle = deg_to_rad(52)
+	_set_floor_contact(false)
 	floor_constant_speed = true
 	floor_stop_on_slope = true
 	var collider := CollisionShape3D.new()
@@ -116,6 +124,16 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 		_probe.shape = sphere
 		_probe.collision_mask = 1
 
+func hold() -> void:
+	_from = position
+	_from_yaw = yaw
+
+# Where to draw the wizard between two 60 Hz ticks. Long steps are teleports.
+func shown(part: float) -> Vector3:
+	if not _from.is_finite() or _from.distance_squared_to(position) > 9.0:
+		return position
+	return _from.lerp(position, part)
+
 func _look(turn: Vector2) -> void:
 	_view_yaw = wrapf(_view_yaw - turn.x, -PI, PI)
 	_pitch = clampf(_pitch - turn.y, -1.31, 1.09)
@@ -132,31 +150,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_SPACE: _jump_pressed = true
 			KEY_SHIFT: _dash_pressed = true
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT: _cast_pressed |= 1
+			MOUSE_BUTTON_RIGHT: _cast_pressed |= 2
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_A: _jump_pressed = true
 			JOY_BUTTON_B: _dash_pressed = true
+			JOY_BUTTON_RIGHT_SHOULDER: _cast_pressed |= 2
 
 func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 	var v := Vector2(Input.get_joy_axis(device, x), Input.get_joy_axis(device, y))
 	return v.normalized() * clampf((v.length() - 0.16) / 0.84, 0, 1)
 
 func _view_basis() -> Basis:
-	return Basis.from_euler(Vector3(_pitch, _view_yaw, 0))
+	return Basis.from_euler(Vector3(clampf(_pitch + _slope_pitch, -1.45, 1.25), _view_yaw, 0))
 
 func _clear_edges() -> void:
 	_jump_pressed = false
 	_dash_pressed = false
+	_cast_pressed = 0
 
 func read_input(delta: float) -> Dictionary:
 	var cmd := {"move": Vector2.ZERO, "aim": aim, "jump": false, "dash": false,
-		"slide": false}
+		"slide": false, "cast": 0}
 	if local and game.controls_enabled():
 		var move := Vector2(
 			int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W)))
 		cmd.slide = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+		# Bit 1 is the first aimed spell, bit 2 the second. Edges catch taps
+		# that start and end between two physics ticks.
+		cmd.cast = _cast_pressed
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): cmd.cast |= 1
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): cmd.cast |= 2
 		for device in Input.get_connected_joypads():
+			if Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > 0.25: cmd.cast |= 1
+			if Input.is_joy_button_pressed(device, JOY_BUTTON_RIGHT_SHOULDER): cmd.cast |= 2
 			move += _stick(device, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 			var right := _stick(device, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 			_look(right * right.length() * Vector2(3.8, 2.8) * delta)
@@ -172,6 +203,10 @@ func _sound(cue: String) -> void:
 	if local:
 		game.sound(cue)
 
+func _set_floor_contact(carving: bool) -> void:
+	floor_snap_length = 0.85 if carving else 0.38
+	floor_max_angle = deg_to_rad(68 if carving else 52)
+
 func simulate(delta: float, cmd: Dictionary) -> void:
 	aim = cmd.aim
 	if Vector2(aim.x, aim.z).length_squared() > 0.0001:
@@ -183,6 +218,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	var run := SPEED * speed_mult
 	# A pad or impact may have launched us after the last physics step.
 	var grounded := is_on_floor() and velocity.y <= 0.1
+	var slick:bool = grounded and "combat" in game and game.combat and game.combat.ground.slick(position)
 	dash_cooldown = maxf(0, dash_cooldown - delta)
 	_dash_time = maxf(0, _dash_time - delta)
 	_slide_cooldown = maxf(0, _slide_cooldown - delta)
@@ -213,6 +249,8 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		_sound("dash")
 	var was_sliding := sliding
 	sliding = grounded and alive and cmd.slide and _dash_time <= 0 and flat.length() > 3.0
+	if sliding != was_sliding:
+		_set_floor_contact(sliding)
 	if sliding and not was_sliding and _slide_cooldown <= 0:
 		flat = flat.normalized() * maxf(flat.length(), run * 1.32)
 		_slide_cooldown = 0.75
@@ -221,15 +259,21 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			# Gravity projected along the ramp accelerates a downhill slide.
 			var tangent := Vector3.DOWN.slide(get_floor_normal())
 			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
-			flat = flat.move_toward(Vector3.ZERO, 3.6 * delta)
+			flat = flat.limit_length(SLIDE_SPEED_LIMIT).move_toward(Vector3.ZERO, (0.6 if slick else SLIDE_DRAG) * delta)
 			if wish:
-				flat = flat.move_toward(wish.normalized() * flat.length(), 10 * delta)
+				# Rotate the velocity so carving costs only the normal slide drag.
+				var turn := flat.signed_angle_to(wish, Vector3.UP)
+				var limit := SLIDE_TURN_RATE * delta
+				flat = flat.rotated(Vector3.UP, clampf(turn, -limit, limit))
 		elif grounded:
 			# Allow a few frames to hop again before applying ground friction.
 			if flat.length() > run and _ground_age < 0.068:
 				flat = _air_accel(flat, wish, run, delta)
 			else:
-				flat = flat.move_toward(wish * run, (14 if hero==4 else (66 if wish else 55)) * delta)
+				var grip := 14.0 if hero==4 else (66.0 if wish else 55.0)
+				# Ice keeps your speed and barely lets you steer.
+				if slick: grip = 7.0 if hero==4 else 12.0
+				flat = flat.move_toward(wish * run, grip * delta)
 		else:
 			flat = _air_accel(flat, wish, run, delta)
 	_ground_age = _ground_age + delta if grounded else 0.0
@@ -265,10 +309,18 @@ func _recover() -> void:
 func wand_tip() -> Vector3:
 	return global_position + Vector3.UP * 1.3 + aim * 0.55
 
-func _camera_step(delta: float, speed: float) -> void:
+func _camera_step(delta: float, speed: float, at: Vector3) -> void:
+	var pull := smoothstep(16, 52, speed)
+	var target := 0.0
+	if sliding and is_on_floor():
+		var forward := Vector3.FORWARD.rotated(Vector3.UP, _view_yaw)
+		var normal := get_floor_normal()
+		var slope := atan2(-forward.dot(normal), normal.y)
+		target = clampf(slope * 0.62, -0.38, 0.22) * smoothstep(9, 31, speed)
+	_slope_pitch = lerpf(_slope_pitch, target, 1.0 - exp(-5 * delta))
 	var view := _view_basis()
-	var pivot := global_position + Vector3.UP * 1.32
-	var offset := view * Vector3(1.05, 1.22, 5.85)
+	var pivot := at + Vector3.UP * 1.32
+	var offset := view * Vector3(1.05, 1.22 + 1.3 * pull, 5.85 + 1.8 * pull)
 	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
 	_probe.motion = offset
 	var hit := get_world_3d().direct_space_state.cast_motion(_probe)
@@ -277,7 +329,7 @@ func _camera_step(delta: float, speed: float) -> void:
 	_boom = minf(safe, _boom + delta * 3.5)
 	camera.global_transform = Transform3D(view, pivot + offset * _boom)
 	var kick := clampf((speed - 10) * 0.51, 0, 10)
-	camera.fov = lerpf(camera.fov, 68 + kick, 1.0 - exp(-9 * delta))
+	camera.fov = lerpf(camera.fov, 68 + kick + 6 * pull, 1.0 - exp(-9 * delta))
 	# Keep the reticle clear in tight quarters. Use separate thresholds
 	# for entering and leaving the close view to avoid flicker at edges.
 	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)
@@ -295,10 +347,12 @@ func _on_ground() -> bool:
 func _process(delta: float) -> void:
 	if not _costume:
 		return
+	var part := Engine.get_physics_interpolation_fraction()
+	var at := shown(part)
 	if local:
 		if not game.controls_enabled():
 			_clear_edges()
-		_camera_step(delta, Vector2(velocity.x, velocity.z).length())
+		_camera_step(delta, Vector2(velocity.x, velocity.z).length(), at)
 	if not preview and game.paused and game.kind == "solo":
 		return
 	if not preview:
@@ -306,8 +360,11 @@ func _process(delta: float) -> void:
 		if landed:
 			_effects.burst(global_position, false)
 		_last_vy = velocity.y
-		_effects.step(delta, velocity, sliding, hp > 0)
+		_effects.step(delta, velocity, sliding, hp > 0, at)
 		if hp < _last_hp:
 			_costume.hurt = 1.0
 		_last_hp = hp
-	_costume.animate(delta, yaw, hp <= 0, velocity, _on_ground(), sliding)
+	var facing := lerp_angle(_from_yaw, yaw, part) if _from.is_finite() else yaw
+	_costume.animate(delta, facing, hp <= 0, velocity, _on_ground(), sliding)
+	# animate() sets the standing height. Shift the model off the body from there.
+	_costume.position = Vector3(0, _costume.position.y, 0) + at - position

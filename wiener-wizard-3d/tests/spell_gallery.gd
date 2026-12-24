@@ -44,13 +44,13 @@ func _capture():
 		p.velocity = Vector3.RIGHT*6 if spell==Book.ROLLER else Vector3.ZERO
 		d.enemies.clear()
 		d.fields.clear()
+		d.ground.dirty = true
 		d.shots.clear()
 		d.events.clear()
 		d.automatic.clear()
 		d.parade.draw_frame(1.0)
 		d.parade.draw_frame(1.0)
-		d.arsenal.blood.clear()
-		d.arsenal.on_death(p.position+Vector3.FORWARD*2,game.elapsed)
+		if spell==Book.NECROMANCY: d.ground.pour(R.BLOOD,p.position+Vector3.FORWARD*2,1.5,1.0,12.0)
 		var close:bool = entry.kind in ["Sweep","Aura","Control","Orbit"]
 		var reach := 3.7 if close else 7.0
 		if entry.kind in ["Trap","Thrust"]: reach = 2.0
@@ -98,6 +98,7 @@ func _lineup(game,folder:String,motion:bool):
 	var hit := center+Vector3(0,0.65,0)
 	for spell in 6:
 		d.fields.clear()
+		d.ground.dirty = true
 		d.events.clear()
 		d.parade.draw_frame(2.0)
 		d.parade.draw_frame(2.0)

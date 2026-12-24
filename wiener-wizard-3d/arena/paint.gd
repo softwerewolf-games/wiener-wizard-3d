@@ -7,12 +7,14 @@ var vertices := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var indices := PackedInt32Array()
-var material := StandardMaterial3D.new()
+var material: Material
 
 func _init():
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.87
+	var flat := StandardMaterial3D.new()
+	flat.vertex_color_use_as_albedo = true
+	flat.vertex_color_is_srgb = true
+	flat.roughness = 0.87
+	material = flat
 
 func place(pos: Vector3 = Vector3.ZERO, yaw := 0.0):
 	frame = Transform3D(Basis(Vector3.UP, yaw), pos)

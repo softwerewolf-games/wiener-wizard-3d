@@ -69,7 +69,7 @@ func burst(at: Vector3, midair: bool) -> void:
 		var lift := -2.0 if midair else 1.8 + i%3*0.7
 		_spark(_ring.position+outward*0.35,outward*(3+i%4)+Vector3.UP*lift,Vector3(0.14,0.15,0.38),angle)
 
-func step(dt: float, motion: Vector3, sliding: bool, alive: bool) -> void:
+func step(dt: float, motion: Vector3, sliding: bool, alive: bool, origin: Vector3) -> void:
 	if _pulse > 0:
 		_pulse = maxf(0,_pulse-dt)
 		var s := 1.9-5*_pulse
@@ -91,7 +91,6 @@ func step(dt: float, motion: Vector3, sliding: bool, alive: bool) -> void:
 		return
 	_trail = 0.028
 	var angle := atan2(motion.x,motion.z)
-	var origin: Vector3 = get_parent().global_position
 	for sign_x in [-1,1]:
 		var side: Vector3 = Vector3.RIGHT.rotated(Vector3.UP,angle)*sign_x
 		var pos := origin + side*0.35 + Vector3.UP*(0.13 if sliding else 0.63+_index%4*0.16)

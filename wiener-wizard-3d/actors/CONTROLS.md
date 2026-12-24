@@ -7,13 +7,14 @@
 | Jump, then double jump | Tap Space twice | Tap A twice |
 | Dash in movement direction | Shift | B |
 | Slide | Hold Ctrl or C | Hold LT |
+| Fire aimed spells | Hold left / right mouse | Hold RT / RB |
 | Choose a stat between waves | 1–4 or click | D-pad and A |
 | Shop and ready up | Arrows and Enter or click | D-pad and A |
 | Pause | Escape | Start |
 
-Spells target enemies automatically. Between waves everyone picks upgrades and shops. Select Next Wave to ready up. In co-op the pause menu leaves combat running.
+Spells target enemies automatically. Select **Auto** under a spell in the shop or pause menu to aim it yourself, up to two at a time. The first takes the left button and the second the right. Aimed spells go where the crosshair points, including empty ground. Melee, auras, allies, traps and other spells centred on you stay automatic. Between waves everyone picks upgrades and shops. Select Next Wave to ready up. In co-op the pause menu leaves combat running.
 
-A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Slide downhill for extra speed and jump off the ramp to keep it. The dash recharges after 0.85 seconds.
+A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Hold slide downhill and steer to carve without losing speed in the turn. Release slide to brake or jump off the ramp to carry your speed. The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
 
 ## Wizard rigs
 

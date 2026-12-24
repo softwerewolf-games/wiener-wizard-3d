@@ -58,6 +58,13 @@ func layout_overlay():
 			for id in ["copy","invite"]:
 				actions.append({"rect":Rect2(x,c.y+294,144,48),"action":id,"label":"Copy code" if id=="copy" else "Invite"})
 				x += 156
+		var held = game.players[game.me].build.held
+		for i in held.size():
+			if Build.aimable(held[i]):
+				actions.append({"rect":_aim_rect(c+Vector2(-188,-306),i,122),"action":"shop_aim_"+str(i)})
+
+func _aim_rect(o:Vector2,i:int,pitch:int) -> Rect2:
+	return Rect2(o.x-1+81*(i%3),o.y+132+pitch*floori(i/3.0),76,32)
 
 func action_at(point:Vector2) -> int:
 	for i in actions.size():
@@ -214,7 +221,7 @@ func _guide():
 	words("PAD",x+388,y,16,accent)
 	var binds := [
 		["Move","WASD","Left stick"],["Look","Mouse","Right stick"],["Jump twice","Space","A"],
-		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Cast","Automatic","Automatic"],
+		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Aimed spells","Hold L / R mouse","RT / RB"],
 		["Level up","1 – 4","D-pad + A"],["Shop","Between waves","Between waves"],["Select","Enter","A"],["Pause","Esc","Start"]]
 	for bind in binds:
 		y += 35
@@ -228,7 +235,7 @@ func _guide():
 	var recipes := [
 		[1,0,"Fryer Grease  +  Chili Blast","Ignite grease for a fiery explosion."],
 		[2,3,"Hotdog Water  +  Shock Mustard","Each soaked target takes 3× lightning damage."],
-		[4,0,"Snow Cone  +  Chili Blast","Freeze the crowd and shatter it."],
+		[4,12,"Snow Cone  +  Pretzel Bite","Freeze enemies solid, then shatter for 3×."],
 		[5,-1,"Expired Kraut","Leave a cloud of poisonous gas."]]
 	for recipe in recipes:
 		y += 84
@@ -239,7 +246,7 @@ func _guide():
 			picture(spell(index),pos.x,pos.y,38)
 		words(recipe[2],x+89,y-24,19,accent,0,360)
 		words(recipe[3],x+89,y+4,18,ink,0,360,false)
-	_note("Hold up to six spells. Matching spells of the same tier merge automatically.",p.y+574,990,teal)
+	_note("Spells cast themselves. Set up to two to aimed in the shop or pause menu. Matching spells merge.",p.y+574,990,teal)
 	_button("back","Back",Rect2(c.x-134,p.y+606,268,47),"back")
 
 func _clock() -> String:
@@ -320,13 +327,39 @@ func _hud():
 		centered("Down! A teammate can revive you.",c.x,c.y+100,22,WHITE,470,5)
 		_meter(Rect2(c.x-190,c.y+125,380,15),p.revive,teal)
 	for i in p.build.held.size():
-		_slot(p.build.held[i],48+(i%3)*48,size.y-78-48*floori(i/3.0),38)
+		var spot := Vector2(48+(i%3)*48,size.y-78-48*floori(i/3.0))
+		_slot(p.build.held[i],spot.x,spot.y,38)
+		var hand:int = p.build.aimed.find(i)
+		if hand>=0:
+			box(Rect2(spot-Vector2(23,23),Vector2(24 if ui.pad else 18,18)),accent,5)
+			centered(_hand(hand),spot.x-(11 if ui.pad else 14),spot.y-14,13,WHITE,22)
+	if p.hp>0 and p.build.aimed.any(func(i): return i>=0): _reticle()
 	words("HUNGRIES  %02d"%director.enemy_count,26,size.y-32,18,Color("ff8791"),0,200,true,4)
 	centered("%d / %d"%[ceili(p.hp),ceili(p.max_hp)],c.x,size.y-48,16,WHITE,230,4)
+	var ail = p.get("ail")
+	if ail:
+		var tags := []
+		for i in AILMENTS.size():
+			if ail&(1<<i): tags.append(AILMENTS[i])
+		var left:float = c.x-(tags.size()-1)*52
+		for i in tags.size():
+			box(Rect2(left+i*104-48,size.y-92,96,26),tags[i][1],8)
+			centered(tags[i][0],left+i*104,size.y-79,14,NIGHT,88)
 	_meter(Rect2(c.x-160,size.y-32,320,18),p.hp/p.max_hp,Color("55d7b5"))
 	if p is CharacterBody3D:
 		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
 		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
+
+const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")],["CORRODED",Color("b9f04a")]]
+
+func _hand(hand:int) -> String:
+	return (["RT","RB"] if ui.pad else ["L","R"])[hand]
+
+func _reticle():
+	for pair in [[NIGHT,6.0],[WHITE,2.5]]:
+		for dir in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			draw_line(c+dir*8,c+dir*17,pair[0],pair[1],true)
+		draw_circle(c,pair[1]*0.8,pair[0],true,-1,true)
 
 func _slot(slot:Vector2i,x:float,y:float,d:float):
 	box(Rect2(x-d/2,y-d/2,d,d),paper,7,1,accent if slot.y==5 else edge)
@@ -339,16 +372,27 @@ func _slot(slot:Vector2i,x:float,y:float,d:float):
 	draw_circle(badge,d*0.20,paper,true,-1,true)
 	centered("M" if slot.x<0 else str(slot.y),badge.x,badge.y,int(d*0.30))
 
-func _inventory(o:Vector2,kit,sell:bool):
+func _inventory(o:Vector2,kit,sell:bool,aim:=false):
+	var pitch := 148 if sell else (122 if aim else 84)
 	heading("Loadout",o.x,o.y,29,240,ink,0)
 	words("SPELLS  %d / 6"%kit.held.size(),o.x,o.y+35,14,muted)
 	for i in kit.held.size():
 		var x = o.x+37+81*(i%3)
-		var y = o.y+94+(148 if sell else 84)*floori(i/3.0)
+		var y = o.y+94+pitch*floori(i/3.0)
 		_slot(kit.held[i],x,y,66)
 		if sell and kit.sales[i]>0:
-			_button("shop_sell_"+str(i),"Sell (%d)"%kit.sales[i],Rect2(x-38,y+45,76,42),"",true)
-	var top = o.y+(370 if sell else 265)
+			_button("shop_sell_"+str(i),"Sell (%d)"%kit.sales[i],Rect2(x-38,y+74,76,36),"",true)
+		if aim and not Build.aimable(kit.held[i]):
+			var note := _aim_rect(o,i,pitch).get_center()
+			heading("Auto",note.x,note.y,16,60,muted)
+		elif aim:
+			var hand:int = kit.aimed.find(i)
+			var label := "Aim "+_hand(hand) if hand>=0 else "Auto"
+			if sell: _button("shop_aim_"+str(i),label,_aim_rect(o,i,pitch),"",true,hand>=0)
+			else: # The overlay already registered these buttons.
+				for j in actions.size():
+					if actions[j].action=="shop_aim_"+str(i): _paint(j,label,hand>=0,true)
+	var top = o.y+(370 if sell else (322 if aim else 265))
 	heading("Items",o.x,top,23,240,ink,0)
 	if not kit.loot: words("NO ITEMS YET",o.x,top+32,14,muted)
 	var counts = {}
@@ -439,7 +483,7 @@ func _counter():
 		else:
 			surface(take,i,true)
 			heading("Take",x,y+496,22,160,WHITE)
-	_inventory(o+Vector2(978,35),kit,shop)
+	_inventory(o+Vector2(978,35),kit,shop,shop)
 	if kit.loot.size()<=10: _sets(o+Vector2(978,545),kit)
 	box(Rect2(o.x,o.y+635,946,81),paper)
 	heading("Tickets",o.x+86,o.y+675,23,132)
@@ -458,8 +502,9 @@ func _pause():
 	centered("HP   %d / %d"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,17)
 	_portrait(o.x+150,o.y+236,277)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+150,o.y+396,28,285)
-	for i in actions.size(): _paint(i,actions[i].label,i==0)
-	_inventory(o+Vector2(402,34),p.build,false)
+	for i in actions.size():
+		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
+	_inventory(o+Vector2(402,34),p.build,false,true)
 	heading("Run stats",o.x+836,o.y+34,30,280)
 	var rows = [["Wave",game.combat.wave],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
 	if game.steam.active: rows.append(["Code",game.steam.code])
