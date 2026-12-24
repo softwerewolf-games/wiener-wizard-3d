@@ -11,7 +11,7 @@ stencil_mode read, compare_equal, 1;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 ink : source_color = vec3(0.13,0.07,0.15);
 uniform float crease = 1.5; // change of slope that counts as a corner
-uniform vec2 fade = vec2(40.0,150.0);
+uniform vec2 fade = vec2(20.0,95.0);
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy*2.0,1.0,1.0);
@@ -35,12 +35,14 @@ void fragment() {
 	float unit = max(here,0.0001)*pixel;
 	vec2 bend = (before+after)/unit;
 	// Wires and flags a pixel wide keep their colour.
-	bend *= 1.0-step(crease*5.0,min(before,after)/unit);
+	bend *= 1.0-smoothstep(crease*2.0,crease*6.0,min(before,after)/unit);
 	// Ink the near side of an outline. Also ink inside corners, but not the
 	// far side of a silhouette, which would double the line.
 	float outer = max(bend.x,bend.y);
 	float inner = max(-bend.x,-bend.y);
-	float line = max(step(crease,outer),step(crease,inner)*step(inner,crease*5.0));
+	// Ramps instead of cutoffs, so a borderline corner fades and does not blink.
+	float line = max(smoothstep(crease*0.7,crease*2.0,outer),
+		smoothstep(crease*0.7,crease*2.0,inner)*(1.0-smoothstep(crease*3.0,crease*6.0,inner)));
 	// The outermost pixels have no neighbour to compare with.
 	vec2 rim = min(SCREEN_UV,1.0-SCREEN_UV)*VIEWPORT_SIZE;
 	line *= step(1.0,min(rim.x,rim.y));

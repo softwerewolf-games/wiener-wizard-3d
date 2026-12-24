@@ -20,17 +20,26 @@ bool cloud(vec2 cell) {
 	return (puff(q,24.0)*0.8+puff(q*2.0+vec2(0.0,7.0),48.0)*0.2)*cover>0.62;
 }
 
-void sky() {
-	float turn = atan(EYEDIR.x,EYEDIR.z)/TAU;
-	vec2 cell = floor(vec2(turn*720.0,asin(clamp(EYEDIR.y,-1.0,1.0))/TAU*720.0));
+vec3 paint(vec2 cell) {
 	float lift = clamp(cell.y/170.0,0.0,1.0);
 	float band = floor(lift*7.0)/7.0;
+	if (cloud(cell)) return cloud(cell-vec2(1.0,5.0)) ? vec3(0.99,0.91,0.72) : vec3(0.95,0.72,0.52);
+	if (cloud(cell+vec2(1.0,0.0)) || cloud(cell-vec2(1.0,0.0))
+			|| cloud(cell+vec2(0.0,1.0)) || cloud(cell-vec2(0.0,1.0))) return vec3(0.16,0.27,0.38);
 	// Pass through aqua so gold and teal never meet as gray.
 	vec3 aqua = vec3(0.42,0.80,0.76);
-	vec3 paint = band<0.29 ? mix(haze,aqua,band*3.5) : mix(aqua,vec3(0.04,0.46,0.66),(band-0.29)/0.71);
-	// Few big clouds: cream, one shade tone underneath, a one-texel drawn rim.
-	if (cloud(cell)) paint = cloud(cell-vec2(1.0,5.0)) ? vec3(0.99,0.91,0.72) : vec3(0.95,0.72,0.52);
-	else if (cloud(cell+vec2(1.0,0.0)) || cloud(cell-vec2(1.0,0.0))
-			|| cloud(cell+vec2(0.0,1.0)) || cloud(cell-vec2(0.0,1.0))) paint = vec3(0.16,0.27,0.38);
-	COLOR = paint;
+	return band<0.29 ? mix(haze,aqua,band*3.5) : mix(aqua,vec3(0.04,0.46,0.66),(band-0.29)/0.71);
+}
+
+void sky() {
+	vec2 at = vec2(atan(EYEDIR.x,EYEDIR.z),asin(clamp(EYEDIR.y,-1.0,1.0)))/TAU*720.0;
+	// Four samples a pixel, so cell edges do not crawl.
+	vec2 dx = dFdx(at);
+	vec2 dy = dFdy(at);
+	vec3 sum = vec3(0.0);
+	for (int i=0; i<4; i++) {
+		vec2 spot = vec2(float(i)*0.25-0.375,float((i*2+i/2)%4)*0.25-0.375);
+		sum += paint(floor(at+dx*spot.x+dy*spot.y));
+	}
+	COLOR = sum*0.25;
 }
