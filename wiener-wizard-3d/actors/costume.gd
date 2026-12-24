@@ -1,6 +1,7 @@
 extends Node3D
 
 const Progress = preload("res://progression.gd")
+const Rig = preload("res://actors/rig.gd")
 var hurt := 0.0
 var _standing := 0.0
 var _fallen := 0.0
@@ -8,6 +9,7 @@ var _index := -1
 var _model: Node3D
 var _paint: StandardMaterial3D
 var _accent: Color
+var _rig: Rig
 
 func build(accent: Color, shape: CapsuleShape3D) -> void:
 	_standing = shape.height * 0.5
@@ -18,11 +20,11 @@ func build(accent: Color, shape: CapsuleShape3D) -> void:
 
 func dress(index: int) -> void:
 	if index == _index: return
+	_rig = null
 	if _model: _model.free()
 	var slug = Progress.HEROES[index][0].to_lower().replace(" ", "_")
-	_model = load("res://actors/dogs/%s.glb" % slug).instantiate()
+	_model = load("res://actors/dogs/%s_rigged.glb" % slug).instantiate()
 	add_child(_model)
-	# Preserve the supplied part transforms and inverted ink shells.
 	var bounds := AABB()
 	_paint = null
 	for part in _model.find_children("*","MeshInstance3D"):
@@ -42,8 +44,13 @@ func dress(index: int) -> void:
 	_model.scale = Vector3.ONE * (2.0 * _standing / bounds.size.y)
 	_model.position.y = -bounds.get_center().y * _model.scale.y
 	_index = index
+	_rig = Rig.new(_model)
 
-func animate(dt: float, facing: float, down: bool) -> void:
+func cast() -> void:
+	_rig.cast()
+
+func animate(dt: float, facing: float, down: bool, velocity := Vector3.ZERO, grounded := true, sliding := false) -> void:
+	_rig.step(dt,facing,velocity,grounded,sliding,down)
 	rotation.y = facing
 	rotation.z = PI * 0.5 if down else 0.0
 	position.y = _fallen if down else _standing

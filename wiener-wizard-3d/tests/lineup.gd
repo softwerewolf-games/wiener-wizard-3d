@@ -23,6 +23,7 @@ func _render():
 		view.add_child(dog)
 		dog.build(Color.WHITE,CapsuleShape3D.new())
 		dog.dress(i)
+		dog.animate(0.2,0,false)
 		dog.rotation.y = PI + 0.19
 		dog.position = Vector3((i%5-2)*2.25,0,0)
 	for frame in 4: await process_frame
