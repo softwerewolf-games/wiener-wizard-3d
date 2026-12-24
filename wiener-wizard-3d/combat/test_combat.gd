@@ -84,6 +84,8 @@ func _run():
 	_test_water()
 	_test_fire()
 	_test_cold()
+	_test_kraut()
+	_test_cheese()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -388,8 +390,7 @@ func _test_roster():
 			var near = combat._spawn(R.BRUTE,Vector3.FORWARD*2)
 			var far = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
 			combat._index_enemies(combat.enemies.values())
-			combat.arsenal.blood.clear()
-			combat.arsenal.on_death(near.pos,elapsed)
+			if index==Book.NECROMANCY: combat.ground.pour(R.BLOOD,near.pos,1.2,1,12)
 			combat._cast_step(1,p,STEP,{})
 			if index==Book.BACKSPLASH:
 				_check(combat.shots.is_empty(),"backsplash waits for damage")
@@ -400,7 +401,7 @@ func _test_roster():
 			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
 			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
 			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
-			if index==Book.NECROMANCY: _check(combat.arsenal.blood.is_empty(),"consume recent death")
+			if index==Book.NECROMANCY: _check(combat.fields.values().all(func(f): return f.type!=R.BLOOD),"spend the blood")
 			host = false
 			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
 			replica.parade.draw_frame(STEP)
@@ -621,6 +622,73 @@ func _test_water():
 
 func _burning() -> Array:
 	return combat.fields.values().filter(func(f): return f.type==R.INFERNO)
+
+func _test_kraut():
+	_reset()
+	players[2].position = Vector3.RIGHT*40
+	combat._impact(R.GAS,Vector3.ZERO,1,1)
+	var acid = combat.fields.values()[0]
+	_check(acid.type==R.ACID and combat.fields.values().all(func(f): return f.type==R.ACID),"kraut leaves acid")
+	var eaten = combat.ground.pour(R.GREASE,Vector3.RIGHT*3.6,1.5,1,5)
+	var body = combat._spawn(R.BRUTE,Vector3.ZERO)
+	body.hp = 900.0
+	_settle([body],2.0)
+	_check(body.toxic>0 and body.wet>0 and body.hp<900,"acid corrodes and soaks")
+	_check(eaten.life<2.8,"acid eats the grease beside it")
+	_check(players[1].ail&32 and scalds[1]>5,"acid burns wizards")
+	_settle([body],1.5)
+	_check(combat.fields.values().any(func(f): return f.type==R.GAS),"acid gives off poison")
+	_check(combat.ground.electrify(Vector3.ZERO,0.5,1,3)>1,"acid conducts")
+	var drops:int = combat.fields.size()
+	combat.ground._drop(R.INFERNO,acid.pos,1.2,1,3)
+	_check(combat.fields.size()==drops,"acid douses fire")
+	# Deaths bleed and pass corrosion on.
+	_reset()
+	var sick = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var near = combat._spawn(R.GRUNT,Vector3.RIGHT*2)
+	var far = combat._spawn(R.GRUNT,Vector3.RIGHT*6)
+	sick.toxic = 2.0
+	sick.venom = 9.0
+	combat._die(sick)
+	_check(near.toxic==1.0 and near.venom==9 and far.toxic==0,"corrosion passes to neighbours")
+	var stain = combat.fields.values().filter(func(f): return f.type==R.BLOOD)
+	_check(stain.size()==1,"bodies leave blood")
+	_check(combat.ground.electrify(Vector3.ZERO,0.2,1,3)==1,"blood conducts")
+	_check(not combat.ground.burn_area(Vector3.ZERO,0.5,1) and stain[0].type==R.INFERNO,"blood burns without a blast jump")
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,2,1,9)
+	combat._bleed(combat._spawn(R.GRUNT,Vector3.ZERO))
+	_check(combat.fields.values().all(func(f): return f.type==R.WATER),"blood dissolves in water")
+	# Stains give way before spells do.
+	_reset()
+	for i in Director.MAX_FIELDS+20: combat.ground._drop(R.GREASE if i<20 else R.BLOOD,Vector3((i%20)*5-50,0,(i/20)*5),1.2,1,12)
+	var newest = combat.ground._drop(R.WATER,Vector3(0,0,-60),1.2,1,12)
+	_check(newest!=null and combat.fields.size()==Director.MAX_FIELDS and combat.fields.values().filter(func(f): return f.type==R.GREASE).size()==20,"blood makes room for spells")
+
+func _test_cheese():
+	_reset()
+	players[1].position = Vector3.RIGHT*40
+	players[2].position = Vector3.RIGHT*40
+	var cheese = combat.ground.pour(R.LAVA,Vector3.ZERO,1.5,1,9)
+	var fuel = combat.ground.pour(R.GREASE,Vector3.RIGHT*2.2,1.5,1,9)
+	var body = combat._spawn(R.BRUTE,Vector3.ZERO)
+	body.wet = 3.0
+	body.hp = 900.0
+	_settle([body],0.4)
+	_check(fuel.type==R.INFERNO,"molten cheese lights fuel")
+	_check(body.burn>4 and body.wet==0 and body.hp<900,"molten cheese burns through a soaking")
+	combat._impact(R.WATER,Vector3.ZERO,1,1)
+	_check(cheese.type==R.CRUST,"water sets cheese")
+	_settle([],3.2)
+	_check(not combat.fields.has(cheese.id),"crust crumbles")
+	_reset()
+	cheese = combat.ground.pour(R.LAVA,Vector3.ZERO,1.5,1,1.5)
+	var pool = combat.ground.pour(R.WATER,Vector3.RIGHT*2.2,1.5,1,3)
+	_settle([],0.8)
+	_check(cheese.type==R.CRUST and pool.life<1.5,"cheese and water spend each other")
+	cheese = combat.ground.pour(R.LAVA,Vector3.BACK*20,1.5,1,5)
+	combat._impact(R.SNOW,Vector3.BACK*20,1,1)
+	_check(cheese.type==R.CRUST,"snow sets cheese")
 
 func _test_cold():
 	_reset()

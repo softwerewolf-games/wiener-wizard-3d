@@ -28,7 +28,7 @@ var hero := 0:
 		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
-var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8, on ice 16. Set by the host.
+var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8, on ice 16, corroded 32. Set by the host.
 
 func usable(spell:int) -> bool:
 	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))

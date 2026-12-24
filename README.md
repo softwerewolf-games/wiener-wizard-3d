@@ -82,7 +82,8 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Hotdog Water on fire | Puts it out. Soaked enemies steam dry before they catch, and fire boils water away |
 | Hotdog Water → Snow Cone | Water turns to ice, and soaked enemies stay cold longer |
 | Snow Cone → Pretzel Bite | Shatter frozen enemies. Chilled ones take double damage. Encased ones take triple and throw shards into the crowd |
-| Expired Kraut | Poison gas that lingers on the ground |
+| Expired Kraut | Acid that corrodes and soaks enemies, eats other liquids and gives off poison. It conducts Shock Mustard, which makes it fume faster |
+| Nacho Pump | Molten cheese. It lights grease on contact and burns straight through a soaking. Water, acid and snow set it |
 | Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
 **Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too. Each strike also sends a charge into the ground.
@@ -94,6 +95,8 @@ Splashes land as several small puddles. Puddles that touch are linked, and a cha
 Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's flame ring lights fuel everywhere except its gap.
 
 Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
+
+Bodies leave blood. It conducts poorly, burns briefly, dissolves in other liquids and feeds Blood Sausage. Corroded enemies pass their corrosion on when they die. Blood and fumes give up their space first when the ground is crowded.
 
 Cold slows enemies to a crawl. Keep them cold for about three seconds, less on ice, and they freeze solid for two and a half. Bosses break out four times sooner. Only heavy hits shatter: Pretzel Bite and Pierce, Pinball Pretzel, Croissant, Onion Rings, Tenderizer, Snap Trap, Shish Kebab, Cleave and Chill Cleave. Fire thaws.
 

@@ -350,7 +350,7 @@ func _hud():
 		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
 		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
 
-const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")]]
+const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")],["CORRODED",Color("b9f04a")]]
 
 func _hand(hand:int) -> String:
 	return (["RT","RB"] if ui.pad else ["L","R"])[hand]

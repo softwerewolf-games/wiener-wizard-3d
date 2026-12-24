@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -98,6 +98,25 @@ func _cold():
 	await _play("cold-solid",1.6,[90])
 	d.arsenal._hit(d,1,Book.STONE_SHOT,d.enemies.values()[0],Vector3(5,1,5),1.0,28)
 	await _play("cold-shatter",0.5,[6,20])
+
+func _kraut():
+	d.ground.pour(R.ACID,Vector3(5,0,0),2.8,1,20)
+	d.ground.pour(R.WATER,Vector3(9,0,-1),3.0,1,20)
+	d.ground.pour(R.BLOOD,Vector3(0,0,1),1.6,1,20)
+	d.ground.pour(R.BLOOD,Vector3(-1,0,-2),1.2,1,20)
+	_crowd([Vector3.ZERO,Vector3(4,0,-1),Vector3(-6,0,0)])
+	await _play("kraut",2.8,[40,160])
+	d.ground.electrify(Vector3(5,0,0),1.0,1.0,3.0,0.5)
+	await _play("kraut-live",0.6,[14])
+
+func _cheese():
+	d.ground.pour(R.LAVA,Vector3(5,0,0),2.9,1,20)
+	d.ground.pour(R.GREASE,Vector3(9.4,0,-1),2.4,1,20)
+	d.ground.pour(R.WATER,Vector3(1.2,0,0),2.4,1,20)
+	_crowd([Vector3.ZERO,Vector3(4,0,-1),Vector3(-6,0,0)])
+	await _play("cheese",3.0,[4,40,160])
+	d._impact(R.SNOW,Vector3(5,0.6,0),1,1)
+	await _play("cheese-set",1.0,[50])
 
 func _water_shock():
 	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)

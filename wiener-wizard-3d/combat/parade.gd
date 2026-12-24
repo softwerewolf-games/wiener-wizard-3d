@@ -140,7 +140,7 @@ func draw_frame(dt:float):
 	for id in director.game.players:
 		var p = director.game.players[id]
 		var ail = p.get("ail")
-		if ail: spell_fx.status({"pos":p.position,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"toxic":0},0.8)
+		if ail: spell_fx.status({"pos":p.position,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"toxic":ail&32},0.8)
 	spell_fx.draw_frame(director,dt)
 	for s in director.shots.values():
 		if s.type>R.GAS: _missile(s)

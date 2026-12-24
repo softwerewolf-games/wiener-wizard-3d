@@ -578,7 +578,6 @@ func _break_for_shop():
 	combat.ground.dirty = true
 	combat.ground.ails.clear()
 	combat.enemy_count = 0
-	combat.arsenal.blood.clear()
 	combat.arsenal.last_hit.clear()
 	for id in order: _prepare_break(id)
 

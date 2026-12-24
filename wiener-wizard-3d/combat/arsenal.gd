@@ -8,7 +8,6 @@ const OBJECT = 32
 var last_hit := {}
 var fermented := {}
 var retaliation := {}
-var blood := []
 func forget(id:int):
 	last_hit.erase(id)
 	fermented.erase(id)
@@ -24,10 +23,6 @@ func on_hurt(d,id:int,p):
 		var shot = d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,p.power,id)
 		# Keep the classic grease contact path, including its flammable field.
 		if shot: shot.visual = B.BACKSPLASH
-
-func on_death(pos:Vector3,now:float):
-	if blood.size()>=32: blood.pop_front()
-	blood.append({"pos":pos,"until":now+12})
 
 func _heal(p,amount:float):
 	if p and p.hp>0: p.hp = minf(p.max_hp,p.hp+amount)
@@ -132,8 +127,8 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 				d.ground.pour(R.SYRUP,behind,1.85,power,4.2)
 				d._vfx("pour",origin,entry.style,1.85,behind,spell)
 			else:
-				var pool = d._field(R.INFERNO,at,power)
-				if pool: d._vfx("pour",origin,entry.style,3.8,at,spell)
+				var pool = d.ground.pour(R.LAVA,at,2.9,power,5.0)
+				if pool: d._vfx("pour",origin,entry.style,2.9,at,spell)
 		"Orbit","Beam","Trap","Summon","Deployable","Drift":
 			if entry.kind in ["Orbit","Summon"]:
 				for active in d.fields.values():
@@ -141,13 +136,15 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 			var pos:Vector3 = p.position
 			if spell==B.NECROMANCY:
 				var pool = null
-				for stain in blood:
-					if stain.until>now and stain.pos.distance_to(pos)<14:
+				var best := INF
+				for stain in d.ground.around(pos,14):
+					var gap:float = stain.pos.distance_squared_to(pos)
+					if stain.type==R.BLOOD and gap<best:
+						best = gap
 						pool = stain
-						break
 				if not pool: return false
 				pos = pool.pos
-				blood.erase(pool)
+				d.ground.remove(pool)
 			elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
 				pos = d._flat(pos+dir*3).limit_length(d.Grounds.RIM)
 			elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
@@ -282,7 +279,7 @@ func step(d,f,dt:float):
 					_hit(d,id,spell,e,f.pos,f.power,4)
 					if e.type<R.BILL: e.push = e.pos.direction_to(f.pos)*12
 			for pool in d.fields.values():
-				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO,R.SYRUP] and pool.pos.distance_to(f.pos)<6:
+				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO,R.SYRUP,R.ACID,R.BLOOD,R.LAVA] and pool.pos.distance_to(f.pos)<6:
 					pool.pos = pool.pos.move_toward(f.pos,0.75)
 					pool.pos.y = d._height(pool.pos)
 					d.ground.dirty = true

@@ -616,9 +616,8 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 		var spread:float = Rules.RADIUS[spell]*sqrt(depth)
 		var strength := power
 		if spell==Rules.GAS:
-			spread += stats.get("Virulence",0)
 			strength *= 1+stats.get("AcidPotency",0)*0.01
-		ground.pour(spell,pos,spread,strength,4.2*depth*(1.3 if hero==1 else 1.0))
+		ground.pour(Rules.ACID if spell==Rules.GAS else spell,pos,spread*(0.7 if spell==Rules.GAS else 1.0),strength,4.2*depth*(1.3 if hero==1 else 1.0))
 	if spell==Rules.FIRE:
 		ignite = ground.burn_area(pos,radius,power)
 	for e in _near(pos,radius+2):
@@ -738,15 +737,21 @@ func _field(type:int,pos:Vector3,power:float,face:=0.0):
 
 func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:float):
 	if fields.size()>=MAX_FIELDS:
+		if type==Rules.BLOOD: return null
+		# Stains and fumes make way before anything somebody poured.
+		var oldest = null
 		for f in fields.values():
-			if Ground.is_puddle(f.type):
-				ground.remove(f)
+			if not Ground.is_puddle(f.type): continue
+			if not oldest: oldest = f
+			if f.type in [Rules.BLOOD,Rules.CRUST,Rules.GAS]:
+				oldest = f
 				break
+		if oldest: ground.remove(oldest)
 		if fields.size()>=MAX_FIELDS: return null
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
 		"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
-		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"hot":1.0}
+		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"vent":0.0,"hot":1.0}
 	ground.added(fields[id])
 	return fields[id]
 
@@ -788,13 +793,22 @@ func _die(e):
 	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
-	arsenal.on_death(e.pos,game.elapsed)
-	# A body that drops while shocked discharges into whatever it lands in.
+	if e.get("source","")!=Book.SPELLS[Book.NECROMANCY].id: _bleed(e)
+	if e.toxic>0.75:
+		# Corrosion jumps to whoever stands close, and the body lets out its gas.
+		var reach := 3.0
+		for actor in game.players.values(): reach = maxf(reach,3.0+actor.build.stats.get("Virulence",0))
+		for near in _near(e.pos,reach):
+			if near.hp<=0 or near.pos.distance_squared_to(e.pos)>=reach*reach: continue
+			near.toxic = maxf(near.toxic,e.toxic*0.5)
+			near.venom = maxf(near.venom,e.venom)
+		ground._drop(Rules.GAS,e.pos,1.4,1.0,2.0)
 	if e.burn>0:
 		# A burning body lights the ground and anybody pressed up against it.
 		ground.burn_area(e.pos,0.5,1.0)
 		for near in _near(e.pos,2.0):
 			if near.hp>0 and near.pos.distance_squared_to(e.pos)<4.0: scorch(near,e.heat*0.07)
+	# A body that drops while shocked discharges into whatever it lands in.
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
 	var boss = e.id==boss_id
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
@@ -806,6 +820,10 @@ func _die(e):
 		boss_ratio = 0
 		boss_id = -1
 		if e.final and not game.endless: game.win()
+
+# Leave a third of the ground budget free for spells.
+func _bleed(e):
+	if fields.size()<MAX_FIELDS*2/3: ground._drop(Rules.BLOOD,e.pos,minf(1.9,0.95*Rules.SIZE[e.type]),1.0,12.0)
 
 func _drop(pos:Vector3,type:int,amount:int):
 	if drops.size()>=MAX_DROPS:
