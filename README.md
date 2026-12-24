@@ -76,9 +76,10 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 
 | Cast | Result |
 |---|---|
-| Fryer Grease → Chili Blast | Ignite the slick and burn the crowd |
+| Fryer Grease → Chili Blast | Light the slick. Fire creeps through every linked puddle and burns greasy enemies twice as hot |
+| Squeeze Bottle → Chili Blast | Syrup slows a crowd to a crawl, then burns too, slower and cooler than grease |
 | Hotdog Water → Shock Mustard | Current runs through every linked puddle, roots enemies and hits three times as hard while they are soaked |
-| Hotdog Water on fire | Puts it out |
+| Hotdog Water on fire | Puts it out. Soaked enemies steam dry before they catch, and fire boils water away |
 | Hotdog Water → Snow Cone | A longer freeze |
 | Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
@@ -90,7 +91,9 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 
 Splashes land as several small puddles. Puddles that touch are linked, and a charge jumps from one to the next, losing a little strength each time. Aim Shock Mustard at open water to set it off with nobody standing there. Enemies killed while shocked discharge into whatever they fall in. Pouring on the same spot makes a puddle last longer, and different liquids thin or displace each other.
 
-Live ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Jump to clear it. Bosses lose at most 2% of their health a second to ground and status damage.
+Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's flame ring lights fuel everywhere except its gap.
+
+Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground. Bosses lose at most 2% of their health a second to ground and status damage.
 
 Teammates can complete each other's combinations.
 

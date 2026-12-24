@@ -43,11 +43,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 		d._shatter([e.pos],e.pos,power)
 	match school:
 		"Flame":
-			if e.oil>0:
-				damage *= 2
-				e.oil = 0.0
-			e.burn = 2.5
-			e.heat = 10*power+stats.get("BurnDamage",0)+(2 if d.game.players.has(id) and d.game.players[id].get("hero")==2 else 0)
+			d.scorch(e,power,d.burn_bonus(player))
 		"Frost":
 			e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
 			e.burn = 0.0
@@ -55,8 +51,11 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 			var amp:float = d.amps(stats,power)
 			d.jolt(e,1.0,amp,d.Ground.CHARGE_TIME*0.9)
 			d.ground.electrify(e.pos,0.5,1.0,amp,stats.get("ChargeLinger",0)*0.2)
-		"Sticky": e.oil = 4.0
-		"Tide": e.wet = 5.0+stats.get("SoakDuration",0)/60.0
+		"Sticky": e.goo = maxf(e.goo,4.0)
+		"Tide":
+			e.burn = 0.0
+			e.oil = 0.0
+			e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 		"Rot":
 			e.toxic = 3.0
 			e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
@@ -71,7 +70,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 	if spell==B.CLEAVE: e.push *= 3
 
 func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) -> int:
-	if B.SPELLS[spell].schools[0]=="Flame": d.ignite_grease(at,radius,power)
+	if B.SPELLS[spell].schools[0]=="Flame": d.ground.burn_area(at,radius,power)
 	if B.SPELLS[spell].schools[0]=="Storm":
 		var owner = d.game.players.get(id)
 		d.ground.electrify(at,radius*0.5,1.0,d.amps(owner.build.stats if owner else {},power))
@@ -101,7 +100,7 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 			if center.distance_to(origin)>reach or dir.dot(origin.direction_to(center))<0.45: continue
 		elif center.distance_to(Geometry3D.get_closest_point_to_segment(center,origin,end))>0.7+R.SIZE[e.type]*0.6:
 			continue
-		if spell in [B.FLAME_SWEEP,B.FLAME_BEAM]: d.ignite_grease(center,1.0,power)
+		if spell in [B.FLAME_SWEEP,B.FLAME_BEAM]: d.ground.burn_area(center,1.0,power)
 		_hit(d,id,spell,e,origin,power,10 if kind=="Beam" else 29)
 
 func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-1) -> bool:
@@ -132,7 +131,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 		"Trail","Pour":
 			if spell==B.SQUEEZE_BOTTLE:
 				var behind:Vector3 = p.position-d._flat(dir).normalized()*1.3
-				d.ground.pour(R.GREASE,behind,1.85,power,4.2)
+				d.ground.pour(R.SYRUP,behind,1.85,power,4.2)
 				d._vfx("pour",origin,entry.style,1.85,behind,spell)
 			else:
 				var pool = d._field(R.INFERNO,at,power)
@@ -214,7 +213,7 @@ func contact(d,s,victim) -> bool:
 		if spell==B.FLAME_BOMB: d._field(R.INFERNO,pos,s.power)
 		if spell==B.BLOOD_PRICE and count>0: _heal(d.game.players.get(id),3)
 		return true
-	if entry.schools[0]=="Flame": d.ignite_grease(pos,1.0,s.power)
+	if entry.schools[0]=="Flame": d.ground.burn_area(pos,1.0,s.power)
 	if not victim:
 		d._vfx("blast",pos,s.type,0.65,Vector3.ZERO,spell)
 		return true
@@ -284,7 +283,7 @@ func step(d,f,dt:float):
 					_hit(d,id,spell,e,f.pos,f.power,4)
 					if e.type<R.BILL: e.push = e.pos.direction_to(f.pos)*12
 			for pool in d.fields.values():
-				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO] and pool.pos.distance_to(f.pos)<6:
+				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO,R.SYRUP] and pool.pos.distance_to(f.pos)<6:
 					pool.pos = pool.pos.move_toward(f.pos,0.75)
 					pool.pos.y = d._height(pool.pos)
 					d.ground.dirty = true

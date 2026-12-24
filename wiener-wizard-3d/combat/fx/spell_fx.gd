@@ -325,7 +325,7 @@ func _impact(b:Burst):
 	brush.impact(b)
 
 func _ambient(f, points:PackedVector3Array):
-	var type:int = R.FIRE if f.type==R.INFERNO else f.type
+	var type:int = FieldPool.RAMP.get(f.type,f.type)
 	for i in points.size():
 		var pos := points[i]
 		var phase := fposmod(clock*1.35+i*0.31+f.id*0.17,1.0)

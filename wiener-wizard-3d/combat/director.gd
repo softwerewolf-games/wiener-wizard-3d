@@ -212,7 +212,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
-		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"jolt":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
+		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
 	enemies[e.id] = e
 	return e
 
@@ -275,6 +275,7 @@ func _enemy_step(e,dt:float):
 	var boss = e.type>=Rules.BILL
 	e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
 	e.push = e.push.move_toward(Vector3.ZERO,dt*44)
+	e.goo = maxf(0,e.goo-dt)
 	if e.stuck>0:
 		e.stuck = maxf(0,e.stuck-dt)
 		if not boss: return
@@ -314,7 +315,8 @@ func _enemy_step(e,dt:float):
 			e.phase += 1
 			return
 	var speed = Rules.SPEED[e.type]+minf(3.6,game.elapsed/285.0)
-	if e.oil>0: speed *= 0.46
+	if e.goo>0: speed *= 0.46
+	if e.oil>0: speed *= 0.75
 	if e.wet>0: speed *= 0.82
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif dist<1 or (boss and dist<2.3): speed = 0
@@ -545,19 +547,21 @@ func _fly(s,dt:float):
 				_impact(s.type,s.pos,s.power,s.caster,s.get("visual",-1))
 	if impact: shots.erase(s.id)
 
-func ignite_grease(pos:Vector3,radius:float,power:float) -> bool:
-	var ignited := false
-	for f in fields.values():
-		if f.type==Rules.WATER and f.pos.distance_to(pos)<=radius:
-			record("boiled",floori(PI*pow(minf(radius,f.radius),2)))
-			ground.remove(f)
-		elif f.type==Rules.GREASE and f.pos.distance_to(pos)<=radius+f.radius:
-			f.type = Rules.INFERNO
-			f.power = maxf(f.power,power)
-			f.life = 3.5
-			f.tick = 0
-			ignited = true
-	return ignited
+# Set a body alight. Oil burns hotter and longer. Water has to dry off first.
+func scorch(e,power:float,bonus:=0.0,time:=2.5):
+	if e.wet>0:
+		e.wet = maxf(0,e.wet-0.8)
+		return
+	var heat := 10*power+bonus
+	if e.oil>0:
+		heat *= 2
+		time *= 1.6
+	if e.burn<=0 or heat>e.heat: e.heat = heat
+	e.burn = maxf(e.burn,time)
+
+func burn_bonus(actor) -> float:
+	if not actor: return 0.0
+	return actor.build.stats.get("BurnDamage",0)+(2 if actor.get("hero")==2 else 0)
 
 func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	# Negative IDs below -2 retain automatic cast ownership without blast jumping.
@@ -582,7 +586,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			strength *= 1+stats.get("AcidPotency",0)*0.01
 		ground.pour(spell,pos,spread,strength,4.2*depth*(1.3 if hero==1 else 1.0))
 	if spell==Rules.FIRE:
-		ignite = ignite_grease(pos,radius,power)
+		ignite = ground.burn_area(pos,radius,power)
 	for e in _near(pos,radius+2):
 		if e.hp<=0 or _center(e).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
 		var hit = damage
@@ -592,14 +596,12 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			shards.append(e.pos)
 		match spell:
 			Rules.FIRE:
-				if e.oil>0:
-					ignite = true
-					hit *= 2
-					e.oil = 0
-					e.burn = 3.0
-					e.heat = power*14+stats.get("BurnDamage",0)+(2 if hero==2 else 0)
-			Rules.GREASE: e.oil = 4.0
+				ignite = ignite or e.oil>0
+				scorch(e,power,burn_bonus(actor))
+			Rules.GREASE: e.oil = 5.0
 			Rules.WATER:
+				e.burn = 0.0
+				e.oil = 0.0
 				e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 				if actor and actor.get("ranks"): e.wet += 0.2*actor.ranks[Progress.TOWEL]
 			Rules.SNOW:
@@ -723,20 +725,25 @@ func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:f
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
 		"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
-		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0}
+		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"hot":1.0}
 	ground.added(fields[id])
 	return fields[id]
 
 func _field_step(f,dt:float):
 	f.life -= dt
 	if f.life<=0:
-		ground.remove(f)
+		ground.dried(f)
 		return
 	if f.type>=Arsenal.OBJECT:
 		arsenal.step(self,f,dt)
 		return
 	if f.type==Rules.FIRE_WAVE:
 		f.radius += dt*13
+		if step%4==0:
+			for puddle in ground.around(f.pos,f.radius):
+				var away := _flat(puddle.pos-f.pos)
+				if absf(away.length()-f.radius)>puddle.radius or not Ground.FUEL.has(puddle.type): continue
+				if away.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))<cos(Rules.GAP): ground.ignite(puddle,1.0)
 		for id in game.players:
 			var diff = game.players[id].position-f.pos
 			var delta = _flat(diff)
@@ -762,6 +769,11 @@ func _die(e):
 	if e.has("kind"): record(e.kind)
 	arsenal.on_death(e.pos,game.elapsed)
 	# A body that drops while shocked discharges into whatever it lands in.
+	if e.burn>0:
+		# A burning body lights the ground and anybody pressed up against it.
+		ground.burn_area(e.pos,0.5,1.0)
+		for near in _near(e.pos,2.0):
+			if near.hp>0 and near.pos.distance_squared_to(e.pos)<4.0: scorch(near,e.heat*0.07)
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
 	var boss = e.id==boss_id
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])

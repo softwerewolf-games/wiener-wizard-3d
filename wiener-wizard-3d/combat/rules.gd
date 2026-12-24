@@ -6,6 +6,7 @@ enum { WALK, BITE, RUSH, SPIT, SLAM, WAVE, FAN }
 enum { FIRE, GREASE, WATER, SHOCK, SNOW, GAS, GLOB, PAN, FIRE_WAVE, INFERNO, XP, HEART }
 # Field types below this are ground. Constructs start at their spell index.
 const GROUND_TYPES = 16
+const SYRUP = 13
 const HP = [19,30,24,85,680,850]
 const SIZE = [1.0,1.12,0.97,1.62,2.55,2.75]
 const SPEED = [3.45,5.25,3.2,2.9,4.8,5.2]
