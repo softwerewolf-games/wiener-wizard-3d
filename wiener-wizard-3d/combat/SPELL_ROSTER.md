@@ -48,7 +48,7 @@ The five Heat levels and 19 permanent prizes use mobile token payouts, base pric
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
-[Arsenal](arsenal.gd) implements the new spells on the host. [Ground](ground.gd) keeps liquids as small linked puddles that react with the ones they touch. Kills leave blood puddles, Squeeze Bottle pours syrup, sticky spells gum enemies up without oiling them, and Nacho Pump pours molten cheese. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
+[Arsenal](arsenal.gd) implements the new spells on the host. [Ground](ground.gd) keeps liquids as small linked puddles that react with the ones they touch. Kills leave blood puddles, Squeeze Bottle pours syrup, sticky spells gum enemies up without oiling them, and Nacho Pump pours molten cheese. Every shot and construct carries the tier it was cast at, so tier 5 effects apply when it lands. Deployables stack to three and traps to four before the oldest gives way. Springs from Busted Keg and tier 5 Fryer Grease stop at the end of a wave. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
 
 ## Spell effects
 

@@ -32,10 +32,41 @@ var tiles := {}
 var links := {}
 var dirty := true
 var stains := [] # Blood, crust and fumes, oldest first. May hold stale IDs.
+var seeps := [] # Springs that keep a pool topped up.
 var ails := {} # Statuses the ground has left on each wizard.
 
 func _init(director):
 	d = director
+
+# Start over between waves.
+func reset():
+	dirty = true
+	seeps.clear()
+	ails.clear()
+
+func seep(type:int,pos:Vector3,radius:float,life:float,power:float):
+	if seeps.size()>=8: seeps.pop_front()
+	seeps.append({"type":type,"pos":pos,"radius":radius,"life":life,"full":life,"tick":1.0,"power":power})
+
+# Pools spread to full size over the first three seconds.
+func flow(dt:float):
+	for s in seeps:
+		s.life -= dt
+		s.tick -= dt
+		if s.tick>0: continue
+		s.tick = 1.0
+		pour(s.type,s.pos,s.radius*clampf(0.55+(s.full-s.life)*0.15,0,1),s.power,2.5)
+	seeps = seeps.filter(func(s): return s.life>0)
+
+# Take a drink from the puddle under a point. Returns its type, or -1.
+func drink(pos:Vector3,reach:float,amount:float) -> int:
+	for f in around(pos,reach):
+		if f.type in [R.ICE,R.CRUST]: continue
+		var type:int = f.type
+		f.life -= amount
+		if f.life<=0: remove(f)
+		return type
+	return -1
 
 static func is_puddle(type:int) -> bool:
 	return type<R.GROUND_TYPES and type!=R.FIRE_WAVE

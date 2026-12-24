@@ -18,6 +18,7 @@ const SPEED = [3.45,5.25,3.2,2.9,4.8,5.2]
 const WIND = [0.0,0.32,0.8,0.64,1.05,1.35,0.95]
 # Shock Mustard jumps directly between enemies, including dry ones.
 const ARC_TARGETS = 6
+const ARC_TARGETS_TOP = 14
 const ARC_REACH = 8.0
 const ARC_FALLOFF = 0.8
 const ARC_FLOOR = 0.35

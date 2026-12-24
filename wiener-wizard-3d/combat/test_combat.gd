@@ -86,6 +86,7 @@ func _run():
 	_test_cold()
 	_test_kraut()
 	_test_cheese()
+	_test_depth()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -681,6 +682,87 @@ func _test_kraut():
 	for i in Director.MAX_FIELDS+20: combat.ground._drop(R.GREASE if i<20 else R.BLOOD,Vector3((i%20)*5-50,0,(i/20)*5),1.2,1,12)
 	var newest = combat.ground._drop(R.WATER,Vector3(0,0,-60),1.2,1,12)
 	_check(newest!=null and combat.fields.size()==Director.MAX_FIELDS and combat.fields.values().filter(func(f): return f.type==R.GREASE).size()==20,"blood makes room for spells")
+
+func _ground(type:int) -> Array:
+	return combat.fields.values().filter(func(f): return f.type==type)
+
+# Cast one spell at one tier into a small crowd and let it play out.
+func _demo(spell:int,tier:int,seconds:float,before:=Callable()) -> Array:
+	_reset()
+	elapsed = 50
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	var p = players[1]
+	p.build.held = [Vector2i(spell,tier)]
+	p.velocity = Vector3.RIGHT*6
+	var crowd := []
+	for at in [Vector3(0,0,-4),Vector3(1.5,0,-5),Vector3(-1.5,0,-7),Vector3(0,0,-13),Vector3(0,0,4)]:
+		var e = combat._spawn(R.BRUTE,at)
+		e.hp = 5000.0
+		e.full = 5000.0
+		e.wait = 99.0
+		crowd.append(e)
+	if spell==Book.NECROMANCY: combat.ground.pour(R.BLOOD,Vector3.FORWARD*2,1.5,1,12)
+	if before.is_valid(): before.call()
+	combat._index_enemies(crowd)
+	combat._cast_step(1,p,1.0/60,{})
+	p.build.held = []
+	if spell==Book.BACKSPLASH:
+		p.build.held = [Vector2i(spell,tier)]
+		combat.arsenal.on_hurt(combat,1,p)
+	for i in ceili(seconds*60):
+		elapsed += 1.0/60
+		combat.tick(1.0/60,{})
+	return crowd
+
+func _loss(crowd:Array) -> float:
+	return crowd.reduce(func(sum,e): return sum+e.full-e.hp,0.0)
+
+func _test_depth():
+	for index in Book.SPELLS.size():
+		var low := _loss(_demo(index,1,2.5))
+		var high := _loss(_demo(index,5,2.5))
+		if index not in [Book.GRISTLE_TANK,Book.FROST_CONTROL,Book.SQUEEZE_BOTTLE,Book.BUSTED_KEG]:
+			_check(high>low,"tier 5 outdoes tier 1: %s %d %d" % [Book.SPELLS[index].id,low,high])
+		_check(combat.arsenal.tier==1,"tier does not leak "+Book.SPELLS[index].id)
+	# Spells that leave ground behind.
+	for row in [[Book.FLAME_BOMB,R.INFERNO],[Book.ROT_BOMB,R.GAS],[Book.TIDE_BOUNCE,R.WATER],[Book.GRISTLE_ON_HIT,R.BLOOD],
+			[Book.ROT_RANGED,R.ACID],[Book.FERMENT,R.ACID],[Book.BUSTED_KEG,R.WATER],[Book.NACHO_PUMP,R.LAVA],[Book.SQUEEZE_BOTTLE,R.SYRUP]]:
+		_demo(row[0],1,1.6)
+		_check(not _ground(row[1]).is_empty(),"leaves ground "+Book.SPELLS[row[0]].id)
+	for row in [[Book.SNOWBALL,R.ICE],[Book.FROST_STRIKE,R.ICE],[Book.FROST_CONTROL,R.ICE],[Book.FLAME_SWEEP,R.INFERNO],[Book.FIREBOLT,R.INFERNO]]:
+		_demo(row[0],5,0.8)
+		_check(not _ground(row[1]).is_empty(),"top tier leaves ground "+Book.SPELLS[row[0]].id)
+	# Spells that carry ground with them.
+	_demo(Book.SENTRY,1,1.5,func():
+		combat.ground.pour(R.WATER,Vector3.FORWARD*3,1.5,1,20)
+		for e in combat.enemies.values(): e.pos = Vector3.FORWARD*(10+e.id))
+	_check(_ground(R.WATER).any(func(f): return f.pos.z<-6),"cart squirts its puddle")
+	_demo(Book.DISCUS,1,1.4,func(): combat.ground.pour(R.GREASE,Vector3.FORWARD*2,1.9,1,20))
+	_check(_ground(R.GREASE).size()>1,"croissant trails grease")
+	_demo(Book.TORNADO,1,2.0,func(): combat.ground.pour(R.ACID,Vector3.FORWARD*4,2.5,1,20))
+	_check(_ground(R.ACID).any(func(f): return absf(f.pos.x)>3.0),"grinder flings acid")
+	var caught := _demo(Book.TORNADO,1,1.0,func(): combat.ground.pour(R.INFERNO,Vector3.FORWARD*4,1.9,1,20))
+	_check(caught[2].burn>0,"grinder carries fire")
+	# A keg keeps running and stops between waves.
+	_demo(Book.BUSTED_KEG,1,7.0)
+	_check(_ground(R.WATER).size()>3,"keg keeps flowing")
+	combat.ground.reset()
+	_check(combat.ground.seeps.is_empty(),"springs stop between waves")
+	# Kraut plague.
+	_reset()
+	players[1].build.held = [Vector2i(Book.ACID_SPRAY,5)]
+	var sick = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var near = combat._spawn(R.GRUNT,Vector3.RIGHT*2)
+	sick.toxic = 0.5
+	combat._die(sick)
+	_check(near.toxic==0.5,"top kraut passes everything on")
+	_demo(Book.FLAME_DEPLOYABLE,1,0.1)
+	for i in 4:
+		combat.automatic.clear()
+		players[1].build.held = [Vector2i(Book.FLAME_DEPLOYABLE,1)]
+		combat._cast_step(1,players[1],0.1,{})
+	_check(_ground(Director.Arsenal.OBJECT+Book.FLAME_DEPLOYABLE).size()==3,"three pots at most")
 
 func _test_cheese():
 	_reset()
