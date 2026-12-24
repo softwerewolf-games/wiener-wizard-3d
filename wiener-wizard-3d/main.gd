@@ -315,6 +315,10 @@ func _idle(p) -> Dictionary:
 	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false}
 
 func _physics_process(dt):
+	# Remember the last tick, even while play is held, so frames drawn between
+	# ticks can blend towards the new one.
+	for actor in players.values(): actor.hold()
+	if host and combat: combat.hold()
 	if "--bot" in test_flags:
 		_test(dt)
 	if mode in ["connecting","password"] or (mode == "playing" and not players.has(me)):

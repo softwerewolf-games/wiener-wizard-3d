@@ -79,6 +79,8 @@ var _costume
 var _effects
 var _last_vy := 0.0
 var _last_hp := 100.0
+var _from := Vector3.INF # position and yaw at the previous tick
+var _from_yaw := 0.0
 
 func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	game = owner_game
@@ -118,6 +120,16 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 		sphere.radius = 0.24
 		_probe.shape = sphere
 		_probe.collision_mask = 1
+
+func hold() -> void:
+	_from = position
+	_from_yaw = yaw
+
+# Where to draw the wizard between two 60 Hz ticks. Long steps are teleports.
+func shown(part: float) -> Vector3:
+	if not _from.is_finite() or _from.distance_squared_to(position) > 9.0:
+		return position
+	return _from.lerp(position, part)
 
 func _look(turn: Vector2) -> void:
 	_view_yaw = wrapf(_view_yaw - turn.x, -PI, PI)
@@ -277,7 +289,7 @@ func _recover() -> void:
 func wand_tip() -> Vector3:
 	return global_position + Vector3.UP * 1.3 + aim * 0.55
 
-func _camera_step(delta: float, speed: float) -> void:
+func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 	var pull := smoothstep(16, 52, speed)
 	var target := 0.0
 	if sliding and is_on_floor():
@@ -287,7 +299,7 @@ func _camera_step(delta: float, speed: float) -> void:
 		target = clampf(slope * 0.62, -0.38, 0.22) * smoothstep(9, 31, speed)
 	_slope_pitch = lerpf(_slope_pitch, target, 1.0 - exp(-5 * delta))
 	var view := _view_basis()
-	var pivot := global_position + Vector3.UP * 1.32
+	var pivot := at + Vector3.UP * 1.32
 	var offset := view * Vector3(1.05, 1.22 + 1.3 * pull, 5.85 + 1.8 * pull)
 	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
 	_probe.motion = offset
@@ -315,10 +327,12 @@ func _on_ground() -> bool:
 func _process(delta: float) -> void:
 	if not _costume:
 		return
+	var part := Engine.get_physics_interpolation_fraction()
+	var at := shown(part)
 	if local:
 		if not game.controls_enabled():
 			_clear_edges()
-		_camera_step(delta, Vector2(velocity.x, velocity.z).length())
+		_camera_step(delta, Vector2(velocity.x, velocity.z).length(), at)
 	if not preview and game.paused and game.kind == "solo":
 		return
 	if not preview:
@@ -326,8 +340,11 @@ func _process(delta: float) -> void:
 		if landed:
 			_effects.burst(global_position, false)
 		_last_vy = velocity.y
-		_effects.step(delta, velocity, sliding, hp > 0)
+		_effects.step(delta, velocity, sliding, hp > 0, at)
 		if hp < _last_hp:
 			_costume.hurt = 1.0
 		_last_hp = hp
-	_costume.animate(delta, yaw, hp <= 0, velocity, _on_ground(), sliding)
+	var facing := lerp_angle(_from_yaw, yaw, part) if _from.is_finite() else yaw
+	_costume.animate(delta, facing, hp <= 0, velocity, _on_ground(), sliding)
+	# animate() sets the standing height. Shift the model off the body from there.
+	_costume.position = Vector3(0, _costume.position.y, 0) + at - position

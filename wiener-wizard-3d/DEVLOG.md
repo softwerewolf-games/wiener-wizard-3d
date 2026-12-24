@@ -1,12 +1,20 @@
 # Wiener Wizard 3D
 
+## High refresh rates, December 24
+
+The simulation, collisions and packets stay at 60 Hz. The host now draws the camera, wizards, enemies, shots and summons part way between the last two ticks, so displays above 60 Hz get new positions every frame. Joined players already smoothed enemies this way and now smooth wizards too. This shows movement up to one tick (17 ms) late. Looking around is still immediate. Steps too long to be movement are drawn as jumps.
+
+In a straight 20 m/s run at 144 fps, 63 of 109 frames used to show no motion. Now none do, and per-frame speed varies by 2%. Median 800p frame p95 on an Apple M5 Ultra: movement 2.595 → 2.600 ms, horde 3.869 → 3.908 ms, squad 5.864 → 5.987 ms. All gates pass.
+
 ## Cel-shaded fairground, December 24
 
 The park now matches the wizards. Light falls in two flat tones with hard shadow edges, from `arena/cel.gdshaderinc`. Tiles are plain colour shapes with drawn seams instead of speckle. Props are flat vertex paint and no longer snap their vertices, so outlines stay put.
 
-`arena/ink.gdshader` draws the outlines in one full-screen pass from scene depth, one world pixel wide, fading out between 40 and 150 metres. It covers the arena and the crowd, which mark their pixels in the stencil buffer. Wizards have an outline in their model, so they are left out and drawn first. Transparent spells and warnings draw over the ink. MSAA is off because it blended half pixels into every edge.
+`arena/ink.gdshader` draws the outlines in one full-screen pass from scene depth, one world pixel wide, fading out between 20 and 95 metres. It covers the arena and the crowd, which mark their pixels in the stencil buffer. Wizards have an outline in their model, so they are left out and drawn first. Transparent spells and warnings draw over the ink.
 
-The new look costs 0.1 to 0.3 ms a frame. Median 800p frame p95 of three runs per side on an Apple M5 Ultra, against the previous commit with MSAA also off: movement 2.296 → 2.576 ms, horde 3.544 → 3.736 ms, squad 5.639 → 5.774 ms. All budgets and gates pass. The tracked 800p and 1080p baselines were recorded with MSAA on, so the bench tool will not compare against them until they are recorded again. Handheld and Windows hardware are untested.
+Hard steps in a shader crawl as the camera moves, and MSAA cannot see them. `arena/steady.gdshaderinc` spreads tile seams, painted ground lines and stripes over one screen pixel. Shadow edges and ink use narrow ramps, the sky takes four samples a pixel, and wizard and enemy textures use their mipmaps. MSAA is 4x for geometry edges. In a slow camera drift over five views, average frame-to-frame flicker fell 46% and hard pixel pops fell 77%.
+
+Median 800p frame p95 of three runs per side on an Apple M5 Ultra, against the first cel-shaded version, both at 4x MSAA: movement 2.605 → 2.595 ms, horde 3.792 → 3.869 ms, squad 6.027 → 5.864 ms. All budgets and gates pass. The tracked 800p and 1080p baselines were recorded at 2x MSAA, so the bench tool will not compare against them until they are recorded again. Handheld and Windows hardware are untested.
 
 ## Fairground stands, December 24
 

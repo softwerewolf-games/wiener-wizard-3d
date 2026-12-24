@@ -19,11 +19,12 @@ window/stretch/aspect="expand"
 textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-anti_aliasing/quality/msaa_3d=0
+anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.35,0.72,0.86,1)
 
 [physics]
 common/physics_ticks_per_second=60
+common/physics_jitter_fix=0.0
 
 [steam]
 app_id=480
