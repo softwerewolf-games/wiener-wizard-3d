@@ -1006,7 +1006,11 @@ func snapshot() -> Array:
 					buf[5*n+i] |= obj.action<<3
 					buf[6*n+i] = roundi(obj.face*256/TAU)&255
 					# A leap in flight reuses the byte above any wind-up it could hold.
-					buf[7*n+i] = 128+roundi(obj.hop*127) if obj.air>0 else maxi(0,ceili(obj.wind*120))
+					# Everyone else uses that top bit for gum on their boots.
+					if obj.air>0: buf[7*n+i] = 128+roundi(obj.hop*127)
+					else:
+						buf[7*n+i] = clampi(ceili(obj.wind*120),0,127)
+						if obj.action!=Rules.LEAP and (obj.goo>0 or obj.stuck>0): buf[7*n+i] |= 128
 					var mask = 0
 					for b in STATUS.size():
 						if obj[STATUS[b]]>0: mask |= 1<<b
@@ -1057,7 +1061,8 @@ func apply_snapshot(data:Array):
 					obj.type &= 7
 					obj.face = buf[6*n+i]*TAU/256
 					obj.hop = 0.0
-					obj.wind = buf[7*n+i]/120.0
+					obj.wind = (buf[7*n+i]&127)/120.0
+					obj.goo = float(obj.action!=Rules.LEAP and buf[7*n+i]>=128)
 					if obj.action==Rules.LEAP and buf[7*n+i]>=128:
 						obj.hop = (buf[7*n+i]-128)/127.0
 						obj.wind = 0.0

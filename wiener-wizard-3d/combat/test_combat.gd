@@ -70,6 +70,7 @@ func _run():
 	_reset()
 	_test_spell_fx()
 	_test_impact_layers()
+	_test_status_looks()
 	_test_chain()
 	_test_aimed()
 	_test_discharge()
@@ -1300,6 +1301,81 @@ func _test_impact_layers():
 	combat.parade.draw_frame(0.65)
 	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
+
+func _test_status_looks():
+	_reset()
+	var view = combat.parade.spell_fx
+	var crowd = combat.parade.crowd
+	var film = view.mask
+	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
+	var layers := {"burn":1,"wet":2,"oil":4,"toxic":8,"shock":16,"goo":32,"stuck":32}
+	_check(film.call(a)==0,"clean body has no film")
+	for key in layers:
+		a[key] = 1.0
+		_check(film.call(a)==layers[key],"own film for "+key)
+		a[key] = 0.0
+	# Gum shares a byte with the wind-up and the leap. All three must survive the trip.
+	var gummed = combat._spawn(R.CHARGER,Vector3.RIGHT*4)
+	gummed.goo = 1.0
+	gummed.wind = 1.05
+	var leaper = combat._spawn(R.BRUTE,Vector3.RIGHT*8)
+	leaper.action = R.LEAP
+	leaper.goo = 1.0
+	leaper.wind = 0.5
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.apply_snapshot(combat.snapshot())
+	var seen = replica.enemies
+	_check(seen[a.id].goo==0 and seen[gummed.id].goo>0 and absf(seen[gummed.id].wind-1.05)<0.009,"gum replicates beside the longest wind-up")
+	_check(seen[leaper.id].hop==0 and absf(seen[leaper.id].wind-0.5)<0.009,"gummed leaper still shows its wind-up")
+	gummed.goo = 0.0
+	leaper.air = 0.4
+	leaper.hop = 0.5
+	replica.apply_snapshot(combat.snapshot())
+	_check(seen[gummed.id].goo==0 and absf(seen[leaper.id].hop-0.5)<0.009 and seen[leaper.id].goo==0,"gum clears and a leap is not mistaken for it")
+	replica.free()
+	host = true
+	_reset()
+	view = combat.parade.spell_fx
+	crowd = combat.parade.crowd
+	a = combat._spawn(R.BRUTE,Vector3.ZERO)
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==0,"no block on a thawed body")
+	a.ice = 2.0
+	a.cube = 2.0
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==1 and crowd.ice.visible_instance_count==1,"one block per frozen body")
+	a.cube = 0.0
+	combat.effect([["shard",Vector3.UP,R.SNOW,1.8]])
+	_check(crowd.chunks.is_empty(),"cracking chilled ice leaves no block debris")
+	combat.effect([["shard",Vector3.UP,R.SNOW,3.0]])
+	combat.parade.draw_frame(0.016)
+	_check(crowd.ice_count==8,"a broken block tumbles in pieces")
+	for i in 40: crowd.shatter(Vector3.UP)
+	_check(crowd.chunks.size()==crowd.MAX_CHUNKS,"bounded debris")
+	for i in 70: combat.parade.draw_frame(0.016)
+	_check(crowd.chunks.is_empty() and crowd.ice.visible_instance_count==0,"debris melts away")
+	# Wizards wear the same film over every mesh, and lose it once clean.
+	var wizard := Node3D.new()
+	var robe := MeshInstance3D.new()
+	wizard.add_child(robe)
+	var ink := MeshInstance3D.new()
+	ink.name = "Robe_Ink"
+	wizard.add_child(ink)
+	root.add_child(wizard)
+	view.dress(wizard,{"pos":Vector3.ZERO,"id":1,"burn":1,"wet":0,"oil":4,"shock":0,"ice":16,"toxic":0})
+	_check(robe.material_overlay!=null and robe.material_overlay.get_shader_parameter("mask")==69.0 and ink.material_overlay==null,"wizard film leaves the outline alone")
+	robe.free()
+	robe = MeshInstance3D.new()
+	wizard.add_child(robe)
+	view.dress(wizard,{"pos":Vector3.ZERO,"id":1,"burn":1,"wet":0,"oil":0,"shock":0,"ice":0,"toxic":0})
+	_check(robe.material_overlay!=null,"a changed costume is painted again")
+	view.dress(wizard,{})
+	_check(robe.material_overlay==null and not wizard.has_meta("coat"),"clean wizard drops the film")
+	wizard.free()
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -133,6 +133,39 @@ func _depth():
 	arsenal._launch(d,1,Book.FLAME_BOMB,Vector3(5,2,6),Vector3(0,-0.25,-1).normalized(),1.0)
 	arsenal.tier = 1
 	await _play("depth-bomb",1.6,[20,80])
+
+# Every status on its own body, then on wizards, then a block breaking.
+func _status():
+	var looks := [["burn"],["wet"],["oil"],["toxic"],["shock"],["goo"],["ice"],["ice","cube"],["burn","oil"],["wet","shock"],["toxic","goo"],[]]
+	for i in looks.size():
+		var e = d._spawn([R.BRUTE,R.GRUNT,R.CHARGER,R.SPITTER][i%4] if i>7 else R.BRUTE,Vector3(-3.5+(i%6)*3.4,0,-5+i/6*5))
+		e.face = PI
+		for key in looks[i]: e[key] = 9.0
+	for i in 40:
+		d.parade.draw_frame(DT)
+		if i not in [20,39]: continue
+		await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(folder.path_join("status-%02d.png" % i))
+	d.enemies.clear()
+	var wizard = game.players[1]
+	wizard.show()
+	for i in 7:
+		wizard.position = Vector3(5,0,6)
+		wizard.ail = 1<<i if i<6 else 0
+		for k in 12:
+			await process_frame
+			d.parade.draw_frame(DT)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().get_region(Rect2i(340,160,600,500)).save_png(folder.path_join("wizard-%d.png" % i))
+	wizard.hide()
+	var block = d._spawn(R.BRUTE,Vector3(5,0,4))
+	block.cube = 2.0
+	block.ice = 2.0
+	block.wait = 99.0
+	await _play("status-block",0.2,[5])
+	d.arsenal._hit(d,1,Book.STONE_SHOT,block,Vector3(5,1,8),1.0,28)
+	await _play("status-break",0.8,[6,18])
 
 # Bill's sheet of flame, The Cook's leap and a spitter's shot, warnings first.
 func _bosses():
