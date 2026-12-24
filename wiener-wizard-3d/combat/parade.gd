@@ -104,7 +104,7 @@ func _construct(f):
 	var color:Color = R.HUE[entry.style]
 	var pos:Vector3 = f.pos+Vector3.UP*0.16
 	if familiars.has(spell):
-		_ring(pos,0.5*f.radius/4.0,MINT)
+		_ring(pos,0.4*f.radius/4.0,MINT)
 		return
 	match entry.kind:
 		"Beam": return # The pulses themselves use the FX ribbon batch.

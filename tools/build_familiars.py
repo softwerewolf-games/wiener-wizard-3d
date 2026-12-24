@@ -14,7 +14,7 @@ import struct
 from build_wizards import DOGS, Mesh, Writer, add, cross, ink, sub, unit
 
 OUT = DOGS.parents[1] / "combat" / "familiars"
-SCALE = 1.1 / 320  # Metres per pixel.
+SCALE = 0.85 / 320  # Metres per pixel.
 LINE = 8  # Outline width in pixels.
 CREAM, BLACK = (250, 243, 230), (0, 0, 0)
 
@@ -47,7 +47,7 @@ class Model:
         if line: ink(mesh, line)
         self.mesh.merge(mesh)
 
-    def ball(self, at, size, paint, tilt=0, line=LINE, lid=None, rows=9, columns=16):
+    def ball(self, at, size, paint, tilt=0, line=LINE, lid=None, rows=6, columns=8):
         """An ellipsoid. A lid is a line (x1, y1, x2, y2) that flattens everything above it."""
         self.part(self.round(at, size, tilt, lid, rows, columns), tube_faces(rows + 1, columns), paint, line)
 
@@ -57,8 +57,8 @@ class Model:
             nx, ny = lid[1] - lid[3], lid[2] - lid[0]
             k = LINE / hypot(nx, ny) * (-1 if ny > 0 else 1)
             rim = (lid[0] + nx * k, lid[1] + ny * k, lid[2] + nx * k, lid[3] + ny * k)
-        self.ball(at, (size[0] + LINE, size[1] + LINE, 5), BLACK, tilt, 0, rim if lid else None, 8, 18)
-        self.ball(at, size, CREAM, tilt, LINE, lid, 10 if lid else 9, 18 if lid else 16)
+        self.ball(at, (size[0] + LINE, size[1] + LINE, 5), BLACK, tilt, 0, rim if lid else None, 7, 4)
+        self.ball(at, size, CREAM, tilt, LINE, lid, 7, 8)
 
     @staticmethod
     def round(at, size, tilt, lid, rows, columns):
@@ -76,7 +76,7 @@ class Model:
                 points.append((x, y, at[2] + z))
         return points
 
-    def tube(self, path, paint, depth=1.0, line=LINE, power=2.0, level=False, columns=12, smooth=3):
+    def tube(self, path, paint, depth=1.0, line=LINE, power=2.0, level=False, columns=8, smooth=1):
         """Sweep a rounded section along (x, y, z, radius). Level sections stay horizontal."""
         path = spline(path, smooth)
         points = []
@@ -109,11 +109,11 @@ class Model:
             faces += [(i, half + i, half + j), (i, half + j, j)]
         self.part(points, faces, paint, line)
 
-    def stroke(self, points, width=4.5, smooth=2):
+    def stroke(self, points, width=4.5, smooth=1):
         """A drawn ink line with tapered ends."""
         last = len(points) - 1
         self.tube([(*p, width * (0.45 if i in (0, last) else 1)) for i, p in enumerate(points)],
-                  BLACK, line=0, columns=5, smooth=smooth)
+                  BLACK, line=0, columns=3, smooth=smooth)
 
 
 def tube_faces(rows, columns, caps=False):
@@ -145,19 +145,19 @@ def chill():
     """An ice lolly with its stick showing through."""
     m, ice, deep = Model(), (146, 196, 216), (80, 114, 132)
     m.tube([(172, 262, 0, 27), (168, 300, 0, 28), (165, 330, 0, 25), (164, 342, 0, 16)], (190, 155, 110),
-           depth=0.5, power=2.6, level=True, columns=16, smooth=2)
+           depth=0.5, power=2.6, level=True, columns=6)
     m.tube([(209, 36, 0, 46), (208, 42, 0, 64), (206, 56, 0, 74), (200, 100, 0, 77), (186, 190, 0, 73),
             (176, 262, 0, 69), (173, 284, 0, 64), (172, 291, 0, 54)],
-           ice, depth=0.56, power=4.5, level=True, columns=28, smooth=2)
+           ice, depth=0.56, power=4.5, level=True, columns=12)
     for z in (1, -1):
         m.stroke([(107, 246, 28 * z), (118, 250, 39 * z), (176, 256, 40 * z), (232, 262, 39 * z), (241, 266, 28 * z)], 3.5)
         m.tube([(196, 74, 37 * z, 16), (193, 90, 39 * z, 25), (184, 180, 38 * z, 26), (177, 262, 36 * z, 26)], deep,
-               depth=0.2, line=0, power=3, level=True, smooth=2)
-        m.ball((234 if z > 0 else 145, 229, 36 * z), (9, 21, 5), CREAM, tilt=8, line=0, rows=5, columns=8)
+               depth=0.2, line=0, power=3, level=True)
+        m.ball((234 if z > 0 else 145, 229, 36 * z), (9, 21, 5), CREAM, tilt=8, line=0, rows=4, columns=5)
     m.eye((163, 134, 47), (24, 59, 20), tilt=2)
     m.eye((216, 149, 47), (25, 54, 20), tilt=10)
-    m.ball((164, 138, 65), (7.5, 23, 6), BLACK, line=0, rows=5, columns=8)
-    m.ball((211, 153, 65), (8, 21, 6), BLACK, tilt=12, line=0, rows=5, columns=8)
+    m.ball((164, 138, 65), (7.5, 23, 6), BLACK, line=0, rows=4, columns=5)
+    m.ball((211, 153, 65), (8, 21, 6), BLACK, tilt=12, line=0, rows=4, columns=5)
     return m
 
 
@@ -166,8 +166,8 @@ def shock():
     m, mustard, power, depth = Model(), (226, 184, 100), 2.6, 0.82
     side = [(118, 84), (124, 98), (140, 108), (180, 112), (235, 104), (285, 93), (297, 95), (312, 103), (328, 102), (340, 86)]
     m.tube([(430, 80, 0, 88), (430, 94, 0, 87), (430, 124, 0, 80)], (84, 108, 196), depth=depth, level=True,
-           power=power, columns=24, smooth=1)
-    m.tube([(430, y, 0, r) for y, r in side], mustard, depth=depth, level=True, power=power, columns=28, smooth=2)
+           power=power, columns=12)
+    m.tube([(430, y, 0, r) for y, r in side], mustard, depth=depth, level=True, power=power, columns=12)
 
     def face(x, y):
         a, b = next((p, q) for p, q in zip(side, side[1:]) if y <= q[0])
@@ -187,7 +187,7 @@ def shock():
     draw((400, 266), (430, 263), (464, 260))
     for x in (-1, 1):
         m.eye((430 + 40 * x, 70, 74), (28, 47, 20), 26 * x)
-        m.ball((430 + 27 * x, 82, 91), (8, 16, 6), BLACK, tilt=20 * x, line=0, rows=5, columns=8)
+        m.ball((430 + 27 * x, 82, 91), (8, 16, 6), BLACK, tilt=20 * x, line=0, rows=4, columns=5)
         m.stroke([(430, 45, 74), (430 + 16 * x, 22, 74), (430 + 45 * x, 12, 74)])
         m.stroke([(430 + 78 * x, 98, 38), (430 + 87 * x, 84, 34), (430 + 91 * x, 62, 34)], 4)
         m.stroke([(430 + 60 * x, 112, 58), (430 + 66 * x, 104, 55), (430 + 72 * x, 94, 52)], 4)
@@ -199,16 +199,16 @@ def fire():
     m, red, gold = Model(), (150, 58, 46), (226, 184, 100)
     m.tube([(680, 98, 0, 38), (677, 104, 0, 62), (674, 122, 0, 82), (672, 160, 0, 95), (680, 205, 0, 92),
             (704, 250, 0, 74), (742, 280, 0, 54), (782, 276, 0, 41), (810, 246, 0, 29), (825, 212, 0, 19),
-            (828, 192, 0, 7)], red, depth=0.86, columns=20, smooth=3)
-    m.tube([(800, 260, 0, 36), (810, 246, 0, 31), (825, 212, 0, 21), (828, 190, 0, 9)], gold, depth=0.9, line=0, columns=16)
+            (828, 192, 0, 7)], red, depth=0.86, columns=10)
+    m.tube([(800, 260, 0, 36), (810, 246, 0, 31), (825, 212, 0, 21), (828, 190, 0, 9)], gold, depth=0.9, line=0, columns=8)
     m.tube([(612, 146, 0, 33), (600, 130, 0, 28), (592, 106, 0, 20), (602, 78, 0, 16), (626, 63, 0, 14),
-            (648, 62, 0, 13), (657, 63, 0, 6)], (82, 122, 70), smooth=2)
+            (648, 62, 0, 13), (657, 63, 0, 6)], (82, 122, 70))
     for x, y, r in ((784, 284, 11), (766, 318, 12), (762, 296, 6)):
-        for z in (1, -1): m.ball((x, y, 34 * z), (r * 1.3, r * 0.8, 10), gold, tilt=-25, line=0, rows=5, columns=8)
+        for z in (1, -1): m.ball((x, y, 34 * z), (r * 1.3, r * 0.8, 10), gold, tilt=-25, line=0, rows=4, columns=5)
     m.eye((655, 200, 74), (42, 55, 24), -16, (612, 146, 706, 222))
     m.eye((742, 182, 66), (34, 53, 24), 10, (700, 222, 772, 134))
-    m.ball((651, 211, 94), (9, 18, 6), BLACK, tilt=-6, line=0, rows=5, columns=8)
-    m.ball((734, 200, 86), (8, 17, 6), BLACK, tilt=6, line=0, rows=5, columns=8)
+    m.ball((651, 211, 94), (9, 18, 6), BLACK, tilt=-6, line=0, rows=4, columns=5)
+    m.ball((734, 200, 86), (8, 17, 6), BLACK, tilt=6, line=0, rows=4, columns=5)
     m.stroke([(697, 146, 77), (699, 175, 82), (704, 212, 86)], 5)
     return m
 
@@ -217,9 +217,9 @@ def rot():
     """A fish picked down to its bones."""
     m, green, mint = Model(), (142, 160, 94), (190, 212, 196)
     m.tube([(1002, 160, 0, 11), (1040, 196, 0, 12), (1057, 236, 0, 12), (1034, 278, 0, 12), (1002, 312, 0, 11), (972, 324, 0, 9)],
-           CREAM, columns=8, smooth=2)
+           CREAM, columns=6)
     m.tube([(858, 104, 0, 9), (872, 104, 0, 22), (900, 110, 0, 35), (940, 122, 0, 50), (982, 126, 0, 56),
-            (1016, 122, 0, 46), (1036, 116, 0, 28), (1043, 114, 0, 9)], green, depth=0.8, columns=16, smooth=3)
+            (1016, 122, 0, 46), (1036, 116, 0, 28), (1043, 114, 0, 9)], green, depth=0.8, columns=8)
     m.ball((908, 137, 0), (37, 16, 34), mint, tilt=20, line=0)
     m.stroke([(868, 118, 18), (905, 118, 31), (934, 134, 42), (944, 162, 34)], 5)
     for z in (1, -1):
@@ -232,7 +232,7 @@ def rot():
                 [(966, 247), (1010, 257), (1058, 254), (1096, 235), (1122, 204)],
                 [(966, 268), (988, 296), (1018, 314), (1050, 324), (1080, 330)]):
         # Bowed towards the viewer at both ends, so the cage reads from every side.
-        m.tube([(x, y, 26 * ((i - 2) / 2) ** 2, 5 if i in (0, 4) else 11) for i, (x, y) in enumerate(rib)], CREAM, columns=7, smooth=2)
+        m.tube([(x, y, 26 * ((i - 2) / 2) ** 2, 5 if i in (0, 4) else 11) for i, (x, y) in enumerate(rib)], CREAM, columns=5)
     tail = [(912, 248), (944, 284), (974, 314), (970, 332), (938, 340), (882, 318), (892, 280)]
     m.slab(tail, 0, 9, lambda p: mint if hypot(p[0] - 950, p[1] - 318) < 32 else green)
     for z in (1, -1):

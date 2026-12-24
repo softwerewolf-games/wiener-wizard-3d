@@ -23,7 +23,7 @@ func _render():
 	var cam := Camera3D.new()
 	cam.fov = 26
 	view.add_child(cam)
-	cam.position = Vector3(0,0.35,3.7)
+	cam.position = Vector3(0,0.24,2.4)
 	cam.look_at(Vector3.ZERO)
 	var familiars := Familiars.new()
 	view.add_child(familiars)
