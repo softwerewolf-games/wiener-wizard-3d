@@ -1,6 +1,6 @@
 # Wiener Wizard 3D
 
-A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairgoers, mix food spells and defeat The Cook at last call. Each run lasts 20 minutes plus the final boss. The host can continue into endless mode.
+A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairgoers, mix food spells and defeat The Cook at last call. Survive 20 waves of 30 seconds each. Bill appears at the end of wave 10 and The Cook at the end of wave 20. The host can continue into endless mode.
 
 For procedural VFX masks, flipbooks and an offline preview gallery, see the [vfxgen guide](vfxgen/README.md).
 Use the separate [Spell Stage](vfxlab/README.md) Godot project to preview six spell effects and compare post-processing.
@@ -46,11 +46,11 @@ This development build uses Steam test App ID 480. For playtests, have everyone 
 
 **Without Steam**, choose **Host co-op → Host on LAN** for immediate play. On a trusted local network, enter the displayed IPv4 address in **Join co-op**. Use `127.0.0.1` for additional instances on the same computer. LAN uses UDP 28462 and has no password.
 
-The host runs the simulation. Leaving as host ends the session. Co-op keeps running through menus. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
+The host runs the simulation. Leaving as host ends the session. Opening the pause menu during co-op leaves combat running. Between waves the squad stops together. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
 
 ## Wizards & badges
 
-Start as Wyatt Wiener with Pretzel Bite and 12 active spells. Open **Wizards & badges** before a run to select a character, review lifetime badge progress, toggle unlocked spells or spend tokens on permanent prizes. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
+Start as Wyatt Wiener with Pretzel Bite and 12 active spells. Choose **Start Run** to select a character and Heat, or **Quick Play** to use your selection. **Grimoire** shows lifetime badges and lets you toggle unlocked spells. Spend tokens on permanent upgrades under **Power Ups**. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
 
 | Wizard | Requirement | Starting spells |
 |---|---|---|
@@ -60,13 +60,17 @@ Start as Wyatt Wiener with Pretzel Bite and 12 active spells. Open **Wizards & b
 | Burnt Ranger | 150 Snow Cone kills | Snow Cone |
 | Jerky Jerome | Cover 4 m² with water at once | Shock Mustard |
 
-Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the next Heat level. Use the Heat button on the wizard screen to cycle unlocked difficulties. The host chooses Heat. Endless play continues the winning run without a second payout.
+Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the next Heat level. Select a pepper on the wizard screen to change difficulty. The host chooses Heat. Endless play continues the winning run without a second payout.
 
 Progress saves locally in `user://progress.cfg`. Co-op shares kills, environmental deeds and pickups. Each player keeps their own character, prizes, movement and hits. The host checks selections against the profile reported at join and handles combat and rewards. Local saves are trusted. Use the same build on all peers.
 
 ## First run
 
-Move with **WASD**, aim with the mouse and hold **left click** to cast. Use **Tab / Shift+Tab** to browse the [61-spell book](wiener-wizard-3d/combat/SPELL_ROSTER.md). Use **1–6**, **Q/E** or the wheel to switch spells on that page. Auto spells target nearby enemies independently. After leveling up, pick a card with **1–3** or click it. Select a spell that isn’t already automatic before leveling to get an offer to equip it in the second automatic slot. Locked or disabled slots show a dash.
+Move with **WASD** and turn the camera with the mouse. All equipped spells cast automatically. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+
+The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can fuse into a master spell. Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
+
+Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
 
 Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
@@ -77,13 +81,13 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Hotdog Water → Snow Cone | A longer freeze |
 | Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
-| Chili Blast at your feet | Launch yourself and nearby allies without friendly damage |
+| Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage |
 
-**Shock Mustard** casts instant chain lightning. Aim at the first enemy or let the spell pick the nearest one within 27 metres. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
 
 Teammates can complete each other's combinations.
 
-The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second manual projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 

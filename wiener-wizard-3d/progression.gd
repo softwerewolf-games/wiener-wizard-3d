@@ -18,7 +18,7 @@ const BADGES = {
 	"FlameRangedKey": ["Fire Familiar Key", "storm_ranged", 60, "Kill 60 enemies with the Shock Familiar"],
 	"FermentKey": ["Ferment Key", "acid_spray", 300, "Kill 300 enemies with the Expired Kraut"],
 	"BloodPriceKey": ["Blood Price Key", "kills", 1200, "Kill 1,200 enemies"],
-	"KillStreakKey": ["Hot Streak Key", "wave", 8, "Reach wave eight"],
+	"KillStreakKey": ["Hot Streak Key", "wave", 8, "Survive 3 min 30 s"],
 	"StickyControlKey": ["Sticky Situation Key", "fryer", 200, "Kill 200 enemies with The Vat"],
 	"GristleAuraKey": ["Meat Sweats Key", "raised", 30, "Stand up 30 allies"],
 	"FrostAuraKey": ["The Walk-In Key", "fryer", 100, "Kill 100 enemies with The Vat"],
@@ -54,8 +54,8 @@ const BADGES = {
 	"KineticPierceKey": ["Pretzel Pierce Key", "stone_shot", 120, "Kill 120 enemies with the Pretzel Bite"],
 	"SkewerKey": ["Shish Kebab Key", "kills", 300, "Kill 300 enemies"],
 	"FirstBlood": ["Amuse-Bouche", "kills", 1, "Kill your first enemy"],
-	"WaveTen": ["Half-Smoke", "wave", 10, "Reach wave ten"],
-	"Survivor": ["Uneaten", "wins", 1, "Survive all twenty waves"],
+	"WaveTen": ["Half-Smoke", "wave", 10, "Survive 4 min 30 s"],
+	"Survivor": ["Uneaten", "wins", 1, "Defeat The Cook"],
 	"BossKiller": ["Whopper", "boss", 1, "Bring down a boss"],
 	"Pyromancer": ["Flame Broiled", "fire", 500, "500 kills by fire"],
 	"Stormcaller": ["Shock Value", "arc_lightning", 250, "250 kills by lightning and shock"],
@@ -222,7 +222,7 @@ func objective(key:String) -> String:
 
 # The host sets the difficulty. A clear opens the next rung.
 const HEATS = ["Mild","Medium","Hot","Extra Hot","Five Alarm"]
-const MODIFIERS = ["Standard difficulty","+2 enemy damage","+25% XP needed","No base wave healing","33% shorter spawn intervals"]
+const MODIFIERS = ["Standard difficulty","+2 enemy damage","+25% shop prices","No automatic stage healing","33% shorter spawn intervals"]
 var heat := 0
 var payout := 0
 
@@ -253,14 +253,14 @@ const PRIZES = [
 	["Long Arms",8,"+0.5 m pickup range"],
 	["Towel Off",6,"Enemies you soak stay wet 4% longer"],
 	["Quick Feet",14,"One extra invulnerable tick after a hit"],
-	["Opening Float",10,"Start with 2 XP"],
-	["Tip Jar",20,"Gain 1% interest on stored XP each minute"],
-	["Loyalty Card",18,"+0.5% XP toward upgrade cards"],
-	["Regulars",12,"+1% XP while you have an open auto slot"],
-	["Good Scraps",10,"Recover 0.5% of level XP when replacing a spell"],
+	["Opening Float",10,"Start with 2 tickets"],
+	["Tip Jar",20,"Gain 1% interest on banked tickets every 30 seconds"],
+	["Loyalty Card",18,"−0.5% shop prices"],
+	["Regulars",12,"−1% reroll cost"],
+	["Good Scraps",10,"+0.5% resale value"],
 	["Fat Tips",16,"+0.5% tickets toward Big Tipper"],
 	["Bottomless Cup",16,"+0.5% XP earned"],
-	["Warm Bun",12,"Heal an extra 0.5% of max HP each minute"],
+	["Warm Bun",12,"Heal an extra 0.5% of max HP every 30 seconds"],
 	["Second Wind",26,"Survive a lethal hit once per run with 1 HP per rank"],
 ]
 

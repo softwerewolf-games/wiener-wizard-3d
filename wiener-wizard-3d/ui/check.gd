@@ -8,8 +8,9 @@ var mode := "menu"
 var players := {}
 var order := [1,2,3,4]
 var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
-var combat := {"manual_cooldowns":{1:0.21},"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
+var combat := {"wave":4,"wave_ticks":840,"enemy_count":33,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
 var choices := []
+var market := {}
 var me := 1
 var host := true
 var steam := {"active":false, "code":"02G0-0000-00001"}
@@ -17,6 +18,7 @@ var lobby_count := 3
 var endless := false
 var elapsed := 126.6
 var duration := 1200.0
+var heat := 0
 var kind := "solo"
 var ui
 var seen := 0
@@ -24,7 +26,7 @@ var chosen := -1
 var pictures := "--pictures" in OS.get_cmdline_user_args()
 
 func slot(id): return id-1
-func need(level): return 6+level*2
+func need(level,_actor): return 6+level*2
 func choose(index):
 	chosen = index
 	choices = []
@@ -43,7 +45,7 @@ func start_run(style, _ip = ""):
 func _initialize():
 	for id in order:
 		players[id] = {"hp":84.0 if id!=3 else 0.0,"max_hp":130.0,"haste":1.0,"level":13,"xp":25,
-			"revive":0.4,"auto_spell":0,"auto_extra":3,"selected":1}
+			"revive":0.4,"build":{"held":[Vector2i(0,1)],"tray":0,"tickets":42,"loot":[],"stats":{}}}
 	call_deferred("_exercise")
 
 func _frame(state, buttons):
@@ -87,24 +89,26 @@ func _exercise():
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(ui)
 	ui.setup(self)
-	await _frame("menu",6)
+	await _frame("menu",8)
+	ui._activate("settings")
+	await _frame("settings",5)
 	ui._activate("roster")
-	await _frame("roster",11)
-	assert(ui.pages==1 and ui.board.actions[9].action=="entry4")
+	await _frame("roster",12)
+	assert(ui.board.actions[4].action=="entry4")
 	ui._activate("grimoire")
 	await _frame("grimoire",13)
 	ui._activate("records")
-	await _frame("records",7)
+	await _frame("records",5)
 	ui._activate("counter")
-	await _frame("counter",13)
+	await _frame("counter",9)
 	ui._activate("back")
-	await _frame("menu",6)
-	ui.focus = 0
+	await _frame("menu",8)
+	ui.focus = 4
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("host",4)
 	_press(KEY_ESCAPE)
-	await _frame("menu",6)
+	await _frame("menu",8)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
 	await _frame("join",37)
@@ -118,23 +122,26 @@ func _exercise():
 	_pad(JOY_BUTTON_A)
 	await _frame("connecting",1)
 	_press(KEY_ESCAPE)
-	await _frame("menu",6)
+	await _frame("menu",8)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
 	for page in preload("res://combat/spellbook.gd").PAGES:
-		players[1].selected = page.start+page.count-1
+		players[1].build.held = [Vector2i(page.start+page.count-1,3)]
 		await _frame("playing",0)
-	players[1].selected = 1
+	players[1].build.held = [Vector2i(1,1)]
 	elapsed = 4
 	combat.boss_name = ""
 	await _frame("playing",0)
 	# Send input before the first draw, including a press spanning that draw.
 	var center := root.get_visible_rect().get_center()
 	paused = true
-	_mouse(center,true)
-	_mouse(center,false)
+	ui._sync()
+	var resume = ui.board.actions[0].rect.get_center()*ui.board.scale
+	_mouse(resume,true)
+	_mouse(resume,false)
 	assert(not paused)
 	paused = true
+	ui.focus = 0
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	assert(ui.focus==1)
 	await _frame("pause",3)
@@ -142,18 +149,16 @@ func _exercise():
 	await _frame("guide",1)
 	_press(KEY_ESCAPE)
 	paused = false
-	var pool := [{"title":"Shock Mustard","description":"Add a second automatic spell","spell":3},
-		{"title":"Roller skates","description":"+15% movement speed"},
-		{"title":"Double bun","description":"+30 max health and heal 50","key":"health"}]
+	var pool = preload("res://combat/build.gd").new().levels()
 	_mouse(center,true)
 	choices = pool
 	_mouse(center,false)
 	assert(chosen==-1) # Releasing a held cast must not buy an upgrade.
 	_mouse(center,true)
-	assert(ui.pressed==1)
-	await _frame("upgrade",3)
+	assert(ui.pressed==2)
+	await _frame("upgrade",4)
 	_mouse(center,false)
-	assert(chosen==1)
+	assert(chosen==2)
 	choices = pool
 	_pad(JOY_BUTTON_A)
 	assert(chosen==0)
@@ -163,12 +168,12 @@ func _exercise():
 	players[1].hp = 0
 	await _frame("playing",0)
 	mode = "defeat"
-	await _frame("defeat",2)
+	await _frame("defeat",3)
 	mode = "victory"
-	await _frame("victory",2)
+	await _frame("victory",3)
 	leave()
 	root.size = Vector2i(1024,768)
-	await _frame("menu",6)
+	await _frame("menu",8)
 	ui._activate("join")
 	await _frame("join",3)
 	ui._activate("back")
@@ -185,7 +190,8 @@ func _exercise():
 	paused = true
 	await _frame("pause",5)
 	root.size = Vector2i(1440,810)
-	var resume_point:Vector2 = root.get_visible_rect().get_center()+Vector2(0,40)*ui.board.scale
+	ui._resize_board()
+	var resume_point:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
 	_mouse(resume_point,true)
 	_mouse(resume_point,false)
 	assert(not paused)
@@ -206,21 +212,24 @@ func _scene_check():
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	ui = scene.ui
-	await _frame("menu",6)
+	await _frame("menu",8)
 	var start:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
 	_mouse(start,true)
 	_mouse(start,false)
 	await _frame("playing",0)
-	scene.award(8)
-	await _frame("upgrade",3)
+	scene.award(12)
+	scene.combat.wave_ticks = 1
+	await _frame("upgrade",4)
 	_press(KEY_1)
+	await _frame("shop",10)
+	scene.trade("close")
 	await _frame("playing",0)
 	scene.paused = true
 	await _frame("pause",3)
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()
-	await _frame("menu",6)
+	await _frame("menu",8)
 	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame

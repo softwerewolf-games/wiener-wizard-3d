@@ -1,0 +1,298 @@
+extends RefCounted
+
+# Mobile b9db8d3, sim/src/{spell,shop,stats}.rs. Indexed in 3D book order.
+const COST = [7, 10, 10, 14, 9, 12, 11, 12, 12, 13, 12, 12, 5, 12, 13, 13, 14, 14, 12, 12, 12, 14, 12, 13, 13, 13, 13, 12, 12, 12, 12, 12, 16, 15, 15, 13, 13, 13, 13, 13, 15, 11, 16, 14, 11, 12, 13, 13, 13, 14, 15, 15, 16, 15, 15, 15, 15, 12, 14, 13, 13]
+const ITEMS = [
+	["Lighter Fluid", "+2 burn damage per tick", 8, {"BurnDamage": 2}],
+	["Greasy Chili", "Chili blast pools oil.", 16, {"OilResidue": 1}],
+	["Big Gulp", "+30% cast fluid depth", 12, {"FluidDepth": 30}],
+	["Tin Foil", "+3 shock damage per tick", 12, {"ChargeDamage": 3}],
+	["Double Ferment", "+35% poison depth and damage", 12, {"AcidPotency": 35}],
+	["Cooler Ice", "+1s soak duration, +12% fire resistance", 10, {"SoakDuration": 60, "FireResistance": 12}],
+	["On A Rail!", "+7% move speed", 8, {"MoveSpeed": 7}],
+	["All Beef", "+14 max health", 10, {"MaxHealth": 14}],
+	["Free Coffee", "-7% spell cooldown", 10, {"AttackSpeed": 7}],
+	["Overstuffed", "+1 spell damage radius", 12, {"BlastRadius": 1}],
+	["Tongs", "Increased ticket pickup range", 8, {"PickupRange": 8}],
+	["Tip Jar", "Gain interest on banked tickets", 16, {"Interest": 1}],
+	["Sharp Cheddar", "+8% spell damage", 9, {"Damage": 8}],
+	["Perfect Sear", "+5% crit chance", 12, {"CritChance": 5}],
+	["Stale Bun", "+1 armor", 10, {"Armour": 1}],
+	["Slippery", "+5% dodge", 12, {"Dodge": 5}],
+	["Mystery Meat", "+2 health every ten seconds", 10, {"Regen": 2}],
+	["Bite Back", "+4% chance per kill to recover 1 health", 12, {"Leech": 4}],
+	["Static Cling", "Ground stays charged longer", 12, {"ChargeLinger": 1}],
+	["Electric Pickle", "+3 spell damage against shocked enemies", 12, {"OverloadDamage": 3}],
+	["Freezer Burn", "+25% chill and freeze duration", 12, {"ChillPotency": 25}],
+	["Crushed Ice", "+4 shatter damage", 12, {"ShatterDamage": 4}],
+	["Outbreak", "Poison spreads further", 16, {"Virulence": 1}],
+	["Grease Seeker", "Chili Blast targets greased enemies", 14, {"OilSense": 1}],
+	["Soak Seeker", "Shock Mustard targets soaked enemies", 14, {"StormSense": 1}],
+	["Crowd Pleaser", "Lobbed spells target the densest cluster", 14, {"Volley": 1}],
+	["Overtime", "+25% duration on placed spells (turrets, kegs, traps)", 12, {"Duration": 25}],
+]
+const B = preload("res://combat/spellbook.gd")
+const P = preload("res://progression.gd")
+const RECIPES = [
+	["Triple Fried",B.OIL_FLASK,B.FIREBOLT], ["Mustard Monsoon",B.BRINE_BOLT,B.ARC_LIGHTNING],
+	["Shatter Platter",B.SNOWBALL,B.STONE_SHOT], ["Frankensausage",B.TORNADO,B.NECROMANCY],
+	["Rotten Candy",B.STICKY_BOUNCE,B.ACID_SPRAY], ["Dijon Dynamo",B.ONION_RING,B.STORM_RANGED],
+]
+# Held slots are (book index, tier). Negative indices encode fused recipes.
+var held := []
+var stats := {}
+var tickets := 0
+var fraction := 0
+var tray := 0
+var interest := 0
+var stock := [{},{},{},{}]
+var rerolls := 0
+var wave := 1
+var percent := 100
+var history := {}
+var loot := []
+var rng := RandomNumberGenerator.new()
+
+static func wage(w:int) -> int:
+	return floori((25+11*w)*100.0/floori(mini(140,35+12*w)*0.5))
+
+func price(base:int) -> int:
+	var scaled = floori(base*(100+21*(wave-1))/100.0)
+	return floori(floori(scaled*wage(wave)/100.0)*percent/100.0)
+
+func face_value(ranks) -> int:
+	return floori(floori((100+21*(wave-1))*0.8)*(1+0.005*ranks[P.TIPS]))
+
+func collect(count:int,ranks) -> int:
+	var face = floori(count*floori((100+21*(wave-1))*0.8)*(1+0.005*ranks[P.TIPS]))
+	var bonus = mini(tray,face/4)
+	tray -= bonus
+	fraction += face+bonus
+	var paid = floori(fraction/100.0)
+	fraction %= 100
+	tickets += paid
+	return paid
+
+# Mobile stats.rs, b9db8d3. Each rarity draws uniformly within its own pool.
+const PERKS = {
+	"Damage": ["DAMAGE", "Increase all spell damage", "% "],
+	"AttackSpeed": ["ATTACK SPEED", "Spells cast more often", "% "],
+	"CritChance": ["CRITICAL", "Spells sometimes hit twice as hard", "% "],
+	"BurnDamage": ["BURN", "Burning enemies take more damage", " "],
+	"ChargeDamage": ["SHOCK", "Shocks through charged ground deal more damage", " "],
+	"BlastRadius": ["SPREAD", "Spells cover a wider area", " "],
+	"FluidDepth": ["PUDDLE", "Puddles spread wider and last longer", "% "],
+	"AcidPotency": ["POTENCY", "Your kraut is thicker and does more damage", "% "],
+	"OilResidue": ["GREASE", "Chili Blast splatters grease where it lands", " "],
+	"MaxHealth": ["MAX HEALTH", "Increase your maximum health", " "],
+	"Armour": ["CRUST", "Enemy hits do less damage", " "],
+	"Dodge": ["DODGE", "Enemies sometimes miss you entirely", "% "],
+	"Regen": ["REGENERATION", "You regenerate health over time", " "],
+	"Leech": ["LIFESTEAL", "Kills sometimes heal you", "% "],
+	"FireResistance": ["RESISTANCE", "You take less damage from fire and hazards", "% "],
+	"SoakDuration": ["SOAKING", "Being soaked shields you from fire longer", " "],
+	"MoveSpeed": ["SPEED", "You move faster", "% "],
+	"PickupRange": ["PICKUP RADIUS", "Collect tickets from further away", " "],
+	"Interest": ["INTEREST", "Unspent tickets earn interest each wave", " "],
+	"ChargeLinger": ["CURRENT", "Shock charge lingers on the ground", " "],
+	"OverloadDamage": ["OVERLOAD", "Shocked enemies take extra damage", " "],
+	"ChillPotency": ["CHILL", "Frozen enemies stay frozen longer", "% "],
+	"ShatterDamage": ["SHATTER", "Frozen enemies shatter for more damage", " "],
+	"Virulence": ["CONTAGION", "Dying enemies spread poison further", " "],
+	"Duration": ["SHIFT", "Carts, rings and kegs stay out longer", "% "],
+	"Cling": ["CLING", "Sticky ground holds enemies longer.", "% "],
+}
+const POOLS = [
+	[["Damage", 5], ["AttackSpeed", 4], ["BurnDamage", 1], ["ChargeDamage", 1], ["FluidDepth", 10], ["AcidPotency", 10], ["MaxHealth", 6], ["Dodge", 3], ["Regen", 1], ["Leech", 2], ["FireResistance", 4], ["SoakDuration", 30], ["MoveSpeed", 3], ["PickupRange", 8], ["ChillPotency", 10], ["Duration", 15], ["Cling", 20]],
+	[["Damage", 8], ["AttackSpeed", 6], ["CritChance", 3], ["BurnDamage", 2], ["ChargeDamage", 2], ["FluidDepth", 20], ["AcidPotency", 20], ["MaxHealth", 10], ["Armour", 1], ["Dodge", 5], ["Regen", 2], ["Leech", 3], ["FireResistance", 7], ["MoveSpeed", 5], ["OverloadDamage", 2], ["ChillPotency", 20], ["ShatterDamage", 2], ["Duration", 25], ["Cling", 35]],
+	[["Damage", 12], ["AttackSpeed", 9], ["CritChance", 5], ["BlastRadius", 1], ["MaxHealth", 16], ["Armour", 2], ["Interest", 1], ["OilResidue", 1], ["ChargeLinger", 1], ["Virulence", 1]],
+]
+
+func levels() -> Array:
+	var result := []
+	var seen := {}
+	while result.size()<4:
+		var roll = rng.randi_range(0,99)
+		var rarity = 0 if roll<60 else (1 if roll<90 else 2)
+		var pool = POOLS[rarity]
+		var pick = pool[rng.randi_range(0,pool.size()-1)]
+		if seen.has(pick[0]): continue
+		seen[pick[0]] = true
+		var perk = PERKS[pick[0]]
+		result.append({"key":pick[0],"amount":pick[1],"rarity":rarity,
+			"title":"+"+str(pick[1])+perk[2]+perk[0],"description":perk[1]})
+	return result
+
+func grant(slot:Vector2i):
+	while slot.y<5 and slot in held:
+		held.erase(slot)
+		slot.y += 1
+	held.append(slot)
+
+func receive(p,index:int) -> String:
+	loot.append(index)
+	var item = ITEMS[index]
+	for key in item[3]: add(p,key,item[3][key])
+	return item[0]+"  ·  "+item[1]
+
+func add(p,key:String,amount:int):
+	stats[key] = stats.get(key,0)+amount
+	match key:
+		"Damage": p.power += amount*0.01
+		"AttackSpeed": p.haste += amount*0.01
+		"MoveSpeed": p.speed_mult += amount*0.01
+		"MaxHealth":
+			p.max_hp += amount
+			p.hp += amount
+
+func settle_wave(p,heat:int):
+	percent = floori((125 if heat>=2 else 100)*(1-0.005*p.ranks[P.LOYALTY]))
+	var eligible = mini(tickets,price(50))
+	interest += eligible*p.ranks[P.JAR]
+	tickets += mini(eligible,floori(eligible*stats.get("Interest",0)/12.0)+floori(interest/100.0))
+	interest %= 100
+
+func open(p):
+	rerolls = 0
+	for key in history: history[key] = maxi(0,history[key]-1)
+	for i in 4:
+		if stock[i].get("sold",false): stock[i] = {}
+	restock(p)
+
+const KEYED = {1:[B.FIREBOLT],4:[B.ACID_SPRAY],23:[B.FIREBOLT],24:[B.ARC_LIGHTNING],
+	25:[B.OIL_FLASK,B.TORNADO],26:[B.SENTRY,B.ONION_RING,B.BUSTED_KEG,B.FLAME_DEPLOYABLE,
+	B.FROST_DEPLOYABLE,B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP]}
+const SCHOOL = {0:"Flame",1:"Flame",2:"Tide",3:"Storm",4:"Rot",5:"Tide",17:"Gristle",18:"Storm",19:"Storm",20:"Frost",21:"Frost",22:"Rot"}
+
+func restock(p):
+	var depth := schools(held)
+	var owned := {}
+	for slot in held:
+		for spell in components(slot):
+			owned[spell] = true
+	for i in 4:
+		if stock[i].get("locked",false) or stock[i].get("sold",false): continue
+		stock[i] = {}
+		var item = rng.randi_range(0,99)>=38
+		var roll = rng.randi_range(0,99)
+		var four = clampi(wave-8,0,8)
+		var three = four+clampi((wave-3)*2,0,25)
+		var tier = 4 if roll<four else (3 if roll<three else (2 if roll<three+mini(60,(wave-1)*6) else 1))
+		if not item and held.size()==6 and not held.any(func(slot): return slot.x>=0 and slot.y==tier):
+			item = rng.randi_range(0,99)<85
+		var weights := PackedFloat32Array()
+		for code in (ITEMS.size() if item else B.SPELLS.size()):
+			if stock.any(func(row): return row.get("code",-1)==code and row.get("item",false)==item) or (not item and not p.usable(code)):
+				weights.append(0)
+				continue
+			var pull = 0
+			var divisor = 1
+			if item:
+				pull = depth.get(SCHOOL.get(code,""),0)
+				if KEYED.has(code):
+					if KEYED[code].any(func(key): return owned.has(key)): pull = 3
+					else: divisor = 5
+			else:
+				for school in B.SPELLS[code].schools: pull += depth.get(school,0)
+				if held.size()==6 and Vector2i(code,tier) not in held: divisor = 55
+			var key = ~code if item else code
+			weights.append(maxi(1,(24+8*mini(pull,3))/divisor/(1+history.get(key,0))))
+		var code = rng.rand_weighted(weights)
+		history[~code if item else code] = 2
+		var cost = ITEMS[code][2] if item else COST[code]+9*(tier-1)
+		stock[i] = {"code":code,"item":item,"tier":0 if item else tier,"price":price(cost),"locked":false}
+
+static func components(slot) -> Array:
+	return [slot.x] if slot.x>=0 else RECIPES[-1-slot.x].slice(1)
+
+static func label(slot) -> String:
+	return B.SPELLS[slot.x].title+"  T"+str(slot.y) if slot.x>=0 else RECIPES[-1-slot.x][0]
+
+func sale(i:int,ranks) -> int:
+	var slot = held[i]
+	if slot.x<0 or held.size()==1: return 0
+	return floori(price(COST[slot.x]+9*(slot.y-1))*(0.35+0.005*ranks[P.SCRAPS]))
+
+func reroll_cost(ranks) -> int:
+	return floori(price(3+3*rerolls)*(1-0.01*ranks[P.REGULARS]))
+
+func recipes() -> Array:
+	var available := []
+	for i in RECIPES.size():
+		var pair = RECIPES[i]
+		if Vector2i(-1-i,5) not in held and Vector2i(pair[1],5) in held and Vector2i(pair[2],5) in held:
+			available.append(i)
+	return available
+
+func transact(p,action:String,i:int):
+	match action:
+		"roll":
+			var cost = reroll_cost(p.ranks)
+			if tickets<cost or stock.all(func(row): return row.get("sold",false) or row.get("locked",false)): return
+			tickets -= cost
+			rerolls += 1
+			restock(p)
+		"sell":
+			if i<0 or i>=held.size(): return
+			var value = sale(i,p.ranks)
+			if value>0:
+				tickets += value
+				held.remove_at(i)
+		"fuse":
+			if i not in recipes(): return
+			for spell in RECIPES[i].slice(1): held.erase(Vector2i(spell,5))
+			held.append(Vector2i(-1-i,5))
+		"lock","buy":
+			if i<0 or i>=4 or not stock[i].has("code"): return
+			var row = stock[i]
+			if action=="lock":
+				row.locked = not row.locked
+				return
+			if tickets<row.price: return
+			if row.get("item",false):
+				receive(p,row.code)
+			else:
+				var slot = Vector2i(row.code,row.tier)
+				if held.size()>=6 and slot not in held: return
+				grant(slot)
+			tickets -= row.price
+			stock[i] = {"sold":true}
+	update_sets(p)
+
+func view(p) -> Dictionary:
+	var sales := []
+	for i in held.size(): sales.append(sale(i,p.ranks))
+	return {"held":held,"stock":stock,"bank":tickets,"roll":reroll_cost(p.ranks),
+		"sales":sales,"recipes":recipes(),"loot":loot}
+
+const SETS = {
+	"Kinetic":[{"ShatterDamage":4},{"ShatterDamage":6,"Damage":8}],
+	"Flame":[{"BurnDamage":2},{"BurnDamage":3,"OilResidue":1}],
+	"Tide":[{"FluidDepth":25},{"FluidDepth":40,"SoakDuration":60}],
+	"Storm":[{"ChargeDamage":3},{"ChargeDamage":4,"ChargeLinger":1}],
+	"Sticky":[{"Cling":30},{"Cling":50,"Damage":6}],
+	"Frost":[{"ChillPotency":25},{"ChillPotency":40,"ShatterDamage":4}],
+	"Rot":[{"Virulence":1},{"Virulence":2,"AcidPotency":20}],
+	"Gristle":[{"Leech":4},{"Leech":6,"MaxHealth":10}],
+}
+var bonuses := {}
+
+static func schools(slots:Array) -> Dictionary:
+	var depth := {}
+	for slot in slots:
+		for spell in components(slot):
+			for school in B.SPELLS[spell].schools: depth[school] = depth.get(school,0)+1
+	return depth
+
+func update_sets(p):
+	var depth = schools(held)
+	var next := {}
+	for school in depth:
+		if depth[school]<2: continue
+		var effects = SETS[school][mini(depth[school],3)-2]
+		for key in effects: next[key] = next.get(key,0)+effects[key]
+	for key in bonuses:
+		add(p,key,-bonuses[key])
+		if stats[key]==0: stats.erase(key)
+	for key in next: add(p,key,next[key])
+	bonuses = next

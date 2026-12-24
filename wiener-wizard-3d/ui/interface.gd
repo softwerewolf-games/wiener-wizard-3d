@@ -11,6 +11,9 @@ var address := LineEdit.new()
 var page := ""
 var section := ""
 var focus := 0
+var preview := 0
+var dark := false
+var config := ConfigFile.new()
 var pressed := -1
 var pad := false
 var keypad := false
@@ -25,6 +28,9 @@ func setup(owner_game):
 	audio = Arcade.new()
 	add_child(audio)
 	board = Board.new()
+	config.load("user://display.cfg")
+	dark = config.get_value("display","dark",false)
+	board.scheme(dark)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -34,10 +40,10 @@ func setup(owner_game):
 	address.placeholder_text = "XXXX-XXXX-XXXXX"
 	address.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	address.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-	address.add_theme_color_override("font_color",board.INK)
-	address.add_theme_color_override("caret_color",board.INK)
+	address.add_theme_color_override("font_color",board.ink)
+	address.add_theme_color_override("caret_color",board.ink)
 	address.add_theme_color_override("font_placeholder_color",Color("897c92"))
-	address.add_theme_font_override("font",board.body)
+	address.add_theme_font_override("font",board.BODY)
 	address.add_theme_font_size_override("font_size",23)
 	address.text_submitted.connect(func(_value): _activate("connect"))
 	get_viewport().size_changed.connect(_resize_board)
@@ -61,7 +67,7 @@ func _process(dt):
 func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size
 	if viewport.x<=0 or viewport.y<=0: return
-	var zoom := minf(1.2,minf(viewport.x/1230.0,viewport.y/810.0))
+	var zoom := minf(1.2,minf(viewport.x/1280.0,viewport.y/810.0))
 	board.scale = Vector2.ONE*zoom
 	board.size = viewport/zoom
 	if page in ["pause","upgrade"]: board.layout_overlay()
@@ -70,6 +76,7 @@ func _sync():
 	var state: String = game.mode
 	if game.mode=="playing":
 		if not game.players.has(game.me): state = "connecting"
+		elif game.market: state = "shop"
 		elif game.paused: state = "pause"
 		elif not game.choices.is_empty(): state = "upgrade"
 	if section == state: return
@@ -110,9 +117,11 @@ var leaf := 0
 var pages := 1
 
 func _activate(action: String):
-	if action=="heat":
-		game.profile.heat = (game.profile.heat+1)%(game.profile.highest()+1)
-		game.toast(game.profile.MODIFIERS[game.profile.heat] if game.profile.highest() else "Win on Mild to open Medium")
+	pressed = -1
+	if action.begins_with("heat"):
+		var rung = action.right(1).to_int()
+		if rung<=game.profile.highest(): game.profile.heat = rung
+		else: game.toast("Win the previous heat to unlock this difficulty")
 		return
 	if action.begins_with("entry"):
 		var index = action.trim_prefix("entry").to_int()
@@ -121,6 +130,7 @@ func _activate(action: String):
 			if not profile.buy(index): game.toast("Max rank" if profile.ranks()[index]==5 else "Earn more tokens by finishing a run")
 			return
 		if page=="roster":
+			preview = index
 			if not profile.valid(index,profile.earned_mask()): return
 			profile.hero = index
 			game.preview.hero = index
@@ -135,23 +145,42 @@ func _activate(action: String):
 		profile.save()
 		return
 	play_sound("select")
-	pressed = -1
 	match action:
 		"roster","grimoire","records","counter":
 			leaf = 0
-			_open(action)
+			preview = game.profile.hero
+			_open(action,preview if action=="roster" else 0)
 		"prev","next":
 			leaf = posmod(leaf+(-1 if action=="prev" else 1),pages)
 			_open(page,0)
 		"solo": game.start_run("solo")
+		"settings": _open("settings")
+		"dark":
+			dark = not dark
+			board.scheme(dark)
+			address.add_theme_color_override("font_color",board.ink)
+			address.add_theme_color_override("caret_color",board.ink)
+			config.set_value("display","dark",dark)
+			config.save("user://display.cfg")
+		"fullscreen":
+			get_window().mode = Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		"vsync":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_DISABLED else DisplayServer.VSYNC_DISABLED)
+		"enable","minimum":
+			var profile = game.profile
+			profile.disabled = 0
+			if action=="minimum":
+				for i in range(board.Book.SPELLS.size()-1,-1,-1):
+					if profile.count(profile.available())<=12: break
+					if profile.available() & (1<<i): profile.disabled |= 1<<i
+			profile.save()
 		"host","join","guide","quit","host_password": _open(action)
 		"back":
-			if page in ["roster","grimoire","records","counter"]: _open("menu",4)
-			elif page=="guide": _open(section,3 if section=="menu" else 1)
+			var home = {"roster":1,"grimoire":2,"records":2,"counter":3,"settings":4,"host":5,"join":6,"quit":7}
+			if page in home: _open("menu",home[page])
+			elif page=="guide": _open("settings" if section=="menu" else section,3 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
-			elif page=="join": _open("menu",2)
-			elif page=="quit": _open("menu",5)
 			else: _open("menu",1)
 		"exit": get_tree().quit()
 		"steam": game.steam.begin(true,"",host_password)
@@ -192,7 +221,11 @@ func _activate(action: String):
 			else: game.start_run(kind)
 		"delete": address.text = address.text.left(-1)
 		_:
-			if action.begins_with("pick"):
+			if action.begins_with("shop_"):
+				var parts = action.split("_")
+				game.trade(parts[1],int(parts[2]))
+				focus = 0
+			elif action.begins_with("pick"):
 				game.choose(int(action.right(1)))
 				focus = 0
 			elif action.begins_with("key"):
@@ -261,7 +294,7 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["roster","grimoire","records","counter","guide","join","host","quit","host_password","password"]: _activate("back")
+		if page in ["roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return
@@ -274,7 +307,7 @@ func _input(event):
 		else: _step(-1 if key in [KEY_UP,KEY_LEFT,KEY_W,KEY_A] else 1,key in [KEY_UP,KEY_DOWN,KEY_W,KEY_S,KEY_TAB])
 	elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and focus<board.actions.size():
 		_activate(board.actions[focus].action)
-	elif page=="upgrade" and key>=KEY_1 and key<=KEY_3:
+	elif page=="upgrade" and key>=KEY_1 and key<=KEY_4:
 		_activate("pick"+str(key-KEY_1))
 	else: return
 	get_viewport().set_input_as_handled()

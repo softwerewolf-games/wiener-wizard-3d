@@ -3,7 +3,7 @@ extends CharacterBody3D
 # Keyboard / gamepad
 # WASD / left stick - move, mouse / right stick - look
 # Space / A - jump, Shift / B - dash, Ctrl or C / LT - slide
-# LMB / RT - cast, wheel or Q/E / LB/RB - cycle, 1-6 - select
+
 
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
@@ -20,33 +20,29 @@ var max_hp := 100.0
 var power := 1.0
 var haste := 1.0
 var speed_mult := 1.0
-var auto_spell := 0
+var build = preload("res://combat/build.gd").new()
 var hero := 0:
 	set(value):
 		hero = value
 		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
-var selected := 1
 
 func usable(spell:int) -> bool:
 	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))
 
 func equip(index:int, spells:int):
 	hero = index
-	auto_spell = preload("res://progression.gd").HEROES[index][1]
-	auto_extra = -1
-	allowed = spells | (1 << auto_spell)
-	if auto_extra>=0: allowed |= 1 << auto_extra
-	selected = auto_spell
+	var starter = preload("res://progression.gd").HEROES[index][1]
+	allowed = spells
+	build.held = [Vector2i(starter,1)]
 	match hero:
 		1: speed_mult = 0.9
 		2: max_hp -= 14
 		3: speed_mult = 0.92
 	hp = max_hp
 
-var auto_extra := -1
-var level := 1
+var level := 0
 var xp := 0.0
 var ranks = preload("res://progression.gd").new().ranks()
 var saved_once := false
@@ -67,7 +63,6 @@ var _view_yaw := 0.0
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
-var _spell_request := -1
 var _coyote := 0.0
 var _ground_age := 0.0
 var _jump_buffer := 0.0
@@ -127,56 +122,20 @@ func _look(turn: Vector2) -> void:
 
 const Book = preload("res://combat/spellbook.gd")
 
-func _requested() -> int:
-	return selected if _spell_request < 0 else _spell_request
-
-func _cycle(direction: int) -> void:
-	var candidate = _requested()
-	for i in 6:
-		candidate = Book.next_slot(candidate,direction)
-		if usable(candidate):
-			_spell_request = candidate
-			return
-
-func _page(direction:int):
-	var index := Book.page_for(_requested())
-	for i in Book.PAGES.size():
-		index = posmod(index+direction,Book.PAGES.size())
-		var page = Book.PAGES[index]
-		for offset in page.count:
-			if usable(page.start+offset):
-				_spell_request = page.start+offset
-				return
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not local or not game.controls_enabled():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(event.screen_relative * 0.0025)
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP: _cycle(-1)
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN: _cycle(1)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 		match key:
 			KEY_SPACE: _jump_pressed = true
 			KEY_SHIFT: _dash_pressed = true
-			KEY_TAB: _page(-1 if event.shift_pressed else 1)
-			KEY_Q: _cycle(-1)
-			KEY_E: _cycle(1)
-			_:
-				if key >= KEY_1 and key <= KEY_6:
-					var page = Book.PAGES[Book.page_for(_requested())]
-					if key - KEY_1 < page.count and usable(page.start+key-KEY_1): _spell_request = page.start + key - KEY_1
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
-			JOY_BUTTON_Y: _page(1)
-			JOY_BUTTON_X: _page(-1)
 			JOY_BUTTON_A: _jump_pressed = true
 			JOY_BUTTON_B: _dash_pressed = true
-			JOY_BUTTON_LEFT_SHOULDER: _cycle(-1)
-			JOY_BUTTON_RIGHT_SHOULDER: _cycle(1)
 
 func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 	var v := Vector2(Input.get_joy_axis(device, x), Input.get_joy_axis(device, y))
@@ -188,28 +147,24 @@ func _view_basis() -> Basis:
 func _clear_edges() -> void:
 	_jump_pressed = false
 	_dash_pressed = false
-	_spell_request = -1
 
 func read_input(delta: float) -> Dictionary:
 	var cmd := {"move": Vector2.ZERO, "aim": aim, "jump": false, "dash": false,
-		"slide": false, "cast": false, "spell": selected}
+		"slide": false}
 	if local and game.controls_enabled():
 		var move := Vector2(
 			int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W)))
 		cmd.slide = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
-		cmd.cast = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		for device in Input.get_connected_joypads():
 			move += _stick(device, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 			var right := _stick(device, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 			_look(right * right.length() * Vector2(3.8, 2.8) * delta)
-			cmd.cast = cmd.cast or Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > 0.25
 			cmd.slide = cmd.slide or Input.get_joy_axis(device, JOY_AXIS_TRIGGER_LEFT) > 0.25
 		cmd.move = move.limit_length()
 		cmd.aim = -_view_basis().z
 		cmd.jump = _jump_pressed
 		cmd.dash = _dash_pressed
-		cmd.spell = selected if _spell_request < 0 else _spell_request
 	_clear_edges()
 	return cmd
 
@@ -219,7 +174,6 @@ func _sound(cue: String) -> void:
 
 func simulate(delta: float, cmd: Dictionary) -> void:
 	aim = cmd.aim
-	selected = cmd.spell
 	if Vector2(aim.x, aim.z).length_squared() > 0.0001:
 		yaw = atan2(-aim.x, -aim.z)
 	var alive := hp > 0

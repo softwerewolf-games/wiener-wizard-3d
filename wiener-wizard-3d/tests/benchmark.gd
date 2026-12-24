@@ -31,18 +31,16 @@ class Session extends "res://main.gd":
 		cmd.dash = phase%81 == 18
 		cmd.jump = phase%97 in [12,35]
 		cmd.slide = phase%81 > 64
-		cmd.spell = int(phase/32)%6
-		cmd.cast = population > 0
+		p.build.held[2] = Vector2i(int(phase/32)%6,1)
 		cmd.aim = Vector3(0,-0.18,-1).normalized().rotated(Vector3.UP,phase*0.014)
 		return cmd
 
 	func prepare(scenario:String):
 		start_run("solo")
 		test_flags = PackedStringArray(["--bot"])
+		combat.wave = 0
 		combat.rng.seed = SEED
 		combat.next_spawn = INF
-		combat.surge_at = INF
-		combat.next_boss = INF
 		if scenario != "movement":
 			var args = OS.get_cmdline_user_args()
 			population = int(args[2]) if args.size()>2 else 88
@@ -50,23 +48,22 @@ class Session extends "res://main.gd":
 		if scenario == "squad":
 			for i in range(1,4): _spawn(i+1,i)
 			prizes.update(7)
-			combat.next_boss = elapsed
 		for id in order:
 			invulnerable[id] = INF
-			# Preserve the original fixed workload independently of profile starters.
-			players[id].auto_spell = [0,3,4,5][slot(id)]
-			players[id].selected = [1,2,2,0][slot(id)]
-			players[id].allowed = -1
-			players[id].auto_extra = [1,2,0,4][slot(id)]
+			players[id].build.rng.seed = SEED+slot(id)
+			# Keep two fixed Classics and rotate a third automatically in place of the old aimed cast.
+			players[id].build.held = [Vector2i([0,3,4,5][slot(id)],1),Vector2i([1,2,0,4][slot(id)],1),Vector2i(0,1)]
 			players[id].haste = 2.75
 			players[id].power = 2.0
 
 	func prepare_tick():
 		var mobs = population
-		if combat.next_boss <= elapsed and combat.boss_id < 0: mobs -= 1
+		var spawn_bill = order.size()==4 and combat.round_number==0
+		if spawn_bill: mobs -= 1
 		while combat.enemies.size() < mobs:
 			var pos = combat._spawn_point(combat.serial,combat.rng.randf_range(9,23))
 			combat._spawn(combat.serial%4,pos)
+		if spawn_bill: combat._spawn_boss(combat.Rules.BILL,combat._spawn_point(0,18))
 		players[me]._view_yaw = (frame+1)*0.014
 		for id in order:
 			if id == me: continue

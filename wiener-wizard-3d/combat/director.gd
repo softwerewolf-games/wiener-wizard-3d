@@ -19,7 +19,6 @@ var arsenal := Arsenal.new()
 var game
 var terrain := Callable()
 var twin := false
-var surge_at := 34.0
 
 const Progress = preload("res://progression.gd")
 var damage_dealt := 0.0
@@ -38,22 +37,22 @@ var enemy_count := 0
 var kills := 0
 var boss_name := ""
 var boss_ratio := 0.0
-var manual_cooldowns := {}
-var shared_cooldowns := {}
+const Build = preload("res://combat/build.gd")
+var wave := 0
+var wave_ticks := 1800
 var automatic := {}
 var enemies := {}
 var shots := {}
 var fields := {}
 var drops := {}
 var cells := {}
+var indexed := false
 var step := 0
 var serial := 0
 var spawn_interval := 1.0
-var next_spawn := 0.0
-var next_boss := 110.0
+var next_spawn := 40.0/60.0
 var round_number := 0
 var boss_id := -1
-var final_spawned := false
 var events := []
 var combo_time := 0.0
 var rng := RandomNumberGenerator.new()
@@ -77,8 +76,6 @@ func tick(dt:float, commands:Dictionary):
 		for id in automatic.keys():
 			if not game.players.has(id):
 				automatic.erase(id)
-				manual_cooldowns.erase(id)
-				shared_cooldowns.erase(id)
 				arsenal.forget(id)
 	_direct()
 	step += 1
@@ -89,11 +86,13 @@ func tick(dt:float, commands:Dictionary):
 		_enemy_step(e,dt)
 		e.pos.y = _height(e.pos)
 	_index_enemies(mobs)
+	indexed = true
 	for id in game.players:
 		var p = game.players[id]
 		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
 	for s in shots.values(): _fly(s,dt)
 	for f in fields.values(): _field_step(f,dt)
+	indexed = false
 	for e in mobs:
 		if e.hp <= 0: _die(e)
 	for pickup in drops.values(): _collect(pickup,dt)
@@ -164,33 +163,20 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
 	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
+func summon(type:=Rules.COOK):
+	if enemies.has(boss_id): return
+	_spawn_boss(type,_spawn_point(step,18))
+
+func _spawn_boss(type:int,pos:Vector3):
+	var boss = _spawn(type,pos)
+	boss.final = type==Rules.COOK
+	boss_id = boss.id
+	boss_name = "The Cook" if boss.final else "Bill the Grillmaster"
+	events.append(["boss",boss_name+"!"])
+	round_number += 1
+
 func _direct():
-	var t = game.elapsed
-	var n = game.players.size()
-	if not enemies.has(boss_id) and (t>=next_boss or (t>=game.duration and not final_spawned)):
-		var final = t>=game.duration and not final_spawned
-		if final: final_spawned = true
-		var type = Rules.COOK if final or round_number%2 else Rules.BILL
-		var boss = _spawn(type,_spawn_point(round_number,18))
-		boss.final = final
-		boss_id = boss.id
-		boss_name = "Bill the Grillmaster" if type==Rules.BILL else "The Cook"
-		if final: boss_name += " • Last Call"
-		events.append(["boss",boss_name+"!"])
-		round_number += 1
-		next_boss = t + 150
-		if not final_spawned and next_boss > game.duration-100: next_boss = game.duration
-	# Keep the opening intact. Grow the crowd with extra melee enemies,
-	# leaving the original specialist spawn rate and a slot for the boss.
-	var ramp = clampf((t-60.0)/840.0,0,1)
-	var limit = MAX_MOBS if enemies.has(boss_id) else MAX_MOBS-1
-	if t >= surge_at:
-		surge_at += maxf(21,48-t/42)
-		var crowd = mini(limit-enemies.size(),16+n*4+int(t/60)+int(72*ramp))
-		for j in crowd:
-			_spawn(Rules.CHARGER if j%6==0 and j<40 else Rules.GRUNT,_spawn_point(j,rng.randf_range(13,19)))
-		if crowd > 8: events.append(["combo","LUNCH RUSH!",game.players.values()[0].position+Vector3.UP*2])
-	if t < next_spawn: return
+	if enemies.has(boss_id) or game.elapsed<next_spawn: return
 	# A fast wizard can leave an entire capped wave several hills behind.
 	# Free distant slots only on spawn beats. Preserve bosses, ongoing
 	# damage and any pursuer still close to a living teammate.
@@ -199,20 +185,18 @@ func _direct():
 		var nearest = _nearest(e.pos)
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
 			enemies.erase(e.id)
-	var opening = next_spawn==0
-	next_spawn = t + spawn_interval*maxf(0.48,1.4-t/1050.0)
-	var count = 14 if opening else mini(10,3+int(t/195)+n-1)
-	var cap = mini(limit,37+int(t/15)+n*7+int(280*ramp))
-	for i in count+int(10*ramp):
-		if enemies.size()>=cap: break
-		var roll = rng.randf() if i<count else 1.0
+	var stage = clampi(wave,1,20)
+	var pack = 2+stage*4/5
+	var packs = (25+11*stage+pack/2)/pack
+	next_spawn = game.elapsed+(floori((1800/packs)*spawn_interval)+1)/60.0
+	for i in pack:
+		if enemies.size()>=MAX_MOBS-1: break
+		var roll = rng.randi_range(0,99)
 		var type = Rules.GRUNT
-		if t>=44 and roll<0.11: type = Rules.BRUTE
-		elif t>=22 and roll<0.24: type = Rules.SPITTER
-		elif t>=8 and roll<0.39: type = Rules.CHARGER
-		var pos = _spawn_point(i if opening else serial,rng.randf_range(12,21) if opening else rng.randf_range(23,34))
-		if opening and i<3: pos = Vector3((i-1)*4.0-3,0,-6-i*2)
-		_spawn(type,pos)
+		if stage>=8 and roll<10: type = Rules.BRUTE
+		elif stage>=6 and roll<26: type = Rules.SPITTER
+		elif stage>=4 and roll<46: type = Rules.CHARGER
+		_spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = game.elapsed
@@ -358,98 +342,88 @@ func _attack(e):
 				e.wait = 2.05
 	e.action = Rules.WALK
 
-func _cast_step(id:int,p,dt:float,cmd:Dictionary):
-	shared_cooldowns[id] = maxf(0,shared_cooldowns.get(id,0.0)-dt)
-	manual_cooldowns[id] = shared_cooldowns[id]
-	if p.selected>Rules.GAS:
-		manual_cooldowns[id] = maxf(manual_cooldowns[id],arsenal.remaining(id,p.selected,game.elapsed))
+func _cast_step(id:int,p,dt:float,_cmd:Dictionary):
 	if p.get("hero")==4 and step%12==0:
 		for nearby in enemies.values():
 			if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = 1.0
 	var muzzle:Vector3 = p.position+Vector3.UP*1.17
-	if cmd.get("cast",false) and manual_cooldowns[id]<=0:
-		var aim:Vector3 = p.aim.normalized()
-		var right = aim.cross(Vector3.UP).normalized()
-		var sight = muzzle+Vector3.UP*0.15+right*1.05+right.cross(aim)*1.22
-		var target = _target(sight,aim)
-		var cast := true
-		if p.selected>Rules.GAS:
-			if target and muzzle.distance_to(_center(target))>=TARGET_RANGE: target = null
-			if not target and p.selected in [Book.BLOOD_PRICE,Book.FERMENT,Book.STICKY_CONTROL,Book.KINETIC_STRIKE,Book.STORM_STRIKE,Book.FROST_STRIKE]:
-				target = _target(muzzle,Vector3.ZERO)
-			if target: aim = muzzle.direction_to(_center(target))
-			cast = arsenal.cast(self,id,p,p.selected,muzzle,aim,target,p.power*1.18)
-		elif p.selected==Rules.SHOCK:
-			# Prefer the crosshair. Fall back to the mobile spell's nearest target.
-			if not target or muzzle.distance_to(_center(target))>=TARGET_RANGE:
-				target = _target(muzzle,Vector3.ZERO)
-			if target:
-				var struck := {}
-				_chain(p,muzzle,target,p.power*1.18,struck)
-				if twin:
-					# Seek a second pack without double-hitting a body.
-					var other = _target(muzzle,Vector3.ZERO,TARGET_RANGE,struck)
-					if other: _chain(p,muzzle,other,p.power*0.72,struck)
-		else:
-			if target and aim.y>-0.65:
-				aim = _lead(muzzle,target)
+	var kit = p.build
+	var timers = automatic.get(id,[])
+	var nearest = null
+	while timers.size()<kit.held.size(): timers.append(0.0)
+	for i in kit.held.size():
+		timers[i] -= dt
+		if timers[i]>0: continue
+		var slot = kit.held[i]
+		var delay := 0.0
+		for spell in Build.components(slot):
+			if spell==Book.BACKSPLASH: continue
+			var target = null
+			if kit.stats.has("OilSense") or kit.stats.has("StormSense") or kit.stats.has("Volley"):
+				target = _auto_target(muzzle,spell,kit.stats)
 			else:
-				var point = sight+aim*28
-				for i in range(1,57):
-					var sample = sight+aim*i*0.5
-					if sample.y <= _height(sample)+0.08:
-						point = sample
-						break
-				aim = (point-muzzle).normalized()
-			_shoot(p.selected,muzzle,aim*36,p.power*1.18,id)
-			if p.selected==Rules.GAS:
-				_shoot(Rules.GAS,muzzle,aim.rotated(Vector3.UP,-0.18)*36,p.power*0.72,id)
-			if twin:
-				_shoot(p.selected,muzzle,aim.rotated(Vector3.UP,0.16)*36,p.power*0.72,id)
-		if cast and (p.selected!=Rules.SHOCK or target):
-			manual_cooldowns[id] = Book.cooldown(p.selected,p.haste)
-			shared_cooldowns[id] = minf(manual_cooldowns[id],Book.cooldown(Rules.FIRE,p.haste))
-			if p.selected>Rules.GAS:
-				arsenal.cooldown(id,p.selected,game.elapsed+manual_cooldowns[id])
-			events.append(["cast",id])
-	var timers = automatic.get(id,[0.05,0.42])
-	for slot in 2:
-		var spell = p.auto_spell if slot==0 else p.auto_extra
-		if spell<0: continue
-		timers[slot] -= dt
-		if timers[slot]>0: continue
-		var target = _target(muzzle,Vector3.ZERO)
-		if not target:
-			timers[slot] = 0.1
-			continue
-		if spell>Rules.GAS:
-			var cast = arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)),target,p.power,false)
-			timers[slot] = Book.cooldown(spell,p.haste) if cast else 0.1
-			continue
-		if spell==Rules.SHOCK:
-			_chain(p,muzzle,target,p.power,{})
-		else:
+				if not nearest or nearest.hp<=0: nearest = _target(muzzle)
+				target = nearest
+			if not target: continue
+			var power = p.power*(1+0.45*(slot.y-1))
+			if kit.stats.has("CritChance") and rng.randf()*100<kit.stats.CritChance: power *= 2
 			var heading := _lead(muzzle,target)
-			_shoot(spell,muzzle,heading*36,p.power,-2-id)
-			if spell==Rules.GAS:
-				_shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,p.power*0.65,-2-id)
-		timers[slot] = maxf(0.23,(0.76 if slot==0 else 1.03)/p.haste)
+			if spell>Rules.GAS:
+				if not arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)),target,power): continue
+			elif spell==Rules.SHOCK:
+				var struck := {}
+				_chain(p,muzzle,target,power,struck)
+				if twin:
+					var other = _target(muzzle,TARGET_RANGE,struck)
+					if other: _chain(p,muzzle,other,power*0.65,struck)
+			else:
+				_shoot(spell,muzzle,heading*36,power,-2-id)
+				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,-2-id)
+				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*36,power*0.65,-2-id)
+			delay = maxf(delay,Book.cooldown(spell,p.haste*(1+0.1*(slot.y-1))))
+		timers[i] = delay
+		if delay>0: events.append(["cast",id])
 	automatic[id] = timers
+
+func _auto_target(origin,spell,stats):
+	var oil = spell==Rules.FIRE and stats.has("OilSense")
+	var wet = spell==Rules.SHOCK and stats.has("StormSense")
+	var cluster = spell in [Rules.GREASE,Book.TORNADO] and stats.has("Volley")
+	if not (oil or wet or cluster): return _target(origin)
+	var best = null
+	var score = INF
+	for e in enemies.values():
+		var distance = origin.distance_to(_center(e))
+		if distance>=TARGET_RANGE or e.hp<=0: continue
+		if (oil and e.oil>0) or (wet and e.wet>0): distance -= TARGET_RANGE
+		if cluster: distance -= cells.get(_cell(e.pos),[]).size()*4
+		if distance<score:
+			score = distance
+			best = e
+	return best
 
 func _center(e) -> Vector3:
 	return e.pos+Vector3.UP*Rules.SIZE[e.type]
 
-func _target(origin:Vector3,aim:Vector3,reach:=TARGET_RANGE,skip:Dictionary={}):
+# Only query buckets between the movement pass and death cleanup.
+func _near(origin:Vector3,radius:float) -> Array:
+	if not indexed or enemies.size()<45 or radius>10: return enemies.values()
+	var extent = Vector3.ONE*radius
+	var lo = _cell(origin-extent)
+	var hi = _cell(origin+extent)
+	var result := []
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			var bucket = cells.get(Vector2i(x,z))
+			if bucket: result.append_array(bucket)
+	return result
+
+func _target(origin:Vector3,reach:=TARGET_RANGE,skip:Dictionary={}):
 	var target = null
-	var best := reach
-	for e in enemies.values():
+	var best := reach*reach
+	for e in _near(origin,reach):
 		if e.hp<=0 or skip.has(e.id): continue
-		var delta = _center(e)-origin
-		var score = delta.length()
-		if aim!=Vector3.ZERO:
-			var dot = aim.dot(delta.normalized())
-			if dot<0.97: continue
-			score = score*0.45+300.0*(1-dot)
+		var score = origin.distance_squared_to(e.pos+Vector3.UP*Rules.SIZE[e.type])
 		if score<best:
 			best = score
 			target = e
@@ -537,7 +511,8 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	# Negative IDs below -2 retain automatic cast ownership without blast jumping.
 	var actor = game.players.get(-caster-2 if caster < -2 else caster)
 	var hero = actor.get("hero") if actor else 0
-	var radius:float = Rules.RADIUS[spell]
+	var stats = actor.build.stats if actor and actor.get("build") else {}
+	var radius:float = Rules.RADIUS[spell]+stats.get("BlastRadius",0)
 	var damage:float = power*Rules.POWER[spell]
 	var ignite = false
 	var shards = []
@@ -548,15 +523,20 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 				fields.erase(f.id)
 	if spell in [Rules.GAS,Rules.GREASE,Rules.WATER]:
 		var pool = _field(spell,pos,power)
+		if pool:
+			pool.life *= 1+stats.get("FluidDepth",0)*0.01
+			if spell==Rules.GAS:
+				pool.radius += stats.get("Virulence",0)
+				pool.power *= 1+stats.get("AcidPotency",0)*0.01
 		if pool and hero==1: pool.life *= 1.3
 	if spell==Rules.FIRE:
 		ignite = ignite_grease(pos,radius,power)
-	for e in enemies.values():
+	for e in _near(pos,radius+2):
 		if e.hp<=0 or _center(e).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
 		var hit = damage
 		if e.ice>0 and spell!=Rules.SNOW:
 			e.ice = 0.0
-			hit += (32 if hero==3 else 27)*power
+			hit += ((32 if hero==3 else 27)+stats.get("ShatterDamage",0))*power
 			shards.append(e.pos)
 		match spell:
 			Rules.FIRE:
@@ -565,18 +545,19 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 					hit *= 2
 					e.oil = 0
 					e.burn = 3.0
-					e.heat = power*14+(2 if hero==2 else 0)
+					e.heat = power*14+stats.get("BurnDamage",0)+(2 if hero==2 else 0)
 			Rules.GREASE: e.oil = 4.0
 			Rules.WATER:
-				e.wet = 5.0
+				e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 				if actor and actor.get("ranks"): e.wet += 0.2*actor.ranks[Progress.TOWEL]
 			Rules.SNOW:
 				e.burn = 0.0
-				e.ice = 3.2 if e.wet>0 else 1.65
+				e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
 			Rules.GAS:
 				e.toxic = 3.0
-				e.venom = power*8
+				e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
 		_damage(e,hit,pos,spell)
+	if spell==Rules.FIRE and stats.has("OilResidue"): _field(Rules.GREASE,pos,power)
 	if ignite: events.append(["combo","FLAMBÉ!",pos])
 	if spell==Rules.FIRE and (caster>=0 or ignite):
 		for id in game.players:
@@ -591,7 +572,7 @@ func _shatter(shards:Array,pos:Vector3,power:float):
 		events.append(["combo","SHATTER!",pos])
 		for point in shards.slice(0,5):
 			_vfx("shard",point+Vector3.UP,Rules.SNOW,3)
-			for e in enemies.values():
+			for e in _near(point,3.4):
 				var dist = point.distance_to(e.pos)
 				if dist>0 and dist<3.4: _damage(e,power*14,point)
 
@@ -618,7 +599,10 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 	for i in Rules.ARC_TARGETS:
 		var end := _center(target)
 		struck[target.id] = true
-		var hit:float = Rules.POWER[Rules.SHOCK]*power*share
+		var stats = caster.build.stats if caster.get("build") else {}
+		var hit:float = (Rules.POWER[Rules.SHOCK]+stats.get("ChargeDamage",0))*power*share
+		if target.get("charged",0)>game.elapsed: hit += stats.get("OverloadDamage",0)
+		target.charged = game.elapsed+2+stats.get("ChargeLinger",0)
 		if target.ice>0:
 			target.ice = 0.0
 			hit += (32 if caster.get("hero")==3 else 27)*power
@@ -633,7 +617,7 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 		start = end
 		source = end
 		share = maxf(Rules.ARC_FLOOR,share*Rules.ARC_FALLOFF)
-		target = _target(start,Vector3.ZERO,Rules.ARC_REACH,struck)
+		target = _target(start,Rules.ARC_REACH,struck)
 		if not target: break
 	if soaked: events.append(["combo","HIGH VOLTAGE! ×3",_center(first)])
 	_shatter(shards,_center(first),power)
@@ -673,14 +657,15 @@ func _field_step(f,dt:float):
 			if f.hit.has(id) or absf(delta.length()-f.radius)>0.95 or _clearance(id)>1.4: continue
 			if delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,f.face))>cos(Rules.GAP): continue
 			var amount = 25.0 if game.players[id].get("hero")==4 else 20.0
-			if game.players[id].get("ranks"): amount *= 1-0.005*game.players[id].ranks[Progress.MITTS]
+			if game.players[id].get("ranks"):
+				amount *= maxf(0,1-0.005*game.players[id].ranks[Progress.MITTS]-game.players[id].build.stats.get("FireResistance",0)*0.01)
 			game.hurt(id,amount,delta.normalized()*10+Vector3.UP*5)
 			f.hit[id] = true
 		return
 	f.tick -= dt
 	if f.tick>0: return
 	f.tick = 0.32
-	for e in enemies.values():
+	for e in _near(f.pos,f.radius):
 		if _flat(e.pos-f.pos).length_squared()>f.radius*f.radius: continue
 		if f.type==Rules.GREASE: e.oil = 3.0
 		elif f.type==Rules.WATER: e.wet = 5.0
@@ -695,6 +680,9 @@ func _die(e):
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
+	for actor in game.players.values():
+		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
+			actor.hp = minf(actor.max_hp,actor.hp+1)
 	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
@@ -732,7 +720,7 @@ func _collect(item,dt:float):
 		if item.age>24: drops.erase(item.id)
 		return
 	var reach = 8.0
-	if p.get("ranks"): reach += p.ranks[Progress.ARMS]*0.5
+	if p.get("ranks"): reach += p.ranks[Progress.ARMS]*0.5+p.build.stats.get("PickupRange",0)*0.1
 	if distance<reach or item.age>8: item.pos = item.pos.move_toward(target,dt*24)
 	if distance<1.15:
 		if item.type==Rules.XP: game.award(item.amount)
@@ -748,7 +736,7 @@ const STRIDE = [9,11,9,8]
 const STATUS = ["wet","oil","ice","toxic","burn","flash"]
 
 func snapshot() -> Array:
-	var data = [kills,boss_name,boss_ratio,manual_cooldowns.duplicate()]
+	var data = [kills,boss_name,boss_ratio,boss_id]
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf = PackedByteArray()
@@ -808,7 +796,7 @@ func apply_snapshot(data:Array):
 	kills = data[0]
 	boss_name = data[1]
 	boss_ratio = data[2]
-	manual_cooldowns = data[3]
+	boss_id = data[3]
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf:PackedByteArray = data[k+4]

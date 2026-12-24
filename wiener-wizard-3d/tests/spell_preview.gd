@@ -28,7 +28,7 @@ func _run():
 	wizard.position.y = park.ground_height(wizard.position)
 	wizard._pitch = -0.06 if ramp else -0.21
 	wizard._process(DT)
-	wizard.auto_spell = -1
+	wizard.build.held = [Vector2i(R.SHOCK,1)]
 	var mob = combat._spawn(R.BRUTE,target)
 	mob.face = PI
 	var offsets := [Vector3(-3,0,-2),Vector3(4,0,-2)]
@@ -56,10 +56,9 @@ func _run():
 		if frame==337:
 			combat._shoot(R.FIRE,origin,Vector3.DOWN*36,1.0,1)
 		if frame in shocks:
-			wizard.selected = R.SHOCK
-		combat._cast_step(1,wizard,DT,{"cast":frame in shocks})
+			combat.automatic.clear()
+			combat._cast_step(1,wizard,DT,{})
 		if frame in casts:
-			wizard.selected = casts[frame]
 			combat._shoot(casts[frame],origin,aim*36,1.0,2 if frame==60 else 1)
 		for e in combat.enemies.values():
 			for status in combat.STATUS: e[status] = maxf(e[status]-DT,0.0)
