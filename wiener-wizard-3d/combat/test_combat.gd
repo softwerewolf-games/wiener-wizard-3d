@@ -228,8 +228,16 @@ func _crowd():
 	_check(damage.has(1) and nearby<Director.MAX_MOBS/2,"front row attacks without collapsing the horde")
 	var parade = combat.parade
 	var crowd = parade.crowd
-	var walkers = crowd.batches[crowd.Models.KID]
-	_check(walkers.mesh is ArrayMesh and walkers.visible_instance_count==Director.MAX_MOBS,"all grunts drawn in one batch")
+	var kids:int = crowd.batches[crowd.Models.KID].visible_instance_count
+	var sticky:int = crowd.batches[crowd.Models.STICKY].visible_instance_count
+	_check(kids>0 and sticky>0 and kids+sticky==Director.MAX_MOBS,"all grunts drawn in two batches")
+	for type in [R.GRUNT,R.CHARGER,R.SPITTER,R.BRUTE]:
+		var looks := [0,1].map(func(id): return crowd.pose_for({"id":id,"type":type,"action":R.WALK,"wind":0.0}))
+		_check(looks==[crowd.POSES[type],crowd.REGULARS[type]],"both looks for each enemy type")
+	for type in [R.BILL,R.COOK]:
+		_check(crowd.pose_for({"id":1,"type":type,"action":R.RUSH,"wind":0.0})==crowd.POSES[type],"bosses keep one look")
+	_check(crowd.POSES[R.BILL]==crowd.Models.BILL and crowd.POSES[R.COOK]==crowd.Models.COOK,"bosses have their own models")
+	_check(crowd.pose_for({"id":1,"type":R.CHARGER,"action":R.RUSH,"wind":0.0})==crowd.Models.KAREN_LUNGE,"Karen lunge pose")
 	for batch in crowd.batches:
 		var triangles = batch.mesh.surface_get_array_index_len(0)/3
 		_check(triangles>0 and triangles<=1000,"low-poly crowd mesh")
