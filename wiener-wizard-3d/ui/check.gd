@@ -92,6 +92,8 @@ func _exercise():
 		_check_icon("spells/" + spell.id)
 	for item in UI.Board.ITEM_ART:
 		_check_icon("items/" + item)
+	for key in UI.Board.Build.PERKS:
+		_check_icon("perks/" + key.to_snake_case())
 	root.size = Vector2i(1280,720)
 	if "--scene" in OS.get_cmdline_user_args():
 		await _scene_check()
