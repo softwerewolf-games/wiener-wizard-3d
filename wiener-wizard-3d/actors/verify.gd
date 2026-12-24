@@ -116,11 +116,6 @@ func _rig_checks() -> void:
 	play.call(30,Vector3(11.5,0,0),true,true)
 	_test(rig.state=="slide" and absf(angle_difference(dog._model.rotation.y,PI/2))<0.05,"slides bottom first")
 	_test(absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1,"slide folds body and bun 45 degrees")
-	dog.cast()
-	play.call(9,Vector3(11.5,0,0),true,true)
-	_test(rad_to_deg(turn.call("recoil").get_angle())>8 and rig.state=="slide" and absf(fold.call()-45)<4,"casting layers over the slide")
-	play.call(60,Vector3(11.5,0,0),true,true)
-	_test(turn.call("recoil").get_angle()<0.02,"cast settles")
 	play.call(3,Vector3(0,3,0),false,false)
 	_test(rig.state=="ground","brief floor loss does not flicker")
 	play.call(6,Vector3(0,3,0),false,false)
@@ -128,10 +123,7 @@ func _rig_checks() -> void:
 	for i in range(1,PLAYER.COSTUME.Progress.HEROES.size()):
 		dog.dress(i)
 		play.call(30,Vector3(0,0,-11.5),true,true)
-		var bent = absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1
-		dog.cast()
-		play.call(9,Vector3(0,0,-11.5),true,true)
-		_test(bent and rad_to_deg(turn.call("recoil").get_angle())>8,"%s folds and casts" % PLAYER.COSTUME.Progress.HEROES[i][0])
+		_test(absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1,"%s folds" % PLAYER.COSTUME.Progress.HEROES[i][0])
 	dog.free()
 	# Remote wizards on a client never run collision.
 	mode = "playing"
@@ -278,6 +270,7 @@ func _physics_process(dt: float) -> bool:
 	if tick == 342:
 		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
 		_wall_jumps(dt)
+		_leaning(dt)
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
@@ -296,6 +289,26 @@ func _throw(dt: float, from: Vector3, speed: Vector3, press: Array, ticks: int, 
 	player._wall_time = 0.0
 	player._kick_at = Vector3.INF
 	for i in ticks: player.simulate(dt, {"move": stick, "aim": Vector3.BACK, "jump": i in press, "dash": false, "slide": slide})
+
+class Slope:
+	func ground_height(_at: Vector3) -> float: return 0.0
+	func ground_normal(_at: Vector3) -> Vector3: return Vector3(0.6,0.8,0)
+
+func _leaning(dt: float) -> void:
+	park = Slope.new()
+	var tilt = func(): return rad_to_deg(player._costume.basis.y.angle_to(Vector3.UP))
+	var steady := true
+	for heading in [0.0,1.5,3.0]:
+		player.yaw = heading
+		player.hold()
+		player.sliding = true
+		for i in 120: player._process(dt)
+		steady = steady and absf(tilt.call()-36.9)<1
+		player.sliding = false
+		for i in 60: player._process(dt)
+		steady = steady and tilt.call()<0.5
+	_test(steady,"slides lean with the slope, then stand up straight")
+	park = null
 
 func _wall_jumps(dt: float) -> void:
 	var speed := Vector3(10,0,25)

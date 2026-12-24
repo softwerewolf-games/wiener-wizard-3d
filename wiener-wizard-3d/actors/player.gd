@@ -422,9 +422,6 @@ func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 	# for entering and leaving the close view to avoid flicker at edges.
 	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)
 
-func cast() -> void:
-	if _costume: _costume.cast()
-
 # Clients place remote wizards from snapshots without collision, so
 # is_on_floor() never updates for them. Read the terrain instead.
 func _on_ground() -> bool:
