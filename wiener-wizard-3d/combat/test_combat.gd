@@ -65,6 +65,7 @@ func _run():
 	_test_spell_fx()
 	_test_impact_layers()
 	_test_chain()
+	_test_aimed()
 	_test_discharge()
 	_reset()
 	var a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -443,6 +444,69 @@ func _test_roster():
 	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_aimed():
+	const DT = 1.0/60
+	_reset()
+	var p = players[1]
+	var kit = p.build
+	kit.held = [Vector2i(R.FIRE,1),Vector2i(R.SHOCK,1),Vector2i(R.SNOW,1)]
+	kit.toggle_aim(0)
+	kit.toggle_aim(1)
+	kit.toggle_aim(2)
+	_check(kit.aimed==[0,1],"two aimed spells at most")
+	var near = combat._spawn(R.BRUTE,Vector3.BACK*5)
+	var picked = combat._spawn(R.BRUTE,Vector3(1.05,0,-14))
+	var eye := Vector3(1.05,2.54,0)
+	p.aim = eye.direction_to(combat._center(picked))
+	combat._cast_step(1,p,DT,{"cast":0})
+	_check(combat.shots.size()==1 and combat.shots.values()[0].type==R.SNOW,"aimed spells wait while the automatic one fires")
+	_check(combat.shots.values()[0].vel.z>0,"automatic spell still picks the nearest enemy")
+	combat.shots.clear()
+	combat._cast_step(1,p,DT,{"cast":1})
+	var shot = combat.shots.values()[0]
+	_check(combat.shots.size()==1 and shot.type==R.FIRE and shot.vel.z<0,"first button fires at the crosshair")
+	_check(is_equal_approx(shot.power,1.0) and is_equal_approx(combat.automatic[1][0],Book.cooldown(R.FIRE,1.0)),"aimed power and cooldown match automatic")
+	combat._cast_step(1,p,DT,{"cast":1})
+	_check(combat.shots.size()==1,"holding respects the cooldown")
+	combat._cast_step(1,p,DT,{"cast":2})
+	_check(picked.hp<picked.full and near.hp==near.full,"second button shocks the enemy under the crosshair")
+	# Empty ground: shots land where the crosshair does, shock has nothing to hit.
+	combat.shots.clear()
+	combat.enemies.clear()
+	combat.automatic.clear()
+	p.aim = Vector3(0,-0.3,-1).normalized()
+	combat._cast_step(1,p,DT,{"cast":3})
+	var spot:Vector3 = combat._sight(p).point
+	_check(absf(spot.y)<0.01 and combat.shots.size()==1,"crosshair finds the ground")
+	shot = combat.shots.values()[0]
+	_check(shot.vel.normalized().is_equal_approx((Vector3.UP*1.17).direction_to(spot)),"ground shot flies to the crosshair")
+	_check(combat.automatic[1][1]<=0,"shock without an enemy keeps its cooldown")
+	combat.automatic.clear()
+	kit.held = [Vector2i(Book.STICKY_CONTROL,1)]
+	kit.aimed = [0,-1]
+	var mark = combat._spawn(R.GRUNT,spot+Vector3.RIGHT*3)
+	combat._cast_step(1,p,DT,{"cast":1})
+	_check(mark.oil>0 and combat.automatic[1][0]>0,"area spells land on aimed ground")
+	# Aim follows the spell while slots around it move.
+	kit = Director.Build.new()
+	kit.held = [Vector2i(0,1),Vector2i(1,1),Vector2i(3,1),Vector2i(4,2)]
+	kit.aimed = [2,1]
+	kit.grant(Vector2i(0,1))
+	_check(kit.held[kit.aimed[0]]==Vector2i(3,1) and kit.held[kit.aimed[1]]==Vector2i(1,1),"aim survives another spell merging")
+	kit.grant(Vector2i(1,1))
+	_check(kit.held[kit.aimed[1]]==Vector2i(1,2) and kit.held[kit.aimed[0]]==Vector2i(3,1),"a merged spell stays aimed")
+	kit._drop(kit.aimed[0])
+	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"selling frees its button")
+	kit.aimed = [-1,-1]
+	for spell in [Book.CLEAVE,Book.SKEWER,Book.FRYER,Book.ONION_RING,Book.STORM_RANGED,Book.FLAME_TRAP,Book.SENTRY,Book.SQUEEZE_BOTTLE,Book.FROST_CONTROL,Book.BACKSPLASH,-6]:
+		kit.held = [Vector2i(spell,1)]
+		kit.toggle_aim(0)
+		_check(kit.aimed==[-1,-1],"always automatic "+str(spell))
+	kit.toggle_aim(7)
+	_check(kit.aimed==[-1,-1],"missing slots cannot be aimed")
+	for spell in [Book.OIL_FLASK,Book.FLAME_BEAM,Book.DISCUS,Book.FLAME_BOMB,Book.KINETIC_STRIKE,Book.STICKY_CONTROL,Book.TORNADO,Book.BUSTED_KEG,Book.ROLLER,Book.FERMENT,-4]:
+		_check(Director.Build.aimable(Vector2i(spell,1)),"aimable "+str(spell))
 
 func _test_chain():
 	const DT = 1.0/60

@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Shop between waves. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. Shop between waves. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|

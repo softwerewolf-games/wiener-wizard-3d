@@ -3,6 +3,7 @@ extends CharacterBody3D
 # Keyboard / gamepad
 # WASD / left stick - move, mouse / right stick - look
 # Space / A - jump, Shift / B - dash, Ctrl or C / LT - slide
+# Left / right mouse, RT / RB - hold to fire the two aimed spells
 
 
 const COSTUME = preload("res://actors/costume.gd")
@@ -63,6 +64,7 @@ var _view_yaw := 0.0
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
+var _cast_pressed := 0
 var _coyote := 0.0
 var _ground_age := 0.0
 var _jump_buffer := 0.0
@@ -132,10 +134,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_SPACE: _jump_pressed = true
 			KEY_SHIFT: _dash_pressed = true
+	elif event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_LEFT: _cast_pressed |= 1
+			MOUSE_BUTTON_RIGHT: _cast_pressed |= 2
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_A: _jump_pressed = true
 			JOY_BUTTON_B: _dash_pressed = true
+			JOY_BUTTON_RIGHT_SHOULDER: _cast_pressed |= 2
 
 func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 	var v := Vector2(Input.get_joy_axis(device, x), Input.get_joy_axis(device, y))
@@ -147,16 +154,24 @@ func _view_basis() -> Basis:
 func _clear_edges() -> void:
 	_jump_pressed = false
 	_dash_pressed = false
+	_cast_pressed = 0
 
 func read_input(delta: float) -> Dictionary:
 	var cmd := {"move": Vector2.ZERO, "aim": aim, "jump": false, "dash": false,
-		"slide": false}
+		"slide": false, "cast": 0}
 	if local and game.controls_enabled():
 		var move := Vector2(
 			int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_S)) - int(Input.is_physical_key_pressed(KEY_W)))
 		cmd.slide = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+		# Bit 1 is the first aimed spell, bit 2 the second. Edges catch taps
+		# that start and end between two physics ticks.
+		cmd.cast = _cast_pressed
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): cmd.cast |= 1
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT): cmd.cast |= 2
 		for device in Input.get_connected_joypads():
+			if Input.get_joy_axis(device, JOY_AXIS_TRIGGER_RIGHT) > 0.25: cmd.cast |= 1
+			if Input.is_joy_button_pressed(device, JOY_BUTTON_RIGHT_SHOULDER): cmd.cast |= 2
 			move += _stick(device, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
 			var right := _stick(device, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 			_look(right * right.length() * Vector2(3.8, 2.8) * delta)

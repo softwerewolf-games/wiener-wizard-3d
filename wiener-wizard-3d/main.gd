@@ -303,7 +303,7 @@ func resume():
 	_refresh_mouse()
 
 func _idle(p) -> Dictionary:
-	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false}
+	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false,"cast":0}
 
 func _physics_process(dt):
 	if "--bot" in test_flags:
@@ -327,7 +327,7 @@ func _physics_process(dt):
 	if not controls_enabled(): cmd = _idle(p)
 	elif "--bot" in test_flags: cmd = _bot_command(p)
 	if not host:
-		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide)
+		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide,cmd.cast)
 		p.simulate(dt,cmd)
 		predictions[frame] = p.position
 		predictions.erase(frame-180)
@@ -365,19 +365,20 @@ func _physics_process(dt):
 	for c in inputs.values():
 		c.jump = false
 		c.dash = false
+		c.cast = 0
 	if mode=="playing": _revives(dt)
 	if mode=="playing": _wave_step()
 	if frame%60==0 or mode!="playing": _credit()
 	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool):
+func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,cast:int):
 	var id = multiplayer.get_remote_sender_id()
 	if not host or not players.has(id) or not move.is_finite() or not aim.is_finite() or aim.length_squared()<0.01: return
 	if seq <= last_input.get(id,[0,0])[0]: return
 	last_input[id] = [seq,frame]
 	var prev = inputs.get(id,{})
-	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide}
+	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":(cast & 3) | prev.get("cast",0)}
 
 func _snapshot_roster() -> Dictionary:
 	var roster = {}
@@ -385,7 +386,7 @@ func _snapshot_roster() -> Dictionary:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
-		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray],values,last_input.get(id,[0])[0]]
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed],values,last_input.get(id,[0])[0]]
 	return roster
 
 func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
@@ -452,6 +453,7 @@ func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 		p.build.held = row[6][0]
 		p.build.tickets = row[6][1]
 		p.build.tray = row[6][6]
+		p.build.aimed = row[6][7]
 		combat.wave = row[6][2]
 		combat.wave_ticks = row[6][3]
 		p.build.loot = row[6][4]
@@ -621,6 +623,11 @@ func choose(index:int):
 	if index>=0 and index<choices.size(): trade("pick",index)
 
 func trade(action:String,index:=-1):
+	if action=="aim" and players.has(me) and not players[me].build.can_aim(index):
+		var kit = players[me].build
+		var known = index>=0 and index<kit.held.size()
+		toast("Two spells are already aimed" if known and Build.aimable(kit.held[index]) else "This spell always casts itself")
+		return
 	if host: _act(me,action,index,revision)
 	else: _select.rpc_id(1,action,index,revision)
 
@@ -631,6 +638,10 @@ func _select(action:String,index:int,version:int):
 func _act(id,action:String,index:int,version:int):
 	if mode!="playing" or not players.has(id) or revisions.get(id,0)!=version: return
 	var p = players[id]
+	if action=="aim": # Also allowed from the pause menu, mid-wave.
+		p.build.toggle_aim(index)
+		if browsing.has(id): _show_build(id)
+		return
 	if offers.has(id):
 		if action!="pick" or index<0 or index>=offers[id].size(): return
 		var item = offers[id][index]
@@ -726,6 +737,7 @@ func _bot_command(p):
 	c.jump = frame%98==12
 	c.dash = frame%100==35
 	c.slide = frame%100>80
+	c.cast = 3
 	return c
 
 func _test(dt):
@@ -742,6 +754,7 @@ func _test(dt):
 	if not choices.is_empty(): choose(0)
 	if players.has(me):
 		var p = players[me]
+		if kind=="join" and frame%30==0 and p.build.aimed[0]<0: trade("aim",0)
 		if last_pos != Vector3.ZERO: move_distance += p.position.distance_to(last_pos)
 		last_pos = p.position
 		peak_height = maxf(peak_height,p.position.y)
@@ -753,6 +766,7 @@ func _test(dt):
 		assert(players[me].hero==1 and players[me]._costume._index==1)
 		for peer in players:
 			if peer!=1: assert(players[peer].hero==1)
+	if kind=="join" and test_clock>30 and players.has(me): assert(players[me].build.aimed[0]==0)
 	if test_clock > (39.0 if host else 34.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
 		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and combat.wave>=2 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)

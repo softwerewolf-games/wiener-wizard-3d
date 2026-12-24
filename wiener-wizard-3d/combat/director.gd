@@ -342,7 +342,7 @@ func _attack(e):
 				e.wait = 2.05
 	e.action = Rules.WALK
 
-func _cast_step(id:int,p,dt:float,_cmd:Dictionary):
+func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 	if p.get("hero")==4 and step%12==0:
 		for nearby in enemies.values():
 			if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = 1.0
@@ -350,26 +350,35 @@ func _cast_step(id:int,p,dt:float,_cmd:Dictionary):
 	var kit = p.build
 	var timers = automatic.get(id,[])
 	var nearest = null
+	var sight = null
 	while timers.size()<kit.held.size(): timers.append(0.0)
 	for i in kit.held.size():
 		timers[i] -= dt
 		if timers[i]>0: continue
+		var hand:int = kit.aimed.find(i)
+		if hand>=0:
+			if not (cmd.get("cast",0) & (1<<hand)): continue
+			if sight==null: sight = _sight(p)
 		var slot = kit.held[i]
 		var delay := 0.0
 		for spell in Build.components(slot):
 			if spell==Book.BACKSPLASH: continue
 			var target = null
-			if kit.stats.has("OilSense") or kit.stats.has("StormSense") or kit.stats.has("Volley"):
+			if hand>=0:
+				target = sight.target
+				if target and target.hp<=0: target = null
+			elif kit.stats.has("OilSense") or kit.stats.has("StormSense") or kit.stats.has("Volley"):
 				target = _auto_target(muzzle,spell,kit.stats)
 			else:
 				if not nearest or nearest.hp<=0: nearest = _target(muzzle)
 				target = nearest
-			if not target: continue
+			if not target and (hand<0 or spell==Rules.SHOCK): continue
 			var power = p.power*(1+0.45*(slot.y-1))
 			if kit.stats.has("CritChance") and rng.randf()*100<kit.stats.CritChance: power *= 2
-			var heading := _lead(muzzle,target)
+			var heading:Vector3 = _lead(muzzle,target) if target else muzzle.direction_to(sight.point)
+			var caster:int = -2-id if hand<0 else id
 			if spell>Rules.GAS:
-				if not arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)),target,power): continue
+				if not arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)) if target else heading,target,power,sight.point if hand>=0 else null): continue
 			elif spell==Rules.SHOCK:
 				var struck := {}
 				_chain(p,muzzle,target,power,struck)
@@ -377,13 +386,43 @@ func _cast_step(id:int,p,dt:float,_cmd:Dictionary):
 					var other = _target(muzzle,TARGET_RANGE,struck)
 					if other: _chain(p,muzzle,other,power*0.65,struck)
 			else:
-				_shoot(spell,muzzle,heading*36,power,-2-id)
-				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,-2-id)
-				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*36,power*0.65,-2-id)
+				_shoot(spell,muzzle,heading*36,power,caster)
+				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,caster)
+				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*36,power*0.65,caster)
 			delay = maxf(delay,Book.cooldown(spell,p.haste*(1+0.1*(slot.y-1))))
 		timers[i] = delay
 		if delay>0: events.append(["cast",id])
 	automatic[id] = timers
+
+# What the crosshair covers. The ray matches the camera's shoulder offset, so
+# it starts beside the wizard and ignores enemies between camera and wizard.
+func _sight(p) -> Dictionary:
+	var aim:Vector3 = p.aim
+	var right := aim.cross(Vector3.UP).normalized()
+	var eye:Vector3 = p.position+Vector3.UP*1.32+right*1.05+right.cross(aim)*1.22
+	var reach := 0.0
+	while reach<TARGET_RANGE:
+		reach += 0.5
+		var spot := eye+aim*reach
+		if spot.y<=_height(spot): break
+	var point := eye+aim*reach
+	point.y = maxf(point.y,_height(point))
+	var target = null
+	var best := INF
+	for e in enemies.values():
+		if e.hp<=0: continue
+		var offset:Vector3 = _center(e)-eye
+		var along := offset.dot(aim)
+		# Feet meet the ground before the body does, hence the extra depth.
+		if along<=0 or along>reach+2: continue
+		var miss:float = (offset-aim*along).length()/(Rules.SIZE[e.type]+0.3+along*0.035)
+		if miss>1: continue
+		# Prefer the closest match to the crosshair, then the nearer body.
+		var score:float = miss+along*0.03
+		if score<best:
+			best = score
+			target = e
+	return {"point":point,"target":target}
 
 func _auto_target(origin,spell,stats):
 	var oil = spell==Rules.FIRE and stats.has("OilSense")

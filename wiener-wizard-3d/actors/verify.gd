@@ -72,7 +72,7 @@ func _physics_process(dt: float) -> bool:
 	if not player: return false
 	tick += 1
 	var cmd := {"move": Vector2.ZERO, "aim": Vector3.FORWARD, "jump": false, "dash": false,
-		"slide": false, "cast": false, "spell": 1}
+		"slide": false, "cast": 0}
 	if tick == 5:
 		player._camera_step(dt,0)
 		_test(player.camera.global_position.z < 2.28 and player.camera.global_position.z > 1.7,"wall avoids camera clipping")
@@ -86,17 +86,22 @@ func _physics_process(dt: float) -> bool:
 		button.pressed = true
 		button.button_index = JOY_BUTTON_RIGHT_SHOULDER
 		player._unhandled_input(button)
-		_test(not player.read_input(dt).has("spell"),"no manual slot input")
+		_test(player.read_input(dt).cast==2 and player.read_input(dt).cast==0,"gamepad aimed cast tap")
+		var click := InputEventMouseButton.new()
+		click.pressed = true
+		click.button_index = MOUSE_BUTTON_LEFT
+		player._unhandled_input(click)
+		_test(player.read_input(dt).cast==1 and player.read_input(dt).cast==0,"mouse aimed cast tap")
 		button.button_index = JOY_BUTTON_B
 		_test(not button.is_action_pressed("ui_cancel"),"gamepad dash does not trigger pause")
 		player._unhandled_input(button)
 		_test(player.read_input(dt).dash,"gamepad dash")
-		_test(not player.read_input(dt).has("cast"),"casting requires no input")
 		paused = true
+		player._unhandled_input(click)
 		key.keycode = KEY_SPACE
 		player._unhandled_input(key)
 		var idle: Dictionary = player.read_input(dt)
-		_test(not idle.jump and idle.aim == player.aim,"paused controls idle")
+		_test(not idle.jump and idle.cast==0 and idle.aim == player.aim,"paused controls idle")
 		paused = false
 	if tick in range(6,31):
 		cmd.move = Vector2.UP
