@@ -45,7 +45,7 @@ static func pose_for(e) -> int:
 static func stretch(e,dt:float) -> float:
 	var delta:Vector3 = e.pos - e.get("stride_pos",e.pos)
 	e.stride_pos = e.pos
-	if e.cube or e.wind>0 or e.action==R.RUSH:
+	if e.cube or e.wind>0 or e.action in [R.RUSH,R.LEAP]:
 		e.stride_speed = 0.0
 		return 1.0
 	# Smooth 60 Hz position steps before measuring cadence. At high render
@@ -65,11 +65,13 @@ func draw_enemy(e,dt:float):
 	var size:float = R.SIZE[e.type]
 	var scale3 := Vector3(width,height,width)*size
 	# MultiMesh only culls whole batches. Reject offscreen bodies individually.
-	var center:Vector3 = e.pos + Vector3.UP*0.95*scale3.y
+	var hop:float = e.get("hop",0.0)
+	var foot:Vector3 = e.pos + Vector3.UP*R.LEAP_HEIGHT*4*hop*(1-hop)
+	var center:Vector3 = foot + Vector3.UP*0.95*scale3.y
 	var radius:float = (2.6 if pose==Models.LUNGE else 1.55)*size
 	for plane in _planes:
 		if plane.distance_to(center)>radius: return
-	var transform3 := Transform3D(Basis(Vector3.UP,e.face+PI).scaled_local(scale3),e.pos)
+	var transform3 := Transform3D(Basis(Vector3.UP,e.face+PI).scaled_local(scale3),foot)
 	var data := Color(float(e.flash>0),1.0 if e.cube else (0.5 if e.ice else 0.0),0,0)
 	var batch = batches[pose]
 	var index = counts[pose]

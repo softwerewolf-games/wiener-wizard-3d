@@ -31,8 +31,9 @@ func scald(id,amount):
 func boost(id,v):
 	players[id].velocity += v
 
-func hurt(id,d,_knockback=Vector3.ZERO):
+func hurt(id,d,_knockback=Vector3.ZERO) -> bool:
 	damage[id] = damage.get(id,0)+d
+	return true
 
 func award(n):
 	xp += n
@@ -88,6 +89,7 @@ func _run():
 	_test_cheese()
 	_test_depth()
 	_test_fusion()
+	_test_bosses()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -117,10 +119,15 @@ func _run():
 	bill.face = 0
 	bill.action = R.WAVE
 	combat._attack(bill)
+	var sheet = combat.fields.values()[0]
+	_check(sheet.pos.z>7 and sheet.radius<R.WALL_STEP,"the sheet rises behind Bill")
+	sheet.radius = 3.0
+	players[1].position = Vector3(3,0,-3)
+	players[2].position = Vector3(10,0,-3)
+	for i in 90: combat._field_step(sheet,1.0/60)
+	_check(not damage.has(1) and damage.get(2)==20,"the sheet hits once and spares its gaps")
+	combat._index_enemies([])
 	players[1].position = Vector3.FORWARD*3
-	players[2].position = Vector3.RIGHT*3
-	combat._field_step(combat.fields.values()[0],2.0/13.0)
-	_check(not damage.has(1) and damage.has(2),"Bill's wave gap")
 	bill.action = R.RUSH
 	combat._attack(bill)
 	combat._enemy_step(bill,0.1)
@@ -132,15 +139,16 @@ func _run():
 	_check(cook.type==R.COOK and cook.final,"final Cook")
 	cook.action = R.FAN
 	combat._attack(cook)
-	_check(combat.shots.size()==7,"spatula volley")
+	_check(combat.shots.size()==5,"spatula volley")
 	players[1].position = cook.pos+Vector3.UP*4
 	players[2].position = cook.pos
 	damage.clear()
-	cook.action = R.SLAM
-	combat._attack(cook)
+	var brute = combat._spawn(R.BRUTE,cook.pos)
+	brute.action = R.SLAM
+	combat._attack(brute)
 	_check(not damage.has(1) and damage.has(2),"jump over ground slam")
-	for action in range(1,7):
-		var enemy = combat._spawn(action-1,Vector3(action,0,2))
+	for action in range(1,8):
+		var enemy = combat._spawn(mini(action-1,R.COOK),Vector3(action,0,2))
 		enemy.action = action
 		enemy.wind = 0.25
 		enemy.ice = 0.4
@@ -275,7 +283,7 @@ func _packed_snapshot():
 	ferment.spell = Book.FERMENT
 	for type in [R.GLOB,R.PAN]:
 		combat._shoot(type,Vector3(231,2,-238),Vector3.LEFT,1,-1)
-	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84)
+	combat._field(R.FIRE_WAVE,Vector3(-5,0,7),1,-0.84).radius = 5.5
 	var summon = combat._make_field(Director.Arsenal.OBJECT+Book.ROT_RANGED,Vector3(-220,0,-90),1,0,4,7)
 	combat._drop(Vector3(-9,1,4),R.HEART,1)
 	var packet = var_to_bytes(combat.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
@@ -305,7 +313,7 @@ func _packed_snapshot():
 	_check(shot_group[2].type==R.GLOB and shot_group[3].type==R.PAN,"enemy projectile tags remain reserved")
 	_check(shot.goal.distance_to(Vector3(253,2.75,-1))<0.03 and shot.vel.dot(Vector3(-5,3,1).normalized())>0.999,"projectile position and direction")
 	var field = replica.fields.values()[0]
-	_check(field.radius==1 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave size, gap and terrain")
+	_check(field.radius==5.5 and absf(angle_difference(field.face,-0.84))<0.013 and field.goal.y==1.75,"wave gap, heading and terrain")
 	var ally = replica.fields[summon.id]
 	_check(ally.type==summon.type and ally.goal==summon.pos,"summon ID preserves signed outer park coordinates")
 	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
@@ -849,6 +857,95 @@ func _test_fusion():
 	_step(0.1)
 	_check(_parts(Book.TORNADO).is_empty() and _parts(Book.ONION_RING).is_empty(),"parts end with their owner")
 
+func _boss(type:int,far:float):
+	_reset()
+	elapsed = 50
+	players[2].hp = 0.0
+	players[1].position = Vector3.FORWARD*far
+	combat._spawn_boss(type,Vector3.ZERO)
+	var boss = combat.enemies[combat.boss_id]
+	boss.wait = 0.0
+	return boss
+
+func _test_bosses():
+	# Bill lunges to close a gap and rolls fire up close.
+	for row in [[24.0,R.RUSH],[9.0,R.WAVE]]:
+		var bill = _boss(R.BILL,row[0])
+		_step(0.05)
+		_check(bill.action==row[1],"Bill picks by range %d" % row[1])
+	# The Cook keeps his distance, throws up close and leaps from afar.
+	var cook = _boss(R.COOK,5.0)
+	_step(0.05)
+	_check(cook.action==R.FAN,"The Cook throws up close")
+	cook.wind = 0.0
+	cook.action = R.WALK
+	cook.wait = 9.0
+	_step(0.5)
+	_check(cook.pos.z>1,"The Cook backs off")
+	cook = _boss(R.COOK,28.0)
+	_step(0.05)
+	_check(cook.action==R.LEAP and _ground(R.MARK).size()==1,"The Cook marks his landing")
+	var mark = _ground(R.MARK)[0]
+	_check(mark.pos.distance_to(Vector3.FORWARD*28)<0.6,"he aims for where you stood")
+	players[1].position = Vector3(12,0,-28)
+	_step(R.WIND[R.LEAP]+0.2)
+	_check(cook.air>0 and cook.hop>0.2 and cook.pos.z<-5 and mark.radius>2.5,"The Cook flies")
+	combat.encase(cook)
+	_check(cook.cube==0,"no freezing in mid air")
+	# Clients draw the same flight and landing spot from a snapshot.
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	var data = combat.snapshot()
+	host = false
+	peer.apply_snapshot(data)
+	var remote = peer.enemies[cook.id]
+	_check(remote.action==R.LEAP and absf(remote.hop-cook.hop)<0.01 and remote.wind==0,"peer sees the leap")
+	_check(peer.fields[mark.id].type==R.MARK and absf(peer.fields[mark.id].radius-mark.radius)<0.01,"peer sees the landing spot")
+	var height:float = remote.hop
+	peer._process(0.016)
+	_check(remote.hop>height,"peer carries the leap between snapshots")
+	host = true
+	peer.free()
+	players[2].hp = 100.0
+	players[2].position = Vector3(2,0,-27)
+	combat.parade.draw_frame(0.016)
+	_step(0.4)
+	_check(damage.get(2)==30 and not damage.has(1) and _ground(R.MARK).is_empty() and cook.hop==0 and cook.action!=R.LEAP,"landing hits whoever stayed")
+	# He falls in mid leap and leaves no marker behind.
+	cook = _boss(R.COOK,28.0)
+	_step(0.9)
+	cook.hp = 0.0
+	_step(0.1)
+	_check(_ground(R.MARK).is_empty() and combat.boss_id<0,"marker goes with him")
+	wins = 0
+	# Ice holds a boss for at most 0.4 of every second.
+	var bill = _boss(R.BILL,12.0)
+	var held := 0
+	for i in 300:
+		combat.encase(bill)
+		_step(1.0/60)
+		if bill.cube>0: held += 1
+	_check(held>60 and held<=130,"boss held %d of 300 ticks" % held)
+	# Fire and spit leave their mark on a wizard.
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	players[1].position = Vector3(7,0,0)
+	combat._field(R.FIRE_WAVE,Vector3.BACK*3,1)
+	_step(0.5)
+	_check(damage.get(1)==20 and players[1].ail&1,"fire wall burns")
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	combat._shoot(R.GLOB,Vector3(0,1,-3),Vector3.BACK*16,1,-1)
+	_step(0.4)
+	_check(damage.get(1)==8 and players[1].ail&32,"spit corrodes")
+	_check(not _ground(R.ACID).is_empty() and combat.fields.values()[0].full<=1.3,"spit leaves a little acid")
+	combat._shoot(R.GLOB,Vector3(30,9,-3),Vector3.UP*4,1,-1)
+	_step(2.5)
+	_check(_ground(R.ACID).all(func(f): return f.pos.x<20),"spit that fades in the air leaves nothing")
+
 func _test_cheese():
 	_reset()
 	players[1].position = Vector3.RIGHT*40
@@ -1003,15 +1100,15 @@ func _test_fire():
 	combat.ground.pour(R.WATER,players[1].position,1.5,1,9)
 	_settle([],0.2)
 	_check(players[1].ail==2,"water puts a burning wizard out")
-	# Bill's flame ring lights fuel everywhere except its gap.
+	# Bill's sheet of flame lights fuel everywhere except its gaps.
 	_reset()
 	players[1].position = Vector3.UP*50
 	players[2].position = Vector3.UP*50
-	var behind = combat.ground.pour(R.GREASE,Vector3.BACK*8,1.5,1,20)
-	var gap = combat.ground.pour(R.GREASE,Vector3.FORWARD*8,1.5,1,20)
+	var struck = combat.ground.pour(R.GREASE,Vector3(7,0,-8),1.5,1,20)
+	var gap = combat.ground.pour(R.GREASE,Vector3(0,0,-8),1.5,1,20)
 	combat._field(R.FIRE_WAVE,Vector3.ZERO,1)
 	_settle([],1.0)
-	_check(behind.type==R.INFERNO and gap.type==R.GREASE,"flame ring lights fuel outside its gap")
+	_check(struck.type==R.INFERNO and gap.type==R.GREASE,"flames light fuel outside the gaps")
 
 func _test_chain():
 	const DT = 1.0/60

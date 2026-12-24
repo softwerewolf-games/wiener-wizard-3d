@@ -142,7 +142,12 @@ func draw_frame(dt:float):
 		if f.type>=Arsenal.OBJECT: _construct(f)
 		elif f.type==R.FIRE_WAVE:
 			frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
-			_wave(f.radius,true)
+			_wall(f.radius)
+			frame = Transform3D.IDENTITY
+		elif f.type==R.MARK:
+			frame = Transform3D(_slope(f.pos),f.pos)
+			_ring(Vector3.UP*0.1,R.LEAP_BLAST,WHITE if f.radius>R.LEAP_BLAST*0.8 else RED)
+			_ring(Vector3.UP*0.1,f.radius,SUN)
 			frame = Transform3D.IDENTITY
 	for id in director.game.players:
 		var p = director.game.players[id]
@@ -203,30 +208,35 @@ func _warning(e):
 				var point = ground+Vector3.FORWARD*reach*progress
 				_path(point,point+Vector3(sign_x*width,0,1.1),0.17,SUN)
 		R.WAVE:
-			_wave(3.0+progress*3.0,false)
-			for direction in [-1,1]:
-				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.GAP*direction)*18,0.16,MINT)
+			# The sheet rises behind him and rolls the way he faces.
+			var back:Vector3 = ground+Vector3.BACK*R.WALL_BEHIND
+			_path(back+Vector3.LEFT*R.WALL*progress,back+Vector3.RIGHT*R.WALL*progress,0.2,c)
+			for side in [-12,0,12]:
+				var tip:Vector3 = back+Vector3(side,0,-3-5*progress)
+				_path(back+Vector3.RIGHT*side,tip,0.12,SUN)
 		R.SLAM,R.BITE:
 			var radius = R.reach(e.type,e.action)
 			frame.basis = _slope(e.pos)
 			_ring(ground,radius,c)
 			_ring(ground,radius*maxf(0.05,progress),SUN)
 		R.SPIT,R.FAN:
-			for i in range(-3,4) if e.action==R.FAN else [0]:
-				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,0.215*i)*14,0.095,c)
+			for i in range(-R.BLADES,R.BLADES+1) if e.action==R.FAN else [0]:
+				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.BLADE_STEP*i)*14,0.095,c)
 
-func _wave(radius:float,active:bool):
-	var count = maxi(24,int(radius*2.5))
-	var step = (TAU-2*R.GAP)/count
-	for i in count:
-		var angle = R.GAP+i*step
-		var start = Vector3(0,0.14,-radius).rotated(Vector3.UP,angle)
-		var end := _ground_point(start.rotated(Vector3.UP,step))
-		start = _ground_point(start)
-		_line(start,end,0.32 if active else 0.18,SUN if active else RED)
-		if active:
-			var h = 1.2+0.5*sin(i*4+clock*17)
-			_part(SPIKE,start+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
+func _wall(phase:float):
+	var lit := false
+	var last := Vector3.ZERO
+	for i in range(-25,26):
+		var along := i*R.WALL/25
+		var spot := _ground_point(Vector3(along,0.14,0))
+		var open := R.gap(along,phase)
+		if lit and not open: _line(last,spot,0.32,SUN)
+		lit = not open
+		last = spot
+		if open: continue
+		var h := 1.5+0.5*sin(i*4+clock*17)
+		_part(SPIKE,spot+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
+		_part(SPIKE,spot+Vector3.UP*h*0.3,Vector3(0.8,h*0.6,1.5),SUN)
 
 func _missile(s):
 	var p:Vector3 = s.pos

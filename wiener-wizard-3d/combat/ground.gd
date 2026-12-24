@@ -69,7 +69,7 @@ func drink(pos:Vector3,reach:float,amount:float) -> int:
 	return -1
 
 static func is_puddle(type:int) -> bool:
-	return type<R.GROUND_TYPES and type!=R.FIRE_WAVE
+	return type<R.GROUND_TYPES and type not in [R.FIRE_WAVE,R.MARK]
 
 # The oldest stain still on the ground.
 func stain():
@@ -414,14 +414,22 @@ func _touch(f,e):
 		R.INFERNO:
 			d.scorch(e,f.power*1.3*f.hot)
 
+func _ail(id:int) -> Dictionary:
+	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"oil":0.0,"toxic":0.0}
+	return ails[id]
+
+# Enemy attacks can leave a wizard burning or corroded too.
+func afflict(id:int,key:String,time:float):
+	var ail := _ail(id)
+	ail[key] = maxf(ail[key],time)
+
 # Ground hurts every wizard alike, whoever poured it. Jumping clears it.
 func expose(id:int,p):
 	if p.hp<=0:
 		ails.erase(id)
 		p.ail = 0
 		return
-	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"oil":0.0,"toxic":0.0}
-	var ail = ails[id]
+	var ail := _ail(id)
 	for key in ail: ail[key] = maxf(0,ail[key]-PULSE)
 	var volt := 0.0
 	var icy := false
