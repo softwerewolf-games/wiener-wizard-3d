@@ -48,7 +48,7 @@ The five Heat levels and 19 permanent prizes use mobile token payouts, base pric
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
-[Arsenal](arsenal.gd) implements the new spells on the host. Ground pools stand in for simulated fluids. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
+[Arsenal](arsenal.gd) implements the new spells on the host. [Ground](ground.gd) keeps liquids as small linked puddles that react with the ones they touch. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
 
 ## Spell effects
 

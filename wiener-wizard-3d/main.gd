@@ -510,6 +510,18 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO):
 		_refresh_mouse()
 		_announce("Wizard %d down! Stay close to revive." % (slot(id)+1))
 
+# Ground wears a wizard down without the knockback or grace period of a hit.
+# Wizards shrug off half, and resistance adds to that up to 85%.
+func scald(id:int,amount:float):
+	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return
+	var p = players[id]
+	if p.hp<=0: return
+	p.hp = maxf(0,p.hp-amount*(1-minf(0.85,0.5+0.01*p.build.stats.get("FireResistance",0))))
+	if p.hp>0: return
+	if id==me: sound("down")
+	_refresh_mouse()
+	_announce("Wizard %d down! Stay close to revive." % (slot(id)+1))
+
 func _revives(dt):
 	var survivors = players.values().filter(func(p): return p.hp>0)
 	if survivors.is_empty():
@@ -563,6 +575,7 @@ func _break_for_shop():
 			for p in players.values(): p.build.tray += drop.amount*p.build.face_value(p.ranks)
 	for group in [combat.enemies,combat.shots,combat.fields,combat.drops,combat.cells,combat.automatic]:
 		group.clear()
+	combat.ground.dirty = true
 	combat.enemy_count = 0
 	combat.arsenal.blood.clear()
 	combat.arsenal.last_hit.clear()

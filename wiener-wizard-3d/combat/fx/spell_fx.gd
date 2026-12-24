@@ -185,7 +185,7 @@ func _finish_post():
 	post.material.set_shader_parameter("strength",pulse)
 
 func draw_frame(director, dt:float):
-	grounds.sync(director.fields,director.terrain,clock,_ignite)
+	grounds.sync(director.fields,director.terrain,clock,dt,_ignite)
 	for shot in director.shots.values():
 		if shot.type<=R.GAS: _projectile(shot,dt)
 	for id in trails.keys():
@@ -208,7 +208,7 @@ func draw_frame(director, dt:float):
 		if not _in_view(f.pos,f.radius+2.0): continue
 		if f.type>=Arsenal.OBJECT: brush.construct(f,f.type-Arsenal.OBJECT)
 		elif grounds.active.has(f.id) and eye.distance_squared_to(f.pos)<DETAIL_RANGE_SQ:
-			_ambient(f,grounds.anchors.get(f.id, PackedVector3Array()))
+			_ambient(f,grounds.active[f.id].anchors)
 	# GL compiles the material on its first visible draw. Prepare it on the
 	# first rendered frame with one fully faded instance if no bolt is live.
 	if warm_discharge and get_viewport().get_camera_3d():
@@ -225,6 +225,7 @@ func status(e, size:float):
 	if e.toxic>0: _orbit(e,size,R.GAS,0.5)
 	if e.wet>0: _orbit(e,size,R.WATER,0.32)
 	if e.oil>0: _orbit(e,size,R.GREASE,0.12)
+	if e.get("shock",0)>0: _orbit(e,size,R.SHOCK,0.4)
 
 func _orbit(e, size:float, type:int, height:float):
 	for i in 2:

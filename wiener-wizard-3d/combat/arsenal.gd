@@ -52,9 +52,9 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 			e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
 			e.burn = 0.0
 		"Storm":
-			if e.wet>0:
-				damage *= 3
-				e.wet = 0.0
+			var amp:float = d.amps(stats,power)
+			d.jolt(e,1.0,amp,d.Ground.CHARGE_TIME*0.9)
+			d.ground.electrify(e.pos,0.5,1.0,amp,stats.get("ChargeLinger",0)*0.2)
 		"Sticky": e.oil = 4.0
 		"Tide": e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 		"Rot":
@@ -72,6 +72,9 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 
 func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) -> int:
 	if B.SPELLS[spell].schools[0]=="Flame": d.ignite_grease(at,radius,power)
+	if B.SPELLS[spell].schools[0]=="Storm":
+		var owner = d.game.players.get(id)
+		d.ground.electrify(at,radius*0.5,1.0,d.amps(owner.build.stats if owner else {},power))
 	d._vfx("blast",at,B.SPELLS[spell].style,radius,Vector3.ZERO,spell)
 	var hits := 0
 	for e in d.enemies.values():
@@ -129,11 +132,11 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 		"Trail","Pour":
 			if spell==B.SQUEEZE_BOTTLE:
 				var behind:Vector3 = p.position-d._flat(dir).normalized()*1.3
-				var trail = d._make_field(R.GREASE,behind,power,0,1.85,4.2)
-				if trail: d._vfx("pour",origin,entry.style,trail.radius,trail.pos,spell)
+				d.ground.pour(R.GREASE,behind,1.85,power,4.2)
+				d._vfx("pour",origin,entry.style,1.85,behind,spell)
 			else:
 				var pool = d._field(R.INFERNO,at,power)
-				if pool: d._vfx("pour",origin,entry.style,pool.radius,pool.pos,spell)
+				if pool: d._vfx("pour",origin,entry.style,3.8,at,spell)
 		"Orbit","Beam","Trap","Summon","Deployable","Drift":
 			if entry.kind in ["Orbit","Summon"]:
 				for active in d.fields.values():
@@ -202,7 +205,7 @@ func contact(d,s,victim) -> bool:
 	var pos:Vector3 = s.pos
 	var id:int = s.caster
 	if spell==B.BUSTED_KEG:
-		d._make_field(R.WATER,pos,s.power,0,5.5,8)
+		d.ground.pour(R.WATER,pos,5.5,s.power,8.0)
 		d._vfx("blast",pos,R.WATER,5.5,Vector3.ZERO,spell)
 		return true
 	if entry.kind=="Explosive" or spell in [B.KILL_STREAK,B.BLOOD_PRICE,B.FERMENT]:
@@ -284,6 +287,7 @@ func step(d,f,dt:float):
 				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO] and pool.pos.distance_to(f.pos)<6:
 					pool.pos = pool.pos.move_toward(f.pos,0.75)
 					pool.pos.y = d._height(pool.pos)
+					d.ground.dirty = true
 		_:
 			if spell in [B.FLAME_DEPLOYABLE,B.FROST_DEPLOYABLE,B.NECROMANCY]:
 				_area(d,id,spell,center,2.3 if spell==B.NECROMANCY else f.radius,f.power,13)

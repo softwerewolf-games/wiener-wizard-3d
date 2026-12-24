@@ -50,7 +50,7 @@ func setup(source):
 	capsule.rings = 4
 	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new(),capsule]
 	var cap:int = source.MAX_MOBS
-	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152,cap+source.MAX_FIELDS]
+	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152,cap+64]
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
@@ -163,7 +163,7 @@ func _status(e,frozen:bool):
 		for i in 4:
 			var loc = Vector3(0.48,0.43,0).rotated(Vector3.UP,i*PI*0.5)
 			_part(SPIKE,loc,Vector3(0.5,1.4,0.48),R.HUE[R.SNOW])
-	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0: spell_fx.status(e,R.SIZE[e.type])
+	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0 or e.shock>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
 	point.y += director._height(frame*point)-frame.origin.y

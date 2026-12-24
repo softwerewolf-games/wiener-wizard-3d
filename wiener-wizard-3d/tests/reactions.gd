@@ -1,0 +1,86 @@
+extends SceneTree
+
+# Stage ground reactions and save frames for review. Needs a display:
+# --script tests/reactions.gd -- <output directory> [scene]
+const R = preload("res://combat/rules.gd")
+const Book = preload("res://combat/spellbook.gd")
+const DT := 1.0/60.0
+
+class Session extends "res://main.gd":
+	func _refresh_mouse(): pass
+	func sound(_cue): pass
+
+var game
+var d
+var folder := ""
+
+func _initialize():
+	_run.call_deferred()
+
+func _run():
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or DisplayServer.get_name()=="headless":
+		push_error("Pass a capture folder and run with a display")
+		quit(1)
+		return
+	folder = args[0]
+	DirAccess.make_dir_recursive_absolute(folder)
+	game = Session.new()
+	root.add_child(game)
+	game.set_physics_process(false)
+	game.start_run("solo")
+	d = game.combat
+	d.set_process(false)
+	game.ui.hide()
+	game.players[1].hide()
+	var cam := Camera3D.new()
+	game.add_child(cam)
+	cam.position = Vector3(5,9,13)
+	cam.look_at(Vector3(5,0,0))
+	cam.fov = 48
+	cam.make_current()
+	for i in 5: await process_frame
+	for scene in ["water_shock"]:
+		if args.size()>1 and args[1]!=scene: continue
+		d.fields.clear()
+		d.enemies.clear()
+		d.events.clear()
+		d.ground.dirty = true
+		await call("_"+scene)
+	print("PASS captured reactions")
+	quit()
+
+func _crowd(spots:Array):
+	for at in spots:
+		var e = d._spawn(R.BRUTE,Vector3(5,0,0)+at)
+		e.wait = 99.0
+		e.face = 0.0
+		e.hp = 400.0
+		e.full = 400.0
+
+# Advance the ground and statuses while the crowd holds its marks.
+func _play(name:String,seconds:float,shots:Array):
+	for i in ceili(seconds*60):
+		game.elapsed += DT
+		d.step += 1
+		for shot in d.shots.values(): d._fly(shot,DT)
+		for f in d.fields.values(): d._field_step(f,DT)
+		for e in d.enemies.values():
+			var spot = e.pos
+			d._enemy_step(e,DT)
+			e.pos = spot
+		d.effect(d.events)
+		d.events.clear()
+		d.parade.draw_frame(DT)
+		if i not in shots: continue
+		await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(folder.path_join("%s-%02d.png" % [name,i]))
+
+func _water_shock():
+	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)
+	d.ground.pour(R.WATER,Vector3(11,0,-1),4.25,1,20)
+	_crowd([Vector3.ZERO,Vector3(3,0,-1),Vector3(6,0,-1),Vector3(-6,0,-2)])
+	await _play("water",0.8,[45])
+	d._chain(game.players[1],Vector3(5,2,8),d.enemies.values()[0],1,{})
+	await _play("water-live",0.6,[1,6,14,30])
