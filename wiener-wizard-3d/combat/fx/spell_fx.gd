@@ -10,6 +10,7 @@ const Discharge = preload("discharge.gd")
 const ARC_LIFE = 0.27
 const TRAIL_TIME = 0.08
 const MAX_BURSTS = 56
+const MAX_STATUS_STAMPS = 420 # Leaves most of the stamp batch to spells.
 const DETAIL_RANGE_SQ = 32.0*32.0
 const FLAT = Basis(Vector3.RIGHT,-PI/2)
 
@@ -63,6 +64,8 @@ class Burst:
 	var ground:Vector3
 	var slope:Basis
 
+var kit:Kit
+var status_stamps := 0
 var grounds := FieldPool.new()
 var heads:Batch
 var strips:Batch
@@ -85,7 +88,7 @@ var view_extent := Vector2.ZERO
 
 func setup(shot_limit:int, field_limit:int):
 	for i in MAX_BURSTS: free_bursts.append(Burst.new())
-	var kit := Kit.new()
+	kit = Kit.new()
 	var ball := SphereMesh.new()
 	ball.radial_segments = 12
 	ball.rings = 6
@@ -150,6 +153,7 @@ func begin_frame(dt:float):
 		var span := size.y if camera.keep_aspect==Camera3D.KEEP_HEIGHT else size.x
 		view_extent = size*tan(deg_to_rad(camera.fov)*0.5)/maxf(span,1.0)
 	brush.begin(view,eye,clock)
+	status_stamps = 0
 
 func _in_view(pos:Vector3, margin:float) -> bool:
 	if view_extent==Vector2.ZERO: return true
@@ -218,15 +222,73 @@ func draw_frame(director, dt:float):
 	for batch in [heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: batch.finish(clock)
 	_finish_post()
 
-# Called from the crowd pass, before draw_frame flushes the accent batch.
+# One number for the body shaders, bit for bit as status.gdshaderinc reads it.
+static func mask(e) -> int:
+	return int(e.burn>0) | int(e.wet>0)<<1 | int(e.oil>0)<<2 | int(e.toxic>0)<<3 \
+		| int(e.shock>0)<<4 | int(e.get("goo",0)>0 or e.get("stuck",0)>0)<<5
+
+# Lay the same film over every mesh of a costume.
+func dress(p:Node3D, body:Dictionary):
+	if body.is_empty():
+		if not p.has_meta("coat"): return
+		for mesh in p.get_meta("coat")[1]:
+			if is_instance_valid(mesh): mesh.material_overlay = null
+		p.remove_meta("coat")
+		return
+	if not p.has_meta("coat") or not is_instance_valid(p.get_meta("coat")[1][0]):
+		var film := kit.material(preload("coat.gdshader"))
+		# The black outline shells stay clean. Each film costs a draw call.
+		var meshes := p.find_children("*","MeshInstance3D",true,false).filter(func(m): return not m.name.ends_with("_Ink"))
+		for mesh in meshes: mesh.material_overlay = film
+		p.set_meta("coat",[film,meshes])
+	var paint:ShaderMaterial = p.get_meta("coat")[0]
+	paint.set_shader_parameter("mask",float(mask(body)|int(body.ice>0)<<6))
+	paint.set_shader_parameter("foot",body.pos)
+	paint.set_shader_parameter("clock",clock)
+
+# Close-up detail around a body. The film on the body itself shows at any range.
+# Called from the crowd pass, before draw_frame flushes the batches.
 func status(e, size:float):
-	if eye.distance_squared_to(e.pos)>DETAIL_RANGE_SQ: return
-	if e.burn>0: _orbit(e,size,R.FIRE,0.71)
+	if eye.distance_squared_to(e.pos)>DETAIL_RANGE_SQ or not _in_view(e.pos,size*2): return
 	if e.toxic>0: _orbit(e,size,R.GAS,0.5)
-	if e.wet>0: _orbit(e,size,R.WATER,0.32)
 	if e.get("ice",0)>0: _orbit(e,size,R.SNOW,0.6)
-	if e.oil>0: _orbit(e,size,R.GREASE,0.12)
-	if e.get("shock",0)>0: _orbit(e,size,R.SHOCK,0.4)
+	if status_stamps>=MAX_STATUS_STAMPS: return
+	# Bring the sprites round to the near side so the body does not hide them.
+	var pos:Vector3 = e.pos
+	var near := Vector3(eye.x-pos.x,0,eye.z-pos.z).normalized()*0.6*size
+	var seed_value:float = e.id*0.37
+	if e.burn>0:
+		status_stamps += 3
+		for i in 3:
+			var t := fposmod(clock*1.5+i/3.0+seed_value,1.0)
+			var out := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/3+seed_value)*0.55
+			brush._stamp(Brush.FLAME,R.FIRE,pos+near+(out+Vector3.UP*(0.55+0.35*i))*size,1.05*size,1.5*size,t,0.95,1.1)
+	if e.wet>0:
+		status_stamps += 2
+		for i in 2: _drip(pos+near,size,R.WATER,seed_value+i*0.5,1.3)
+	if e.oil>0:
+		status_stamps += 2
+		for i in 2: _drip(pos+near,size,R.GREASE,seed_value+0.25+i*0.5,0.6)
+	if e.get("goo",0)>0 or e.get("stuck",0)>0:
+		status_stamps += 4
+		brush._floor(Brush.SPLAT,Kit.STICKY,pos+Vector3.UP*0.09,2.3*size,0,0.85)
+		for i in 3:
+			var out := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/3+seed_value)
+			var pull := 0.75+0.12*sin(clock*4+i*2)
+			brush._link(Brush.RIBBON,Kit.STICKY,pos+out*size+Vector3.UP*0.1,pos+(out*0.35+Vector3.UP*pull)*size,0.3*size,0,0.95)
+	if e.get("shock",0)>0:
+		status_stamps += 2
+		var beat := floorf(clock*14)
+		for i in 2:
+			var turn := beat*2.4+i*PI+seed_value
+			var from := Vector3(cos(turn)*0.75,0.3+0.35*i,sin(turn)*0.75)
+			var to := Vector3(cos(turn+2.0)*0.7,1.75-0.3*i,sin(turn+2.0)*0.7)
+			brush._link(Brush.BOLT,R.SHOCK,pos+near+from*size,pos+near+to*size,0.95*size,fposmod(beat*0.17,0.6),1)
+
+func _drip(pos:Vector3, size:float, hue:int, phase:float, speed:float):
+	var t := fposmod(clock*speed+phase,1.0)
+	var out := Vector3.RIGHT.rotated(Vector3.UP,floorf(clock*speed+phase)*2.4+phase*9)*0.62
+	brush._stamp(Brush.DROP,hue,pos+(out+Vector3.UP*(1.35*(1-t*t)+0.08))*size,0.24*size,0.42*size,0,1,1.1)
 
 func _orbit(e, size:float, type:int, height:float):
 	for i in 2:

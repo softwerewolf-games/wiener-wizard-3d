@@ -26,6 +26,7 @@ func setup(source):
 	crowd.setup(source.MAX_MOBS)
 	add_child(spell_fx)
 	spell_fx.setup(source.MAX_SHOTS,source.MAX_FIELDS)
+	crowd.dress(spell_fx.kit.noise)
 	var sphere = SphereMesh.new()
 	sphere.radial_segments = 10
 	sphere.rings = 6
@@ -136,7 +137,7 @@ func draw_frame(dt:float):
 	for e in enemies:
 		crowd.draw_enemy(e,dt)
 		_enemy(e)
-	crowd.finish()
+	crowd.finish(clock,dt)
 	frame = Transform3D.IDENTITY
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
@@ -152,7 +153,10 @@ func draw_frame(dt:float):
 	for id in director.game.players:
 		var p = director.game.players[id]
 		var ail = p.get("ail")
-		if ail: spell_fx.status({"pos":p.position,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"toxic":ail&32},0.8)
+		var body := {"pos":p.position,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
+		if ail: spell_fx.status(body,0.8)
+		# The costume alone. Dash sparks and the landing ring are also children of the wizard.
+		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
 	for s in director.shots.values():
 		if s.type>R.GAS: _missile(s)
@@ -173,7 +177,7 @@ func _status(e,frozen:bool):
 		for i in 4:
 			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
 			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
-	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0 or e.shock>0 or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
+	if spell_fx.mask(e) or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
 	point.y += director._height(frame*point)-frame.origin.y
@@ -269,6 +273,7 @@ func caption(message:String,pos:Vector3):
 	caption_age = 0.85
 
 func burst(event:Array):
+	if event[0]=="shard" and event[3]>=3: crowd.shatter(event[1])
 	# Prize chests use a four-item blast with a palette index, not a spell.
 	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:
 		spell_fx.burst(event[0],event[1],event[2],event[3],event[4],event[5] if event.size()==6 else event[2])

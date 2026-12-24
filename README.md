@@ -120,6 +120,8 @@ Burning enemies light any fuel they walk through and pass the fire on when they 
 
 Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
 
+You can see the same things on every body, wizard or enemy: flames, blue running water, amber grease, yellow lightning and green acid blisters. Pink gum climbs an enemy's legs. Frost whitens a chilled enemy, and a frozen one stands in a block of ice that breaks into pieces when you shatter it.
+
 Bodies leave blood. It conducts poorly, burns briefly, dissolves in other liquids and feeds Blood Sausage. Corroded enemies pass their corrosion on when they die. Blood and fumes give up their space first when the ground is crowded.
 
 Cold slows enemies to a crawl. Keep them cold for about three seconds, less on ice, and they freeze solid for two and a half. Bosses break out four times sooner. Only heavy hits shatter: Pretzel Bite and Pierce, Pinball Pretzel, Croissant, Onion Rings, Tenderizer, Snap Trap, Shish Kebab, Cleave and Chill Cleave. Fire thaws.
