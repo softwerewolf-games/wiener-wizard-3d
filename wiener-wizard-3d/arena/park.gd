@@ -97,7 +97,9 @@ func _dusk():
 	sun.rotation_degrees = Vector3(-43,-38,0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 76
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# One zone. With two, tall stands behind the camera dropped out of the near
+	# one and their shadows were cut along the seam.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_normal_bias = 1.4
 	add_child(sun)
 

@@ -1,5 +1,9 @@
 # Wiener Wizard 3D
 
+## Shadow cut while sliding, December 24
+
+The sun used two shadow zones that met about 7.6 metres from the camera. Tall stands behind the camera could drop out of the near zone, which cut their shadow along a straight line near the bottom of the screen. The sun now uses one zone. Ray casts towards the sun from 22,550 visible points disagreed with the picture at 144 points before and 25 after, the rest being shadow edges. Close shadows are slightly softer.
+
 ## High refresh rates, December 24
 
 The simulation, collisions and packets stay at 60 Hz. The host now draws the camera, wizards, enemies, shots and summons part way between the last two ticks, so displays above 60 Hz get new positions every frame. Joined players already smoothed enemies this way and now smooth wizards too. This shows movement up to one tick (17 ms) late. Looking around is still immediate. Steps too long to be movement are drawn as jumps.
