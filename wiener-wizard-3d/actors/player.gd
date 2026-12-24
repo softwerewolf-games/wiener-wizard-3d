@@ -8,6 +8,9 @@ extends CharacterBody3D
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 11.5
+const SLIDE_SPEED_LIMIT := 62.0
+const SLIDE_DRAG := 0.85
+const SLIDE_TURN_RATE := 1.9 # radians per second
 const GRAVITY := 26.0
 const COYOTE := 0.115
 const JUMP_BUFFER := 0.135
@@ -60,6 +63,7 @@ var camera: Camera3D
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 1.0
 var _view_yaw := 0.0
+var _slope_pitch := 0.0
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
@@ -83,8 +87,7 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	preview = game.mode == "menu"
 	collision_layer = 0 if preview else 2
 	collision_mask = 1
-	floor_snap_length = 0.38
-	floor_max_angle = deg_to_rad(52)
+	_set_floor_contact(false)
 	floor_constant_speed = true
 	floor_stop_on_slope = true
 	var collider := CollisionShape3D.new()
@@ -142,7 +145,7 @@ func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 	return v.normalized() * clampf((v.length() - 0.16) / 0.84, 0, 1)
 
 func _view_basis() -> Basis:
-	return Basis.from_euler(Vector3(_pitch, _view_yaw, 0))
+	return Basis.from_euler(Vector3(clampf(_pitch + _slope_pitch, -1.45, 1.25), _view_yaw, 0))
 
 func _clear_edges() -> void:
 	_jump_pressed = false
@@ -171,6 +174,10 @@ func read_input(delta: float) -> Dictionary:
 func _sound(cue: String) -> void:
 	if local:
 		game.sound(cue)
+
+func _set_floor_contact(carving: bool) -> void:
+	floor_snap_length = 0.85 if carving else 0.38
+	floor_max_angle = deg_to_rad(68 if carving else 52)
 
 func simulate(delta: float, cmd: Dictionary) -> void:
 	aim = cmd.aim
@@ -213,6 +220,8 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		_sound("dash")
 	var was_sliding := sliding
 	sliding = grounded and alive and cmd.slide and _dash_time <= 0 and flat.length() > 3.0
+	if sliding != was_sliding:
+		_set_floor_contact(sliding)
 	if sliding and not was_sliding and _slide_cooldown <= 0:
 		flat = flat.normalized() * maxf(flat.length(), run * 1.32)
 		_slide_cooldown = 0.75
@@ -221,9 +230,12 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			# Gravity projected along the ramp accelerates a downhill slide.
 			var tangent := Vector3.DOWN.slide(get_floor_normal())
 			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
-			flat = flat.move_toward(Vector3.ZERO, 3.6 * delta)
+			flat = flat.limit_length(SLIDE_SPEED_LIMIT).move_toward(Vector3.ZERO, SLIDE_DRAG * delta)
 			if wish:
-				flat = flat.move_toward(wish.normalized() * flat.length(), 10 * delta)
+				# Rotate the velocity so carving costs only the normal slide drag.
+				var turn := flat.signed_angle_to(wish, Vector3.UP)
+				var limit := SLIDE_TURN_RATE * delta
+				flat = flat.rotated(Vector3.UP, clampf(turn, -limit, limit))
 		elif grounded:
 			# Allow a few frames to hop again before applying ground friction.
 			if flat.length() > run and _ground_age < 0.068:
@@ -266,9 +278,17 @@ func wand_tip() -> Vector3:
 	return global_position + Vector3.UP * 1.3 + aim * 0.55
 
 func _camera_step(delta: float, speed: float) -> void:
+	var pull := smoothstep(16, 52, speed)
+	var target := 0.0
+	if sliding and is_on_floor():
+		var forward := Vector3.FORWARD.rotated(Vector3.UP, _view_yaw)
+		var normal := get_floor_normal()
+		var slope := atan2(-forward.dot(normal), normal.y)
+		target = clampf(slope * 0.62, -0.38, 0.22) * smoothstep(9, 31, speed)
+	_slope_pitch = lerpf(_slope_pitch, target, 1.0 - exp(-5 * delta))
 	var view := _view_basis()
 	var pivot := global_position + Vector3.UP * 1.32
-	var offset := view * Vector3(1.05, 1.22, 5.85)
+	var offset := view * Vector3(1.05, 1.22 + 1.3 * pull, 5.85 + 1.8 * pull)
 	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
 	_probe.motion = offset
 	var hit := get_world_3d().direct_space_state.cast_motion(_probe)
@@ -277,7 +297,7 @@ func _camera_step(delta: float, speed: float) -> void:
 	_boom = minf(safe, _boom + delta * 3.5)
 	camera.global_transform = Transform3D(view, pivot + offset * _boom)
 	var kick := clampf((speed - 10) * 0.51, 0, 10)
-	camera.fov = lerpf(camera.fov, 68 + kick, 1.0 - exp(-9 * delta))
+	camera.fov = lerpf(camera.fov, 68 + kick + 6 * pull, 1.0 - exp(-9 * delta))
 	# Keep the reticle clear in tight quarters. Use separate thresholds
 	# for entering and leaving the close view to avoid flicker at edges.
 	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)

@@ -212,6 +212,9 @@ func _physics_process(dt: float) -> bool:
 		ramp_start = player.velocity.x
 	if tick == 212:
 		_test(player.sliding and ramp_start > 10 and player.velocity.x > ramp_start+0.5,"downhill slide gains speed")
+		player._view_yaw = -PI / 2
+		player._camera_step(dt, player.velocity.length())
+		_test(player._slope_pitch < 0 and player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"downhill camera keeps aim aligned")
 		player.velocity.y = 23
 	if tick == 213:
 		_test(player.velocity.y > 22,"launch impulse preserved")
@@ -222,6 +225,23 @@ func _physics_process(dt: float) -> bool:
 		player.position.y = -5
 	if tick == 215:
 		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.RADIUS-7)) < 0.1,"fall recovery")
+		player.position = Vector3(0, 0.01, -20)
+		player.velocity = Vector3.ZERO
+	if tick == 225:
+		player.velocity = Vector3.FORWARD * 40
+	if tick in range(225,255):
+		cmd.slide = true
+		cmd.move = Vector2.RIGHT
+	if tick == 255:
+		var flat := Vector3(player.velocity.x, 0, player.velocity.z)
+		_test(absf(flat.length() - 39.575) < 0.05, "half-second carve retains speed minus drag")
+		_test(absf(flat.angle_to(Vector3.FORWARD) - 0.95) < 0.01, "carve limits turn rate")
+		player.velocity = Vector3.FORWARD * 70
+		cmd.slide = true
+	if tick == 256:
+		_test(player.velocity.length() <= 62.01, "slide speed capped")
+	if tick == 257:
+		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false

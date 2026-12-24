@@ -13,7 +13,7 @@
 
 Spells target enemies automatically. Between waves everyone picks upgrades and shops. Select Next Wave to ready up. In co-op the pause menu leaves combat running.
 
-A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Slide downhill for extra speed and jump off the ramp to keep it. The dash recharges after 0.85 seconds.
+A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Hold slide downhill and steer to carve without losing speed in the turn. Release slide to brake or jump off the ramp to carry your speed. The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
 
 ## Wizard rigs
 
