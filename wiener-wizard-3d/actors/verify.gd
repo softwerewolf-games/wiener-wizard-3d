@@ -60,13 +60,76 @@ func _start() -> void:
 	for i in 5:
 		preview.hero = i
 		var model = preview._costume._model
-		_test(model.find_children("*","MeshInstance3D").size()>=3 and preview._costume._paint.albedo_texture!=null and not paths.has(model.scene_file_path),"unique textured wizard %d" % i)
+		_test(model.find_children("*","MeshInstance3D").size()>=1 and preview._costume._paint.albedo_texture!=null and not paths.has(model.scene_file_path),"unique textured wizard %d" % i)
 		paths.append(model.scene_file_path)
+	_rig_checks()
 	preview.queue_free()
 	mode = "playing"
 	player = PLAYER.new()
 	root.add_child(player)
 	player.setup(self,1,0,true)
+
+class Flat:
+	func ground_height(_at: Vector3) -> float: return 0.0
+var park
+
+func _rig_checks() -> void:
+	var dog = PLAYER.COSTUME.new()
+	root.add_child(dog)
+	var shape := CapsuleShape3D.new()
+	shape.height = 1.95
+	dog.build(Color.WHITE,shape)
+	var rig = dog._rig
+	var bones: Skeleton3D = rig._skeleton
+	var turn = func(bone):
+		var skeleton: Skeleton3D = dog._rig._skeleton
+		return skeleton.get_bone_pose_rotation(skeleton.find_bone(bone))
+	var fold = func(): return rad_to_deg(turn.call("chest").get_angle())
+	var play = func(frames,velocity,grounded,sliding):
+		for i in frames: dog.animate(1.0/60,0,false,velocity,grounded,sliding)
+	play.call(30,Vector3(0,0,-11.5),true,false)
+	var gap := Vector2(INF,-INF)
+	for i in 40:
+		play.call(1,Vector3(0,0,-11.5),true,false)
+		var bun: float = bones.get_bone_pose_position(bones.find_bone("bun")).y
+		gap = Vector2(minf(gap.x,bun),maxf(gap.y,bun))
+	_test(rig.state=="ground" and gap.y-gap.x>0.1,"bun bounces apart from the body")
+	play.call(30,Vector3(11.5,0,0),true,false)
+	_test(absf(angle_difference(dog._model.rotation.y,PI))<0.01,"strafing keeps facing the aim")
+	play.call(30,Vector3(11.5,0,0),true,true)
+	_test(rig.state=="slide" and absf(angle_difference(dog._model.rotation.y,PI/2))<0.05,"slides bottom first")
+	_test(absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1,"slide folds body and bun 45 degrees")
+	dog.cast()
+	play.call(9,Vector3(11.5,0,0),true,true)
+	_test(rad_to_deg(turn.call("recoil").get_angle())>8 and rig.state=="slide" and absf(fold.call()-45)<4,"casting layers over the slide")
+	play.call(60,Vector3(11.5,0,0),true,true)
+	_test(turn.call("recoil").get_angle()<0.02,"cast settles")
+	play.call(3,Vector3(0,3,0),false,false)
+	_test(rig.state=="ground","brief floor loss does not flicker")
+	play.call(6,Vector3(0,3,0),false,false)
+	_test(rig.state=="air","airborne pose")
+	for i in range(1,PLAYER.COSTUME.Progress.HEROES.size()):
+		dog.dress(i)
+		play.call(30,Vector3(0,0,-11.5),true,true)
+		var bent = absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1
+		dog.cast()
+		play.call(9,Vector3(0,0,-11.5),true,true)
+		_test(bent and rad_to_deg(turn.call("recoil").get_angle())>8,"%s folds and casts" % PLAYER.COSTUME.Progress.HEROES[i][0])
+	dog.free()
+	# Remote wizards on a client never run collision.
+	mode = "playing"
+	kind = "join"
+	park = Flat.new()
+	var remote = PLAYER.new()
+	root.add_child(remote)
+	remote.setup(self,2,0,false)
+	remote.velocity = Vector3(5,3,0)
+	var uphill = remote._on_ground()
+	remote.position.y = 3
+	_test(uphill and not remote._on_ground(),"client infers remote ground contact")
+	remote.free()
+	kind = "solo"
+	park = null
 
 func _physics_process(dt: float) -> bool:
 	if not player: return false

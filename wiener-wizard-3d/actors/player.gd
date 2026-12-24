@@ -282,6 +282,16 @@ func _camera_step(delta: float, speed: float) -> void:
 	# for entering and leaving the close view to avoid flicker at edges.
 	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)
 
+func cast() -> void:
+	if _costume: _costume.cast()
+
+# Clients place remote wizards from snapshots without collision, so
+# is_on_floor() never updates for them. Read the terrain instead.
+func _on_ground() -> bool:
+	if preview or is_on_floor(): return true
+	if local or game.kind != "join": return false
+	return absf(velocity.y) < 1.0 or position.y-game.park.ground_height(position) < 0.3
+
 func _process(delta: float) -> void:
 	if not _costume:
 		return
@@ -300,4 +310,4 @@ func _process(delta: float) -> void:
 		if hp < _last_hp:
 			_costume.hurt = 1.0
 		_last_hp = hp
-	_costume.animate(delta, yaw, hp <= 0)
+	_costume.animate(delta, yaw, hp <= 0, velocity, _on_ground(), sliding)

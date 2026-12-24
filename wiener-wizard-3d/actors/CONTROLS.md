@@ -15,6 +15,14 @@ Spells target enemies automatically. Between waves everyone picks upgrades and s
 
 A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Slide downhill for extra speed and jump off the ramp to keep it. The dash recharges after 0.85 seconds.
 
+## Wizard rigs
+
+The `actors/dogs/*_rigged.glb` models are generated from the originals beside them. Edit the poses or shapes in `tools/build_wizards.py`, run it, then reimport. All five share one skeleton and one set of clips. Wyatt's bun is built from the `VEST` and `PAD` tables. The others keep their supplied buns, shortened by `SHORT` and hung from `HEM`.
+
+`actors/rig.gd` blends the idle, walk, slide, air and down clips and layers `cast` over them. The bun has its own bones, so it bounces apart from the body.
+
+`tests/rig_preview.gd` renders contact sheets to `artifacts/`. Add `-- --all` for every wizard side by side, `--hero=0..4` to pick one, or `--back` for larger chase camera views. After changing a model, run `tests/lineup.gd` to refresh the menu portraits in `ui/dogs.png`.
+
 ## Verification
 
 Run these commands from `wiener-wizard-3d/` with Godot 4.8.
