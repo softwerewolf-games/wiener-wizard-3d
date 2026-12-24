@@ -31,19 +31,19 @@ static func _texel(layer:int, x:int, y:int, rng:RandomNumberGenerator) -> Color:
 			var patch := sin(TAU*(x+y)/SIZE)+sin(TAU*(x-2*y)/SIZE)+(checker-0.5)*0.7
 			return _gray(0.87 if patch>0.55 else (0.82 if patch<-0.75 else 0.84))
 		DIRT:
-			return Color("7a6554") if roll<0.16 else (Color("9a836b") if roll>0.88 else Color("8b7560"))
+			return Color("b5713a") if roll<0.16 else (Color("dda45c") if roll>0.88 else Color("c98847"))
 		PLANK:
 			# Boards lie across the route, four to every two metres.
 			var board := y/4
-			if y%4==3: return Color("4b3d39")
-			if (x+board*23)%32==0: return Color("594841")
-			var wood:Color = [Color("8c715a"),Color("7e6654"),Color("977b60"),Color("85705f")][(board*7)%4]
+			if y%4==3: return Color("4a2420")
+			if (x+board*23)%32==0: return Color("693728")
+			var wood:Color = [Color("c47a3d"),Color("b06a35"),Color("d38b48"),Color("ba7440")][(board*7)%4]
 			return wood.darkened(0.13) if (x*3+board*11)%13<2 and roll<0.75 else wood
 		PAVE:
 			var row := y/8
-			if y%8==0 or (x+(row%2)*8)%16==0: return Color("625b60")
+			if y%8==0 or (x+(row%2)*8)%16==0: return Color("452f4c")
 			var brick := ((x+(row%2)*8)/16%4+row*3)%5
-			var stone:Color = [Color("8d817b"),Color("998a7f"),Color("857b7b"),Color("a08c7c"),Color("8a7776")][brick]
+			var stone:Color = [Color("8f6a66"),Color("a0765f"),Color("80627a"),Color("ae8058"),Color("8c6070")][brick]
 			return stone.darkened(0.08) if roll<0.13 else stone
 		BOARD:
 			# Tall painted hoarding, a panel every four metres.
@@ -69,6 +69,6 @@ static func _scatter(image:Image, layer:int, rng:RandomNumberGenerator):
 		for i in 26:
 			var x := rng.randi_range(0,SIZE-1)
 			var y := rng.randi_range(0,SIZE-1)
-			var color:Color = [Color("655347"),Color("ab957b"),Color("655347"),Color("a16f61")][i%4]
+			var color:Color = [Color("9a5a30"),Color("efc27a"),Color("9a5a30"),Color("d8583a")][i%4]
 			image.set_pixel(x,y,color)
 			image.set_pixel((x+1)%SIZE,y,color)

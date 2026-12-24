@@ -3,7 +3,7 @@ render_mode diffuse_lambert, specular_disabled;
 
 // The flat fairground floor, painted per texel from a few shapes.
 uniform sampler2DArray tiles : source_color, filter_nearest_mipmap, repeat_enable;
-uniform vec3 meadow = vec3(0.43,0.46,0.31);
+uniform vec3 meadow = vec3(0.55,0.62,0.22);
 uniform vec4 stands[6]; // x, z, spread
 uniform vec3 grass[6];
 uniform vec4 paths[8]; // from xz, to xz

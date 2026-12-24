@@ -11,11 +11,11 @@ void fragment() {
 	if (layer==5) {
 		// Candy striping, two metres to a band.
 		bool light = mod(floor(UV.x*4.0),2.0)<1.0;
-		paint = (light ? vec3(0.71,0.65,0.54) : COLOR.rgb*0.95)*texture(tiles,vec3(UV,4.0)).rgb;
+		paint = (light ? vec3(0.95,0.84,0.60) : COLOR.rgb*0.95)*texture(tiles,vec3(UV,4.0)).rgb;
 	} else {
 		paint = texture(tiles,vec3(UV,float(layer))).rgb;
-		if (layer==6) paint *= mix(COLOR.rgb,vec3(0.60,0.56,0.54),0.28)*1.08;
-		else if (layer==3) paint = mix(paint,paint*COLOR.rgb*1.9,0.6);
+		if (layer==6) paint *= COLOR.rgb;
+		else if (layer==3) paint = mix(paint,COLOR.rgb*0.72,0.22); // Neutral enough for red and white tells.
 	}
 	ALBEDO = paint;
 }

@@ -23,12 +23,12 @@ const MEADOW_KICKERS := [[Vector3(4,0,-58),PI],[Vector3(34,0,180),PI*0.5]]
 # Stands face the plaza: local +z points at it, x runs along the front.
 enum {BIG_TOP, BIG_WHEEL, COASTER, HELTER, BLOCK_EAST, BLOCK_SOUTH}
 const STANDS := [
-	{"at":Vector3(-105,0,-105),"hue":Color("96594f"),"grass":Color("8f7358"),"spread":120.0},
-	{"at":Vector3(120,0,-35),"hue":Color("4f7377"),"grass":Color("617a6c"),"spread":110.0},
-	{"at":Vector3(12,0,112),"hue":Color("a8894a"),"grass":Color("8f8552"),"spread":105.0},
-	{"at":Vector3(-135,0,70),"hue":Color("745c7a"),"grass":Color("756a74"),"spread":85.0},
-	{"at":Vector3(168,0,98),"hue":Color("6f8062"),"grass":Color("6d7650"),"spread":50.0},
-	{"at":Vector3(-30,0,195),"hue":Color("8a6a5c"),"grass":Color("7d7753"),"spread":50.0},
+	{"at":Vector3(-105,0,-105),"hue":Color("d8432f"),"grass":Color("cf8a3e"),"spread":120.0},
+	{"at":Vector3(120,0,-35),"hue":Color("139aa6"),"grass":Color("4f9f78"),"spread":110.0},
+	{"at":Vector3(12,0,112),"hue":Color("f0a41c"),"grass":Color("c9a336"),"spread":105.0},
+	{"at":Vector3(-135,0,70),"hue":Color("8b43b0"),"grass":Color("9a6699"),"spread":85.0},
+	{"at":Vector3(168,0,98),"hue":Color("6fae2e"),"grass":Color("8c9f38"),"spread":50.0},
+	{"at":Vector3(-30,0,195),"hue":Color("e2672a"),"grass":Color("b99a3a"),"spread":50.0},
 ]
 # Stepping stones from the Big Top's wing to the Big Wheel's landing.
 const STONES := [[Vector3(-8,14,-182),0.35],[Vector3(24,12,-170),0.4],[Vector3(54,12,-155),0.5],[Vector3(80,12,-138),0.6]]
@@ -73,10 +73,10 @@ func _init():
 		for turn in 4: _ramp(i,Vector2(sin(turn*PI/2),cos(turn*PI/2))*13,turn,8,6,0,16)
 	for stone in STONES:
 		var at:Vector3 = stone[0]
-		_add(FLAT,Transform3D(Basis(Vector3.UP,stone[1]),Vector3(at.x,0,at.z)),Vector2(10,10),at.y,at.y,Color("8d7f70"))
+		_add(FLAT,Transform3D(Basis(Vector3.UP,stone[1]),Vector3(at.x,0,at.z)),Vector2(10,10),at.y,at.y,Color("e08a35"))
 	for frame in kicker_frames():
 		var piece_frame:Transform3D = frame*Transform3D(Basis.IDENTITY,Vector3(0,0,-KICK_LENGTH/2))
-		_add(KICKER,piece_frame,Vector2(KICK_HALF,KICK_LENGTH/2),KICK_HEIGHT,0,Color("61747a"))
+		_add(KICKER,piece_frame,Vector2(KICK_HALF,KICK_LENGTH/2),KICK_HEIGHT,0,Color("1c8fb8"))
 
 # Origin at the foot of each jump ramp, facing the lip along -z.
 static func kicker_frames() -> Array[Transform3D]:

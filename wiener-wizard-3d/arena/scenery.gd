@@ -5,14 +5,14 @@ extends Node3D
 const Paint = preload("res://arena/paint.gd")
 const Grounds = preload("res://arena/grounds.gd")
 const U := Vector3.UP
-const BRICK := Color("8a4c46")
-const CREAM := Color("b8a98c")
-const TEAL := Color("4f7377")
-const MUSTARD := Color("a8894a")
-const PLUM := Color("6b5570")
-const SAGE := Color("6f8062")
-const INK := Color("463a42")
-const WOOD := Color("7a6351")
+const BRICK := Color("d8432f")
+const CREAM := Color("f2d79a")
+const TEAL := Color("139aa6")
+const MUSTARD := Color("f0a41c")
+const PLUM := Color("8b43b0")
+const SAGE := Color("7fae35")
+const INK := Color("2b1a2e")
+const WOOD := Color("a8622f")
 const WHEEL_HUB := 30.0
 const WHEEL_SIZE := 24.0
 const CABINS := 12
@@ -139,7 +139,7 @@ func _big_wheel(at:Vector3):
 	cabins.use_colors = true
 	cabins.mesh = art.bake()
 	cabins.instance_count = CABINS
-	for i in CABINS: cabins.set_instance_color(i,[Color("d98b7c"),Color("8fb5b3"),Color("e0c27a"),Color("ab8fb0")][i%4])
+	for i in CABINS: cabins.set_instance_color(i,[Color("ff6a4a"),Color("35d0cf"),Color("ffcb35"),Color("c46be0")][i%4])
 	var node := _batch("Cabins",cabins)
 	node.transform = wheel.transform
 
@@ -184,7 +184,7 @@ func _coaster():
 	cars.use_colors = true
 	cars.mesh = art.bake()
 	cars.instance_count = CARS
-	for i in CARS: cars.set_instance_color(i,Color("d98b7c") if i%2==0 else Color("8fb5b3"))
+	for i in CARS: cars.set_instance_color(i,Color("ff6a4a") if i%2==0 else Color("35d0cf"))
 	_batch("Coaster cars",cars)
 
 func _on_ramp(at:Vector3) -> bool:
@@ -248,7 +248,7 @@ func _midway():
 				var z:float = lerpf(-piece.half.y+0.6,piece.half.y-0.6,float(i)/gaps)
 				var p:Vector3 = piece.frame*Vector3(side*(piece.half.x-0.45),piece.top(z),z)
 				art.pipe(p-U*0.3,p+U*5.4,0.13,INK,4)
-				art.oval(p+U*5.7,Vector3.ONE*0.42,Color("d8c17a"),5,3)
+				art.oval(p+U*5.7,Vector3.ONE*0.42,Color("ffe04a"),5,3)
 				if before!=Vector3.INF: _bunting(before+U*5.3,p+U*5.3)
 				before = p
 	art.flush(self,"Midway")
@@ -264,10 +264,10 @@ func _bunting(a:Vector3, b:Vector3):
 func _trees():
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	art.pipe(-U*1.2,U*2.6,0.34,Color("5b4840"),5,0.22)
+	art.pipe(-U*1.2,U*2.6,0.34,Color("5a3026"),5,0.22)
 	for i in 3: art.pipe(U*(1.9+i*1.5),U*(4.5+i*1.6),2.3-i*0.55,Color.WHITE.darkened(0.12*(2-i)),6,0)
 	var pine := art.bake()
-	art.pipe(-U*1.2,U*3,0.36,Color("5b4840"),5,0.25)
+	art.pipe(-U*1.2,U*3,0.36,Color("5a3026"),5,0.25)
 	art.oval(U*4.6,Vector3(2.3,2.0,2.2),Color.WHITE,6,4)
 	art.oval(Vector3(0.9,5.9,0.3),Vector3(1.5,1.3,1.4),Color.WHITE,5,3)
 	var round_tree := art.bake()
@@ -286,7 +286,7 @@ func _trees():
 			var size := rng.randf_range(0.8,1.55)
 			batch.set_instance_transform(i,Transform3D(Basis(U,rng.randf()*TAU).scaled(Vector3(size,size*rng.randf_range(0.9,1.2),size)),spots[i]))
 			# Autumn: pull the leaves toward the nearest stand's grass.
-			var tint:Color = Color("6d7650")
+			var tint:Color = Color("8c9f38")
 			for stand in Grounds.STANDS:
 				if spots[i].distance_to(stand.at)<stand.spread: tint = stand.grass
 			batch.set_instance_color(i,tint.lerp([SAGE,MUSTARD,BRICK][rng.randi_range(0,2)],0.45))

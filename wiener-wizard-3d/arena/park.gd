@@ -7,7 +7,7 @@ const Blocks = preload("res://arena/blocks.gd")
 const Scenery = preload("res://arena/scenery.gd")
 const UP := Vector3.UP
 const WALLS := 128
-const HAZE := Color("9c8f97")
+const HAZE := Color("e3b57c")
 const PAD_LIFT := 23.0
 # High strikers lob a wizard from the midway onto a hilltop.
 const STRIKERS := [
@@ -64,22 +64,22 @@ func _dusk():
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	# Leave headroom for the spell ramps and white enemy tells.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b9b4c9")
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Color("a9a6e8")
+	env.ambient_light_energy = 0.50
 	# Haze hides the far hills and gives each landmark a clean silhouette.
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = HAZE
 	env.fog_sky_affect = 0.0
-	env.fog_depth_begin = 70
+	env.fog_depth_begin = 95
 	env.fog_depth_end = 470
 	env.fog_depth_curve = 1.0
-	env.fog_density = 0.9
+	env.fog_density = 0.55
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("ffe3c2")
-	sun.light_energy = 0.66
+	sun.light_color = Color("ffe0a6")
+	sun.light_energy = 0.68
 	sun.rotation_degrees = Vector3(-43,-38,0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 76
@@ -147,9 +147,9 @@ func _fence():
 		var a := TAU*i/WALLS
 		_collider(solid,guard,_rad(a)*fence+UP*32,a)
 		art.place(_rad(a)*fence,a)
-		var board:Color = [Color("7d4a45"),Color("a8977c"),Color("4f676b"),Color("a8977c")][i%4]
+		var board:Color = [Color("d8432f"),Color("f2d79a"),Color("139aa6"),Color("f2d79a")][i%4]
 		art.box(UP*0.7,Vector3(width,3.4,0.5),board)
-		art.box(UP*2.5,Vector3(width,0.3,0.8),Color("4a3a3c"))
+		art.box(UP*2.5,Vector3(width,0.3,0.8),Color("2b1a2e"))
 	art.flush(self,"Boundary",false)
 
 # Surface height for systems that move on XZ without a physics body.
@@ -168,8 +168,8 @@ func _kickers():
 				var b := _on_kick(side*3.6,along)
 				var c := _on_kick(side*3.6,along+1.5)
 				var d := _on_kick(0,along+4.1)
-				if side<0: art.quad(a,d,c,b,Color("c9a552"))
-				else: art.quad(a,b,c,d,Color("c9a552"))
+				if side<0: art.quad(a,d,c,b,Color("ffd02b"))
+				else: art.quad(a,b,c,d,Color("ffd02b"))
 	art.flush(self,"Jump ramps",false)
 
 func _on_kick(side:float, along:float) -> Vector3:
@@ -217,17 +217,17 @@ func _strikers():
 			if _is_wizard(body): body.velocity = lob(body.position,to))
 		add_child(area)
 		# The tower stands behind the plate, facing the hill it aims for.
-		var hue:Color = [Color("8a4c46"),Color("4f7377"),Color("a8894a"),Color("745c7a")][i]
+		var hue:Color = [Color("d8432f"),Color("139aa6"),Color("f0a41c"),Color("8b43b0")][i]
 		art.place(from,atan2(from.x-to.x,from.z-to.z))
-		art.pipe(-UP*0.5,UP*0.16,STRIKER_REACH+0.4,Color("4a3a3c"),12)
+		art.pipe(-UP*0.5,UP*0.16,STRIKER_REACH+0.4,Color("2b1a2e"),12)
 		art.pipe(UP*0.1,UP*0.3,STRIKER_REACH,hue,12)
-		art.pipe(UP*0.25,UP*0.36,1.1,Color("c9b98f"),12)
+		art.pipe(UP*0.25,UP*0.36,1.1,Color("ffe9a8"),12)
 		var post := Vector3(0,0,4.2)
 		art.box(post+UP*6.5,Vector3(1.7,14,0.7),hue)
 		for rung in 9:
-			art.box(post+Vector3(0,1.6+rung*1.25,-0.4),Vector3(1.1,0.55,0.15),Color("c9b98f") if rung%2 else Color("51434a"))
-		art.box(post+UP*13.6,Vector3(3.2,0.8,1.1),Color("51434a"))
-		art.oval(post+UP*14.9,Vector3.ONE*1.15,Color("c9a552"),8,5)
+			art.box(post+Vector3(0,1.6+rung*1.25,-0.4),Vector3(1.1,0.55,0.15),Color("ffe9a8") if rung%2 else Color("34203a"))
+		art.box(post+UP*13.6,Vector3(3.2,0.8,1.1),Color("34203a"))
+		art.oval(post+UP*14.9,Vector3.ONE*1.15,Color("ffd02b"),8,5)
 		var tower := BoxShape3D.new()
 		tower.size = Vector3(1.8,14,1)
 		var spot := art.frame*post
@@ -258,12 +258,12 @@ func _springs():
 		_collider(area,shape,UP*0.22)
 		area.body_entered.connect(_launch)
 		add_child(area)
-	art.pipe(-UP*0.3,UP*0.1,2.05,Color("4a3a3c"),12)
-	art.pipe(-UP*0.04,UP*0.16,1.75,Color("5f9089"),12)
+	art.pipe(-UP*0.3,UP*0.1,2.05,Color("2b1a2e"),12)
+	art.pipe(-UP*0.04,UP*0.16,1.75,Color("19c9bd"),12)
 	_repeat("Springs")
 	for i in 8:
 		var d := _rad(TAU*i/8)
-		art.oval(d*1.85+UP*(0.3 if i%2 else 0.0),Vector3(0.12,0.19,0.12),Color("d8c17a"),4,2)
+		art.oval(d*1.85+UP*(0.3 if i%2 else 0.0),Vector3(0.12,0.19,0.12),Color("ffe04a"),4,2)
 	lights = _repeat("Sparks")
 
 func _repeat(label:String) -> MultiMeshInstance3D:
