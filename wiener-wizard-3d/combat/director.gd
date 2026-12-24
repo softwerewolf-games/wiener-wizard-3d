@@ -5,6 +5,7 @@ const Rules = preload("res://combat/rules.gd")
 const Book = preload("res://combat/spellbook.gd")
 const Arsenal = preload("arsenal.gd")
 const Ground = preload("ground.gd")
+const Fusion = preload("fusion.gd")
 const Grounds = preload("res://arena/grounds.gd")
 const MAX_MOBS = 384
 const MAX_SHOTS = 96
@@ -18,6 +19,7 @@ const TARGET_RANGE = 27.0
 
 var arsenal := Arsenal.new()
 var ground := Ground.new(self)
+var fusion := Fusion.new(self)
 var game
 var terrain := Callable()
 var twin := false
@@ -94,6 +96,7 @@ func tick(dt:float, commands:Dictionary):
 		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
 	for s in shots.values(): _fly(s,dt)
 	for f in fields.values(): _field_step(f,dt)
+	fusion.flow(dt)
 	ground.flow(dt)
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
@@ -211,7 +214,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
-		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
+		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1}
 	enemies[e.id] = e
 	return e
 
@@ -382,6 +385,11 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 			if sight==null: sight = _sight(p)
 		var slot = kit.held[i]
 		var delay := 0.0
+		if slot.x<0:
+			delay = _fuse_step(id,p,muzzle,-1-slot.x,hand,sight)
+			timers[i] = delay
+			if delay>0: events.append(["cast",id])
+			continue
 		for spell in Build.components(slot):
 			if spell==Book.BACKSPLASH: continue
 			var target = null
@@ -396,7 +404,7 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 			if not target and hand<0: continue
 			var power = p.power*(1+0.45*(slot.y-1))
 			if kit.stats.has("CritChance") and rng.randf()*100<kit.stats.CritChance: power *= 2
-			arsenal.tier = slot.y if slot.x>=0 else 5
+			arsenal.tier = slot.y
 			var heading:Vector3 = _lead(muzzle,target) if target else muzzle.direction_to(sight.point)
 			var caster:int = -2-id if hand<0 else id
 			if spell>Rules.GAS:
@@ -418,6 +426,20 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 		timers[i] = delay
 		if delay>0: events.append(["cast",id])
 	automatic[id] = timers
+
+# Fused spells act as one. Returns the cooldown, or zero when nothing was cast.
+func _fuse_step(id:int,p,muzzle:Vector3,recipe:int,hand:int,sight) -> float:
+	var target = sight.target if hand>=0 else _target(muzzle)
+	if target and target.hp<=0: target = null
+	if not target and hand<0: return 0.0
+	var power:float = p.power*2.8
+	if p.build.stats.has("CritChance") and rng.randf()*100<p.build.stats.CritChance: power *= 2
+	var at:Vector3 = target.pos if target else sight.point
+	if not fusion.cast(id,p,recipe,at,power): return 0.0
+	if twin and recipe<=Fusion.PLATTER:
+		var other := fusion.spread(at,1,TARGET_RANGE,Fusion.BLAST)
+		if other: fusion.cast(id,p,recipe,other[0].pos,power*0.65)
+	return Fusion.cooldown(recipe,p.haste)
 
 # What the crosshair covers. The ray matches the camera's shoulder offset, so
 # it starts beside the wizard and ignores enemies between camera and wizard.
@@ -781,7 +803,8 @@ func _field_step(f,dt:float):
 		return
 	if f.type>=Arsenal.OBJECT:
 		arsenal.tier = f.tier
-		arsenal.step(self,f,dt)
+		if f.has("fused"): fusion.step(f,dt)
+		else: arsenal.step(self,f,dt)
 		arsenal.tier = 1
 		return
 	if f.type==Rules.FIRE_WAVE:
@@ -815,6 +838,7 @@ func _die(e):
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
 	if e.get("source","")!=Book.SPELLS[Book.NECROMANCY].id: _bleed(e)
+	fusion.died(e)
 	# Top tier kraut passes on everything, however little is left.
 	var plague:bool = e.toxic>0 and game.players.values().any(func(p): return Vector2i(Book.ACID_SPRAY,5) in p.build.held)
 	if e.toxic>0.75 or plague:

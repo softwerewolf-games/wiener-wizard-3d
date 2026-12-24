@@ -184,7 +184,7 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 				d.ground.pour(R.LAVA,at,spread,power,4.5+0.5*tier)
 				d._vfx("pour",origin,entry.style,spread,at,spell)
 		"Orbit","Beam","Trap","Summon","Deployable","Drift":
-			var mine:Array = d.fields.values().filter(func(f): return f.type==OBJECT+spell and f.owner==id)
+			var mine:Array = d.fields.values().filter(func(f): return f.type==OBJECT+spell and f.owner==id and not f.has("fused"))
 			var room:int = {"Summon":2 if top else 1,"Deployable":3,"Trap":4}.get(entry.kind,1)
 			if spell==B.NECROMANCY: room = mini(5,1+tier)
 			if mine.size()>=room:

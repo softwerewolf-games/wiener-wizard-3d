@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -63,6 +63,8 @@ func _play(name:String,seconds:float,shots:Array):
 	for i in ceili(seconds*60):
 		game.elapsed += DT
 		d.step += 1
+		d.fusion.flow(DT)
+		d.ground.flow(DT)
 		for shot in d.shots.values(): d._fly(shot,DT)
 		for f in d.fields.values(): d._field_step(f,DT)
 		for e in d.enemies.values():
@@ -131,6 +133,19 @@ func _depth():
 	arsenal._launch(d,1,Book.FLAME_BOMB,Vector3(5,2,6),Vector3(0,-0.25,-1).normalized(),1.0)
 	arsenal.tier = 1
 	await _play("depth-bomb",1.6,[20,80])
+
+# All six master spells, one after another, against two packs.
+func _fusion():
+	var frames := [[22,60],[22,60],[22,40],[70,110],[50,110],[30,100]]
+	for i in 6:
+		d.fields.clear()
+		d.enemies.clear()
+		d.fusion.reactions.clear()
+		_crowd([Vector3(-4,0,-1),Vector3(-2,0,0),Vector3(-3,0,-3),Vector3(6,0,-4),Vector3(8,0,-3)])
+		var wizard = game.players[1]
+		wizard.position = Vector3(2,0,7)
+		d.fusion.cast(1,wizard,i,d.enemies.values()[1].pos,2.8)
+		await _play("fusion-"+str(i),2.0,frames[i])
 
 func _water_shock():
 	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)

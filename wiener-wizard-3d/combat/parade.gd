@@ -104,8 +104,15 @@ func _construct(f):
 	match entry.kind:
 		"Beam": return # The pulses themselves use the FX ribbon batch.
 		"Orbit":
-			_ring(pos,0.62,SUN)
-			_ring(pos,0.47,WHITE)
+			var size:float = f.radius/4.0
+			if size!=1: pos.y += 0.9 # Fused rings travel at ground height.
+			_ring(pos,0.62*size,SUN)
+			_ring(pos,0.47*size,WHITE)
+		"Bounce":
+			pos.y += f.radius*0.6+absf(sin(clock*9+f.id))*0.5
+			_part(BALL,pos,Vector3.ONE*f.radius*1.3,R.HUE[R.GLOB])
+			for tilt in [0.6,-0.6]:
+				_part(RING,pos,Vector3(f.radius*0.68,0.68,f.radius*0.68),WHITE,Basis(Vector3(cos(clock*5),0,sin(clock*5)),PI/2+tilt))
 		"Trap":
 			_ring(pos,1.8,color)
 			for i in 8:
@@ -115,7 +122,7 @@ func _construct(f):
 			_part(DISC,pos+Vector3.UP,Vector3(1.45,0.35,1.45),color)
 			_ring(pos,f.radius,color)
 		"Summon":
-			var scale := 1.65 if spell==Book.GRISTLE_TANK else 1.0
+			var scale:float = 1.65 if spell==Book.GRISTLE_TANK else f.radius/4.0
 			pos.y += scale*(0.9+sin(clock*5+f.id)*0.14)
 			_part(CAPSULE,pos,Vector3.ONE*scale,color)
 			_ring(pos-Vector3.UP*scale*0.45,0.81*scale,MINT)

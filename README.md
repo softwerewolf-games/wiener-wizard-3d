@@ -68,7 +68,7 @@ Progress saves locally in `user://progress.cfg`. Co-op shares kills, environment
 
 Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
 
-The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can fuse into a master spell. Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
+The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
 Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
 
@@ -93,6 +93,16 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 Two matching spells merge into a higher tier. Tier 2 melee swings cover both flanks and tier 3 Chili Blasts hit a wider area. Tier 5 changes how a spell works. For example, Hotdog Water floods the area, Fryer Grease keeps seeping, Shock Mustard strikes 14 enemies, Snow Cone and Ice Strike leave a sheet of ice, Pinball Pretzel hits up to 24 times and Blood Price is free while you are badly hurt.
 
 Some spells carry the ground with them. Condiment Cart squirts whatever puddle it stands in, Croissant trails it, and Meat Grinder drinks it up and flings it around. If the grinder crosses fire, everything it catches burns. Busted Keg keeps flowing after it lands.
+
+### Master spells
+
+Fusing two tier 5 spells frees a slot and replaces both with one bigger effect.
+
+- **Triple Fried** pours grease and lights it. **Shatter Platter** freezes a crowd solid and smashes it. If either kills something, it jumps to the next crowd, up to three bursts.
+- **Mustard Monsoon** floods a crowd and electrifies it, then always splits into two more along a live stream of brine.
+- **Frankensausage** drops a giant grinder that pulls enemies in and turns fresh blood into biting sausages.
+- **Rotten Candy** bounces through a crowd and coats it. Coated enemies pop into smaller candies when they die.
+- **Dijon Dynamo** sends out three rings that trade lightning, burst and send smaller rings onward.
 
 ### Ground
 
