@@ -118,7 +118,14 @@ func _drop(type:int,pos:Vector3,radius:float,power:float,life:float):
 			if f.type==R.WATER:
 				boil(f,2.5)
 				return null
+			if f.type==R.ICE:
+				melt(f)
+				return null
 			continue
+		if f.type==R.ICE and type==R.WATER:
+			f.life = maxf(f.life,7.0) # Freezes onto the sheet.
+			return f
+		if f.type==R.ICE or type==R.ICE: continue # Everything else lies on top.
 		if f.type==R.INFERNO:
 			remove(f)
 			continue
@@ -141,7 +148,9 @@ func remove(f):
 	links.clear()
 	bucket.erase(f)
 
-func ignite(f,power:float):
+# Frosted fuel refuses to burn until it warms up again.
+func ignite(f,power:float) -> bool:
+	if f.cold>d.game.elapsed: return false
 	var fuel = FUEL[f.type]
 	f.type = R.INFERNO
 	f.power = maxf(f.power,power)
@@ -149,13 +158,43 @@ func ignite(f,power:float):
 	f.life = clampf(f.life,fuel.life*0.6,fuel.life)
 	f.tick = 0.0
 	f.beat = 0.0
+	return true
+
+# Water turns to ice and back in place, so its links stay as they were.
+func freeze(f):
+	f.type = R.ICE
+	f.life = maxf(f.life,7.0)
+	f.charge = 0.0
+	f.warm = 0.0
+
+func melt(f):
+	f.type = R.WATER
+	f.life = 4.0
+	f.warm = 0.0
+
+# Cold puts fires out, freezes water and keeps fuel from catching.
+func chill_area(pos:Vector3,radius:float):
+	for f in around(pos,radius):
+		if absf(f.pos.y-pos.y)>radius+f.radius: continue
+		match f.type:
+			R.WATER,R.ICE: freeze(f)
+			R.INFERNO: remove(f)
+			_: if FUEL.has(f.type): f.cold = d.game.elapsed+4.0
+
+# Both peers ask this while they move a wizard, so prediction slides too.
+func slick(pos:Vector3) -> bool:
+	return around(pos,-0.1).any(func(f): return f.type==R.ICE)
 
 func boil(f,time:float):
 	f.life -= time
 	f.warm = 1.0
 
-# Called when a puddle runs out of time. Heated water counts as boiled away.
+# Called when a puddle runs out of time. Ice thaws first. Heated water counts
+# as boiled away.
 func dried(f):
+	if f.type==R.ICE:
+		melt(f)
+		return
 	if f.type==R.WATER and f.warm>0: d.record("boiled",ceili(PI*f.full*f.full))
 	remove(f)
 
@@ -165,9 +204,9 @@ func burn_area(pos:Vector3,radius:float,power:float) -> bool:
 	for f in around(pos,radius):
 		if absf(f.pos.y-pos.y)>radius+f.radius: continue
 		if FUEL.has(f.type):
-			ignite(f,power)
-			lit = true
+			if ignite(f,power): lit = true
 		elif f.type==R.WATER: boil(f,1.5)
+		elif f.type==R.ICE: melt(f)
 	return lit
 
 # Fire creeps into linked fuel and slowly boils the water beside it.
@@ -180,6 +219,9 @@ func _creep(f,dt:float):
 			next.warm += PULSE
 			if next.warm>=FUEL[next.type].catch: ignite(next,f.power)
 		elif next.type==R.WATER: boil(next,PULSE)
+		elif next.type==R.ICE:
+			next.warm += PULSE
+			if next.warm>=0.6: melt(next)
 
 # Flood a charge outward through connected puddles. Keep the strongest path
 # into each one. A puddle that is already live ignores weaker charges.
@@ -251,6 +293,8 @@ func _touch(f,e):
 			e.wet = maxf(e.wet,5.0)
 			e.oil = 0.0
 			e.burn = 0.0
+			if e.ice>0: freeze(f) # A chilled body carries the cold in with it.
+		R.ICE: e.slip = 0.7
 		R.GAS:
 			e.toxic = 2.8
 			e.venom = 9*f.power
@@ -267,6 +311,7 @@ func expose(id:int,p):
 	var ail = ails[id]
 	for key in ail: ail[key] = maxf(0,ail[key]-PULSE)
 	var volt := 0.0
+	var icy := false
 	if d._clearance(id)<=0.6:
 		for f in around(p.position,0):
 			if f.charge>0 and f.fuse<=0: volt = maxf(volt,f.volt)
@@ -276,6 +321,7 @@ func expose(id:int,p):
 					ail.burn = 0.0
 					ail.oil = 0.0
 				R.GREASE: ail.oil = 5.0
+				R.ICE: icy = true
 				R.INFERNO:
 					# A soaking dries off before the fire can take hold.
 					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
@@ -283,4 +329,4 @@ func expose(id:int,p):
 			if ail.burn>0 and FUEL.has(f.type): ignite(f,1.0)
 	if volt>0: d.game.scald(id,4.0*volt)
 	if ail.burn>0: d.game.scald(id,PULSE*(18.0 if ail.oil>0 else 9.0))
-	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(ail.oil>0)<<2|int(volt>0)<<3
+	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(ail.oil>0)<<2|int(volt>0)<<3|int(icy)<<4

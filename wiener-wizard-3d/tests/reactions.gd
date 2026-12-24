@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire"]:
+	for scene in ["water_shock","grease_fire","cold"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -86,6 +86,18 @@ func _grease_fire():
 	await _play("grease",0.8,[45])
 	d._impact(R.FIRE,Vector3(1,0.6,0),1,-3)
 	await _play("grease-fire",2.4,[6,30,70,140])
+
+func _cold():
+	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)
+	d.ground.pour(R.WATER,Vector3(11,0,-1),4.25,1,20)
+	d.ground.pour(R.GREASE,Vector3(-1,0,1),2.6,1,20)
+	_crowd([Vector3.ZERO,Vector3(3,0,-1),Vector3(7,0,-1),Vector3(-6,0,0)])
+	await _play("cold",0.5,[])
+	d._impact(R.SNOW,Vector3(6,0.6,0),1,1)
+	await _play("cold-chill",0.8,[4,40])
+	await _play("cold-solid",1.6,[90])
+	d.arsenal._hit(d,1,Book.STONE_SHOT,d.enemies.values()[0],Vector3(5,1,5),1.0,28)
+	await _play("cold-shatter",0.5,[6,20])
 
 func _water_shock():
 	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)

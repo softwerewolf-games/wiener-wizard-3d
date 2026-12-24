@@ -235,7 +235,7 @@ func _guide():
 	var recipes := [
 		[1,0,"Fryer Grease  +  Chili Blast","Ignite grease for a fiery explosion."],
 		[2,3,"Hotdog Water  +  Shock Mustard","Each soaked target takes 3× lightning damage."],
-		[4,0,"Snow Cone  +  Chili Blast","Freeze the crowd and shatter it."],
+		[4,12,"Snow Cone  +  Pretzel Bite","Freeze enemies solid, then shatter for 3×."],
 		[5,-1,"Expired Kraut","Leave a cloud of poisonous gas."]]
 	for recipe in recipes:
 		y += 84
@@ -350,7 +350,7 @@ func _hud():
 		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
 		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
 
-const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")]]
+const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")]]
 
 func _hand(hand:int) -> String:
 	return (["RT","RB"] if ui.pad else ["L","R"])[hand]

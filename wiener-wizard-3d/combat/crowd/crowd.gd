@@ -45,7 +45,7 @@ static func pose_for(e) -> int:
 static func stretch(e,dt:float) -> float:
 	var delta:Vector3 = e.pos - e.get("stride_pos",e.pos)
 	e.stride_pos = e.pos
-	if e.ice>0 or e.wind>0 or e.action==R.RUSH:
+	if e.cube or e.wind>0 or e.action==R.RUSH:
 		e.stride_speed = 0.0
 		return 1.0
 	# Smooth 60 Hz position steps before measuring cadence. At high render
@@ -70,7 +70,7 @@ func draw_enemy(e,dt:float):
 	for plane in _planes:
 		if plane.distance_to(center)>radius: return
 	var transform3 := Transform3D(Basis(Vector3.UP,e.face+PI).scaled_local(scale3),e.pos)
-	var data := Color(float(e.flash>0),float(e.ice>0),0,0)
+	var data := Color(float(e.flash>0),1.0 if e.cube else (0.5 if e.ice else 0.0),0,0)
 	var batch = batches[pose]
 	var index = counts[pose]
 	batch.set_instance_transform(index,transform3)

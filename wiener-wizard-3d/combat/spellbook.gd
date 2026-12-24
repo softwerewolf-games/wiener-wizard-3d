@@ -107,12 +107,15 @@ static func cooldown(spell:int, haste:float) -> float:
 	var seconds:float = 0.52 if spell < PAGES[0].count else SPELLS[spell].ticks / 60.0
 	return maxf(0.155, seconds / haste)
 
+# Heavy physical hits break ice. Everything else leaves a frozen body frozen.
+const SHATTERS = [STONE_SHOT,DISCUS,ONION_RING,FROST_SWEEP,KINETIC_STRIKE,KINETIC_TRAP,RICOCHET,KINETIC_PIERCE,SKEWER,CLEAVE]
+
 const TIPS = {
 	FIREBOLT:"Projectile. Impact damage. Ignites the ground.",
 	OIL_FLASK:"Pools flammable oil on the ground.",
 	BRINE_BOLT:"Soaks enemies and leaves a puddle.",
 	ARC_LIGHTNING:"Chains between enemies. Triples damage on soaked targets.",
-	SNOWBALL:"Freezes enemies so other spells can shatter them.",
+	SNOWBALL:"Chills enemies until they freeze solid. Turns water to ice.",
 	ACID_SPRAY:"Poisons enemies and leaves a toxic cloud.",
 	GRISTLE_TANK:"Draw nearby enemies toward an ally.",
 	NECROMANCY:"Raise an ally near a recent kill.",
@@ -129,10 +132,10 @@ const TIPS = {
 	BUSTED_KEG:"Throw a keg to flood the ground.",
 	NACHO_PUMP:"Pour molten cheese on your target.",
 	SQUEEZE_BOTTLE:"Leave a flammable trail.",
-	FROST_CONTROL:"Freeze surrounding enemies.",
+	FROST_CONTROL:"Chill everyone around you.",
 	STICKY_CONTROL:"Pin a group around your target.",
 	ONION_RING:"Spin a damaging ring around you.",
-	STONE_SHOT:"Hit one enemy for heavy damage.",
+	STONE_SHOT:"Hit one enemy hard. Shatters frozen ones.",
 	FLAME_VOLLEY:"Fire five shots in a fan.",
 }
 

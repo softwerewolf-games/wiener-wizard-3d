@@ -14,6 +14,14 @@ var second := 0.0
 var ramp_start := 0.0
 var edge := 0
 var sounds := []
+var glide := 0.0
+
+# Stand in for the director. Everything is ice while frozen is set.
+class Rink:
+	var ground = self
+	var frozen := false
+	func slick(_pos): return frozen
+var combat := Rink.new()
 
 func sound(cue: String) -> void:
 	sounds.append(cue)
@@ -164,6 +172,19 @@ func _physics_process(dt: float) -> bool:
 		player.position.y = -5
 	if tick == 215:
 		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.RADIUS-7)) < 0.1,"fall recovery")
+		player.position = Vector3(0,0.01,0)
+		player.velocity = Vector3.ZERO
+	if tick in range(216,250): cmd.move = Vector2.UP
+	if tick == 249: combat.frozen = true
+	if tick in range(250,262): cmd.move = Vector2.DOWN
+	if tick == 262: _test(player.velocity.z < -7,"ice keeps you moving the way you were going")
+	if tick in range(262,275): cmd.slide = true
+	if tick == 264: glide = player.velocity.length()
+	if tick == 275:
+		_test(player.sliding and player.velocity.length() > glide-0.4,"slides glide across ice")
+		combat.frozen = false
+	if tick == 300:
+		_test(absf(player.velocity.z) < 0.5,"dry ground stops you")
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
