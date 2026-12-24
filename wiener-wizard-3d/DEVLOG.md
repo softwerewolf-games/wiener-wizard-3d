@@ -1,5 +1,15 @@
 # Wiener Wizard 3D
 
+## Curved runs and surfing, December 24
+
+The side terraces and stepping stones are gone. Long runs swept along straights and circular arcs replace them, and every ramp now has a rounded brow and foot. A chute has a plank floor and sides that curl up, so it carries a slide round its bend. A surf ridge falls away at 53 degrees on both sides, too steep to walk. `Piece` in `arena/grounds.gd` gives the exact height of each shape, and collision, mesh, enemies and spells all read it. Two chutes leave the Big Top, two ridges leave the Big Wheel, and a 214 metre ridge winds from the Big Top toward the Big Wheel.
+
+Holding slide now grips slopes up to 68 degrees, including on landing. A fall onto a slope becomes speed along it. Sliding off a lip keeps the angle of the surface, where it used to go level. Rounded brows still hold a slide. The wizard leans square to the slope. The controls and packets are unchanged.
+
+Jumping within 0.18 seconds of hitting a wall kicks off it with the speed from before the hit. A press up to 0.1 seconds early waits for the wall and does not spend the double jump. Each spot works once until landing.
+
+`arena/ink.gdshader` compares angles instead of depth slopes, so the facets of a curve seen edge on no longer draw as corners. Stands are separate meshes, so those out of view are skipped.
+
 ## Shadow cut while sliding, December 24
 
 The sun used two shadow zones that met about 7.6 metres from the camera. Tall stands behind the camera could drop out of the near zone, which cut their shadow along a straight line near the bottom of the screen. The sun now uses one zone. Ray casts towards the sun from 22,550 visible points disagreed with the picture at 144 points before and 25 after, the rest being shadow edges. Close shadows are slightly softer.

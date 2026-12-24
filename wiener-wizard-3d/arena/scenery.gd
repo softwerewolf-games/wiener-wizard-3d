@@ -190,8 +190,8 @@ func _coaster():
 func _on_ramp(at:Vector3) -> bool:
 	for piece in park.grounds.pieces:
 		if piece.kind==Grounds.FLAT: continue
-		var p:Vector3 = piece.inverse*at
-		if absf(p.x)<piece.half.x+3.5 and absf(p.z)<piece.half.y+9: return true
+		var p:Vector2 = piece.locate(at)
+		if absf(p.x)<piece.half.x+3.5 and absf(p.y)<piece.half.y+9: return true
 	return false
 
 # Open floor: clear of pieces, launchers, paths and jump run-ups.
@@ -204,7 +204,7 @@ func _open(p:Vector3, margin:float) -> bool:
 		var local:Vector3 = frame.affine_inverse()*p
 		if absf(local.x)<8+margin and local.z<16 and local.z>-70: return false
 	# Leave room to run out at the foot of every ramp.
-	for ride in park.grounds.rides:
+	for ride in park.grounds.rides+park.grounds.crests:
 		var foot:Vector3 = ride[-1]
 		var away:Vector3 = foot-ride[-2]
 		away.y = 0
@@ -246,7 +246,7 @@ func _midway():
 			var before := Vector3.INF
 			for i in gaps+1:
 				var z:float = lerpf(-piece.half.y+0.6,piece.half.y-0.6,float(i)/gaps)
-				var p:Vector3 = piece.frame*Vector3(side*(piece.half.x-0.45),piece.top(z),z)
+				var p:Vector3 = piece.surface(side*(piece.half.x-0.45),z)
 				art.pipe(p-U*0.3,p+U*5.4,0.13,INK,4)
 				art.oval(p+U*5.7,Vector3.ONE*0.42,Color("ffe04a"),5,3)
 				if before!=Vector3.INF: _bunting(before+U*5.3,p+U*5.3)

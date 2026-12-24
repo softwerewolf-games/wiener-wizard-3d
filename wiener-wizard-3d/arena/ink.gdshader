@@ -34,6 +34,10 @@ void fragment() {
 	float pixel = 2.0*abs(INV_PROJECTION_MATRIX[1][1])/VIEWPORT_SIZE.y;
 	float unit = max(here,0.0001)*pixel;
 	vec2 bend = (before+after)/unit;
+	// Seen edge on, the small angles between the facets of a curve look steep.
+	// Turn slope into angle where one surface carries on past this pixel.
+	vec2 slant = min(abs(before),abs(after))/unit*step(before*after,vec2(0.0));
+	bend /= 1.0+slant*slant;
 	// Wires and flags a pixel wide keep their colour.
 	bend *= 1.0-smoothstep(crease*2.0,crease*6.0,min(before,after)/unit);
 	// Ink the near side of an outline. Also ink inside corners, but not the

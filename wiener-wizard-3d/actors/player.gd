@@ -12,10 +12,14 @@ const SPEED := 11.5
 const SLIDE_SPEED_LIMIT := 62.0
 const SLIDE_DRAG := 0.85
 const SLIDE_TURN_RATE := 1.9 # radians per second
+const STEEP := 0.72 # floor normal height below which nobody can stand still
 const GRAVITY := 26.0
 const COYOTE := 0.115
 const JUMP_BUFFER := 0.135
 const DASH_COOLDOWN := 0.85
+const WALL_GRACE := 0.18 # seconds after a hit to jump with the speed you brought
+const WALL_AHEAD := 0.1 # an early press this close to a wall waits for it
+const WALL_FAST := 13.0 # hitting a wall harder than this also kicks from the ground
 const Grounds = preload("res://arena/grounds.gd")
 const RIM := Grounds.RIM
 
@@ -66,6 +70,7 @@ var _probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 1.0
 var _view_yaw := 0.0
 var _slope_pitch := 0.0
+var _lean := Vector3.UP
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
@@ -75,6 +80,13 @@ var _ground_age := 0.0
 var _jump_buffer := 0.0
 var triple_jump := false
 var _air_jump := 1
+var _wall := Vector3.ZERO # facing of the last wall touched
+var _wall_time := 0.0
+var _wall_speed := Vector3.ZERO # level velocity just before the hit
+var _wall_keep := 0.0
+var _kick := Vector3.ZERO # facing and place of the last wall jump
+var _kick_at := Vector3.INF
+var _kick_time := 0.0
 var _dash_time := 0.0
 var dash_cooldown := 0.0
 var _slide_cooldown := 0.0
@@ -223,12 +235,19 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	_dash_time = maxf(0, _dash_time - delta)
 	_slide_cooldown = maxf(0, _slide_cooldown - delta)
 	_coyote = COYOTE if grounded else maxf(0, _coyote - delta)
+	_wall_time = maxf(0, _wall_time - delta)
+	_wall_keep = maxf(0, _wall_keep - delta)
+	_kick_time = maxf(0, _kick_time - delta)
 	if grounded:
 		_air_jump = 2 if triple_jump else 1
+		_kick_at = Vector3.INF
 	elif velocity.y > 0.1:
 		_coyote = 0
 	_jump_buffer = JUMP_BUFFER if cmd.jump and alive else maxf(0, _jump_buffer - delta)
-	if _jump_buffer > 0 and alive and (_coyote > 0 or _air_jump > 0):
+	if _jump_buffer > 0 and alive and _can_kick():
+		flat = _wall_jump(flat, wish, run)
+		grounded = false
+	elif _jump_buffer > 0 and alive and (_coyote > 0 or (_air_jump > 0 and not _wall_ahead(flat))):
 		if _coyote > 0:
 			velocity.y = 10.65
 		else:
@@ -239,6 +258,10 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		_coyote = 0
 		grounded = false
 		_sound("jump")
+	# Still pushing at the wall must not undo the jump off it.
+	if _kick_time > 0:
+		wish -= _kick * minf(0, wish.dot(_kick))
+		if wish.length() < 0.05: wish = Vector3.ZERO
 	if cmd.dash and alive and dash_cooldown <= 0:
 		dash_cooldown = DASH_COOLDOWN
 		_dash_time = 0.155
@@ -248,16 +271,17 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			velocity.y = maxf(velocity.y, 1.0)
 		_sound("dash")
 	var was_sliding := sliding
-	sliding = grounded and alive and cmd.slide and _dash_time <= 0 and flat.length() > 3.0
-	if sliding != was_sliding:
-		_set_floor_contact(sliding)
+	var slope := get_floor_normal() if grounded else Vector3.UP
+	sliding = grounded and alive and cmd.slide and _dash_time <= 0 and (flat.length() > 3.0 or slope.y < STEEP)
+	# Holding slide in the air readies a grip on faces too steep to walk.
+	_set_floor_contact(alive and cmd.slide and _dash_time <= 0)
 	if sliding and not was_sliding and _slide_cooldown <= 0:
 		flat = flat.normalized() * maxf(flat.length(), run * 1.32)
 		_slide_cooldown = 0.75
 	if _dash_time <= 0:
 		if sliding:
 			# Gravity projected along the ramp accelerates a downhill slide.
-			var tangent := Vector3.DOWN.slide(get_floor_normal())
+			var tangent := Vector3.DOWN.slide(slope)
 			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
 			flat = flat.limit_length(SLIDE_SPEED_LIMIT).move_toward(Vector3.ZERO, (0.6 if slick else SLIDE_DRAG) * delta)
 			if wish:
@@ -280,8 +304,71 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.z
 	velocity.y = -0.3 if grounded else maxf(-42, velocity.y - GRAVITY * delta)
+	if sliding:
+		# Follow the surface at an even pace. If it ends, the climb carries on.
+		velocity = _along(flat, slope)
+	var before := velocity
 	move_and_slide()
+	if is_on_wall(): _touch_wall(get_wall_normal(), before)
+	if sliding:
+		var left := position
+		if not is_on_floor(): apply_floor_snap()
+		if is_on_floor():
+			# Hug a rounded brow, but fly off a lip that drops away.
+			if before.y > 0 and before.normalized().dot(get_floor_normal()) > 0.3:
+				position = left
+				velocity = before
+			else: velocity = flat
+	elif not grounded and is_on_floor() and cmd.slide and alive:
+		# Land on a slope and the fall turns into speed along it.
+		var glance := before.slide(get_floor_normal())
+		var level := Vector3(glance.x, 0, glance.z)
+		if level.length() > 0.1:
+			velocity = level.normalized() * minf(glance.length(), maxf(SLIDE_SPEED_LIMIT, flat.length()))
 	_recover()
+
+func _touch_wall(normal: Vector3, before: Vector3) -> void:
+	if absf(normal.y) > 0.4: return
+	_wall = Vector3(normal.x, 0, normal.z).normalized()
+	_wall_time = WALL_GRACE
+	var level := Vector3(before.x, 0, before.z)
+	if _wall_keep <= 0 or level.length() >= _wall_speed.length():
+		_wall_speed = level
+		_wall_keep = WALL_GRACE
+
+func _wall_ahead(flat: Vector3) -> bool:
+	var hit := KinematicCollision3D.new()
+	return test_move(global_transform, flat * WALL_AHEAD, hit) and absf(hit.get_normal().y) <= 0.4
+
+# One kick from each spot until landing, so a single wall cannot be climbed.
+func _can_kick() -> bool:
+	if _wall_time <= 0: return false
+	if _coyote > 0 and (_wall_keep <= 0 or -_wall_speed.dot(_wall) < WALL_FAST): return false
+	var moved := Vector2(position.x - _kick_at.x, position.z - _kick_at.z).length()
+	return not _kick_at.is_finite() or _wall.dot(_kick) < 0.9 or moved > 6
+
+# Bounce off at the angle of approach, bent toward the stick, at full speed.
+func _wall_jump(flat: Vector3, wish: Vector3, run: float) -> Vector3:
+	var brought := _wall_speed if _wall_keep > 0 else flat
+	var way := brought.bounce(_wall).normalized() + wish.slide(_wall) * 0.6
+	way = way.slide(_wall) + _wall * maxf(way.dot(_wall), 0.4)
+	velocity.y = maxf(velocity.y, 10.65)
+	_kick = _wall
+	_kick_at = position
+	_kick_time = 0.35
+	_wall_time = 0
+	_wall_keep = 0
+	_jump_buffer = 0
+	_coyote = 0
+	_dash_time = 0
+	_effects.burst(global_position, true)
+	_sound("jump")
+	return way.normalized() * maxf(brought.length(), run)
+
+# A level velocity turned to run along a surface without changing its speed.
+static func _along(flat: Vector3, normal: Vector3) -> Vector3:
+	var climb := -(normal.x * flat.x + normal.z * flat.z) / maxf(normal.y, 0.1)
+	return (flat + Vector3.UP * climb).normalized() * flat.length()
 
 # Accelerate only along the input axis. Steering across existing velocity
 # builds speed while a held forward input keeps dash / launch momentum.
@@ -303,6 +390,7 @@ func _recover() -> void:
 		_air_jump = 2 if triple_jump else 1
 	elif radial.length() > RIM:
 		var normal := radial.normalized()
+		_touch_wall(-normal, velocity)
 		position += normal * (RIM - radial.length())
 		velocity -= normal * maxf(0, velocity.dot(normal) + 1.5)
 
@@ -367,4 +455,9 @@ func _process(delta: float) -> void:
 	var facing := lerp_angle(_from_yaw, yaw, part) if _from.is_finite() else yaw
 	_costume.animate(delta, facing, hp <= 0, velocity, _on_ground(), sliding)
 	# animate() sets the standing height. Shift the model off the body from there.
-	_costume.position = Vector3(0, _costume.position.y, 0) + at - position
+	var upright := Vector3.UP
+	if sliding and hp > 0 and "park" in game and game.park: upright = game.park.ground_normal(position)
+	_lean = _lean.lerp(upright, 1.0 - exp(-12 * delta)).normalized()
+	_costume.basis = Basis(Quaternion(Vector3.UP, _lean)) * _costume.basis
+	# The capsule rests on its side on a slope. Lower the feet to meet it.
+	_costume.position = _lean * _costume.position.y + (Vector3.UP - _lean) * 0.44 + at - position

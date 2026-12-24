@@ -142,11 +142,18 @@ func _land(tiles:Texture2DArray):
 	add_child(ground)
 	var wood := ShaderMaterial.new()
 	wood.shader = preload("res://arena/block.gdshader")
-	var blocks := MeshInstance3D.new()
-	blocks.name = "Stands"
-	blocks.mesh = Blocks.new().build(grounds.pieces)
-	blocks.material_override = wood
-	add_child(blocks)
+	# One mesh for each stand and each run, so those out of view are skipped.
+	var groups := {}
+	for piece in grounds.pieces:
+		var key := [piece.hue,piece.whole if piece.bend or piece.start else 0.0]
+		if not groups.has(key): groups[key] = []
+		groups[key].append(piece)
+	for group in groups.values():
+		var blocks := MeshInstance3D.new()
+		blocks.name = "Stand"
+		blocks.mesh = Blocks.new().build(group)
+		blocks.material_override = wood
+		add_child(blocks)
 	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tiles)
 	# Drawn after the wizards, so only visible arena pixels are marked for ink.
 	for material in [floor_paint,wood,paint]: material.render_priority = 1
@@ -174,6 +181,13 @@ func _fence():
 func ground_height(pos: Vector3) -> float:
 	return grounds.height(pos)
 
+# Which way the surface leans, for standing a wizard square to a slope.
+func ground_normal(pos: Vector3) -> Vector3:
+	const E := 0.2
+	var n := Vector3(ground_height(pos-Vector3(E,0,0))-ground_height(pos+Vector3(E,0,0)),E*2,
+		ground_height(pos-Vector3(0,0,E))-ground_height(pos+Vector3(0,0,E))).normalized()
+	return n if n.y>0.45 else UP # an edge, not a slope
+
 func _kickers():
 	for frame in jump_frames:
 		_lip(frame)
@@ -191,7 +205,8 @@ func _kickers():
 	art.flush(self,"Jump ramps",false)
 
 func _on_kick(side:float, along:float) -> Vector3:
-	return Vector3(side,along*Grounds.KICK_HEIGHT/Grounds.KICK_LENGTH+0.09,-along)
+	var part := along/Grounds.KICK_LENGTH
+	return Vector3(side,Grounds.KICK_HEIGHT*pow(part,1.5)+0.09,-along)
 
 # The controller hugs the floor, so a sprung lip supplies the take-off and
 # gives back the speed lost on the climb. Faster approaches fly further.
@@ -207,7 +222,7 @@ func _lip(frame:Transform3D):
 		var speed:float = body.velocity.dot(forward)
 		if speed<5: return
 		body.velocity += forward*maxf(0,30-speed)
-		body.velocity.y = clampf(speed*0.6,17,26))
+		body.velocity.y = clampf(speed*0.6,17,32)) # steeper than the lip
 	add_child(area)
 
 func _trigger() -> Area3D:
@@ -263,7 +278,7 @@ func _springs():
 	for i in 4: pads.append(_rad(PI/4+TAU*i/4+0.62)*20)
 	# Beside walls that a ramp does not serve, then between ring ramps.
 	for spot in [Vector3(10,0,-135),Vector3(38,0,-138),Vector3(64,0,-60),Vector3(74,0,18),Vector3(-90,0,-6),
-			Vector3(-62,0,84),Vector3(-34,0,150),Vector3(66,0,148),Vector3(92,0,68),Vector3(-190,0,22)]:
+			Vector3(-62,0,84),Vector3(-34,0,150),Vector3(66,0,148),Vector3(104,0,24),Vector3(-190,0,22)]:
 		pads.append(spot)
 	for i in Grounds.KICKERS: pads.append(_rad(Grounds.KICKER_START+TAU*(i+0.55)/Grounds.KICKERS)*(Grounds.RING+13))
 	for i in pads.size():
