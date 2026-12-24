@@ -575,8 +575,7 @@ func _break_for_shop():
 			for p in players.values(): p.build.tray += drop.amount*p.build.face_value(p.ranks)
 	for group in [combat.enemies,combat.shots,combat.fields,combat.drops,combat.cells,combat.automatic]:
 		group.clear()
-	combat.ground.dirty = true
-	combat.ground.ails.clear()
+	combat.ground.reset()
 	combat.enemy_count = 0
 	combat.arsenal.last_hit.clear()
 	for id in order: _prepare_break(id)

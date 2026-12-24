@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -117,6 +117,20 @@ func _cheese():
 	await _play("cheese",3.0,[4,40,160])
 	d._impact(R.SNOW,Vector3(5,0.6,0),1,1)
 	await _play("cheese-set",1.0,[50])
+
+# Cast real spells: a grinder over kraut, then a top tier Chili Bomb.
+func _depth():
+	_crowd([Vector3(0,0,-2),Vector3(4,0,-3),Vector3(-5,0,-2)])
+	d.ground.pour(R.ACID,Vector3(3,0,1),2.6,1,20)
+	var arsenal = d.arsenal
+	var wizard = game.players[1]
+	wizard.position = Vector3(5,0,8)
+	arsenal.cast(d,1,wizard,Book.TORNADO,Vector3(5,1,8),Vector3.FORWARD,null,1.0,Vector3(4,0,1))
+	await _play("depth-grinder",1.4,[80])
+	arsenal.tier = 5
+	arsenal._launch(d,1,Book.FLAME_BOMB,Vector3(5,2,6),Vector3(0,-0.25,-1).normalized(),1.0)
+	arsenal.tier = 1
+	await _play("depth-bomb",1.6,[20,80])
 
 func _water_shock():
 	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)

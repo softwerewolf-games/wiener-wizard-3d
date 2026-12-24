@@ -88,6 +88,12 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 
 **Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too. Each strike also sends a charge into the ground.
 
+### Tiers
+
+Two matching spells merge into a higher tier. Tier 2 melee swings cover both flanks and tier 3 Chili Blasts hit a wider area. Tier 5 changes how a spell works. For example, Hotdog Water floods the area, Fryer Grease keeps seeping, Shock Mustard strikes 14 enemies, Snow Cone and Ice Strike leave a sheet of ice, Pinball Pretzel hits up to 24 times and Blood Price is free while you are badly hurt.
+
+Some spells carry the ground with them. Condiment Cart squirts whatever puddle it stands in, Croissant trails it, and Meat Grinder drinks it up and flings it around. If the grinder crosses fire, everything it catches burns. Busted Keg keeps flowing after it lands.
+
 ### Ground
 
 Splashes land as several small puddles. Puddles that touch are linked, and a charge jumps from one to the next, losing a little strength each time. Aim Shock Mustard at open water to set it off with nobody standing there. Enemies killed while shocked discharge into whatever they fall in. Pouring on the same spot makes a puddle last longer, and different liquids thin or displace each other.

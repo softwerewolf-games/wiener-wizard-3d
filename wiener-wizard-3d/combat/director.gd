@@ -94,6 +94,7 @@ func tick(dt:float, commands:Dictionary):
 		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
 	for s in shots.values(): _fly(s,dt)
 	for f in fields.values(): _field_step(f,dt)
+	ground.flow(dt)
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
 	indexed = false
@@ -395,6 +396,7 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 			if not target and hand<0: continue
 			var power = p.power*(1+0.45*(slot.y-1))
 			if kit.stats.has("CritChance") and rng.randf()*100<kit.stats.CritChance: power *= 2
+			arsenal.tier = slot.y if slot.x>=0 else 5
 			var heading:Vector3 = _lead(muzzle,target) if target else muzzle.direction_to(sight.point)
 			var caster:int = -2-id if hand<0 else id
 			if spell>Rules.GAS:
@@ -412,6 +414,7 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,caster)
 				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*36,power*0.65,caster)
 			delay = maxf(delay,Book.cooldown(spell,p.haste*(1+0.1*(slot.y-1))))
+		arsenal.tier = 1
 		timers[i] = delay
 		if delay>0: events.append(["cast",id])
 	automatic[id] = timers
@@ -499,7 +502,7 @@ func _lead(origin:Vector3,e) -> Vector3:
 func _shoot(type:int,pos:Vector3,velocity:Vector3,power:float,owner_id:int):
 	if shots.size()>=MAX_SHOTS: return null
 	var id = _id()
-	shots[id] = {"id":id,"type":type,"pos":pos,"vel":velocity,"power":power,"caster":owner_id,
+	shots[id] = {"id":id,"type":type,"pos":pos,"vel":velocity,"power":power,"caster":owner_id,"tier":arsenal.tier,
 		"life":2.4 if owner_id==-1 else 0.86}
 	return shots[id]
 
@@ -548,10 +551,12 @@ func _fly(s,dt:float):
 		s.pos = contact
 		if impact:
 			s.pos.y = maxf(s.pos.y,ground+0.1)
-			if special:
-				if not arsenal.contact(self,s,victim) and s.life>0: return
-			else:
-				_impact(s.type,s.pos,s.power,s.caster,s.get("visual",-1))
+			arsenal.tier = s.tier
+			var spent := true
+			if special: spent = arsenal.contact(self,s,victim) or s.life<=0
+			else: _impact(s.type,s.pos,s.power,s.caster,s.get("visual",-1))
+			arsenal.tier = 1
+			if not spent: return
 	if impact: shots.erase(s.id)
 
 # Set a body alight. Oil burns hotter and longer. Water has to dry off first.
@@ -609,16 +614,29 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	var radius:float = Rules.RADIUS[spell]+stats.get("BlastRadius",0)
 	var damage:float = power*Rules.POWER[spell]
 	var ignite = false
+	var top:bool = arsenal.tier>=5
+	match spell:
+		Rules.FIRE: if arsenal.tier>=3: radius += 1.0
+		Rules.WATER: if top: radius *= 1.8
+		Rules.SNOW: if top: radius *= 1.7
 	_vfx("blast",pos,spell,radius,Vector3.ZERO,visual)
-	if spell==Rules.SNOW: ground.chill_area(pos,radius)
+	if spell==Rules.SNOW:
+		ground.chill_area(pos,radius)
+		if top: ground.pour(Rules.ICE,pos,3.6,power,5.0)
 	if spell in [Rules.GAS,Rules.GREASE,Rules.WATER]:
 		var depth:float = 1+stats.get("FluidDepth",0)*0.01
 		var spread:float = Rules.RADIUS[spell]*sqrt(depth)
+		if spell==Rules.WATER and top: spread *= 1.8
+		if visual==Book.BACKSPLASH: spread *= 0.4
 		var strength := power
 		if spell==Rules.GAS:
 			strength *= 1+stats.get("AcidPotency",0)*0.01
 		ground.pour(Rules.ACID if spell==Rules.GAS else spell,pos,spread*(0.7 if spell==Rules.GAS else 1.0),strength,4.2*depth*(1.3 if hero==1 else 1.0))
+		if spell==Rules.GREASE and top:
+			if visual==Book.BACKSPLASH: ground.burn_area(pos,spread,power)
+			else: ground.seep(spell,pos,spread*0.6,15.0,strength)
 	if spell==Rules.FIRE:
+		if top: ground.pour(Rules.INFERNO,pos,2.2,power,3.5)
 		ignite = ground.burn_area(pos,radius,power)
 	for e in _near(pos,radius+2):
 		if e.hp<=0 or _center(e).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
@@ -638,6 +656,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 				e.toxic = 3.0
 				e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
 		_damage(e,hit,pos,spell)
+		if spell==Rules.FIRE and arsenal.tier>=3: e.push *= 1.8
 	if spell==Rules.FIRE and stats.has("OilResidue"): _field(Rules.GREASE,pos,power)
 	if ignite: events.append(["combo","FLAMBÉ!",pos])
 	if spell==Rules.FIRE and (caster>=0 or ignite):
@@ -701,7 +720,8 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 	var share := 1.0
 	# Animation affects only the visible bolt, never damage or targeting.
 	var source:Vector3 = caster.wand_tip() if caster is Node3D else muzzle
-	for i in Rules.ARC_TARGETS:
+	var links:int = Rules.ARC_TARGETS if arsenal.tier<5 else Rules.ARC_TARGETS_TOP
+	for i in links:
 		var end := _center(target)
 		struck[target.id] = true
 		var stats = caster.build.stats if caster.get("build") else {}
@@ -714,7 +734,7 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 		jolt(target,share,amp,Ground.CHARGE_TIME*0.9)
 		soaked = soaked or target.wet>0 or linked>0
 		_vfx("arc",source,Rules.SHOCK,share,end)
-		if i+1==Rules.ARC_TARGETS: break
+		if i+1==links: break
 		start = end
 		source = end
 		share = maxf(Rules.ARC_FLOOR,share*Rules.ARC_FALLOFF)
@@ -749,7 +769,7 @@ func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:f
 		if fields.size()>=MAX_FIELDS: return null
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
-		"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
+		"tier":arsenal.tier,"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
 		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"vent":0.0,"hot":1.0}
 	ground.added(fields[id])
 	return fields[id]
@@ -760,7 +780,9 @@ func _field_step(f,dt:float):
 		ground.dried(f)
 		return
 	if f.type>=Arsenal.OBJECT:
+		arsenal.tier = f.tier
 		arsenal.step(self,f,dt)
+		arsenal.tier = 1
 		return
 	if f.type==Rules.FIRE_WAVE:
 		f.radius += dt*13
@@ -793,13 +815,15 @@ func _die(e):
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
 	if e.get("source","")!=Book.SPELLS[Book.NECROMANCY].id: _bleed(e)
-	if e.toxic>0.75:
+	# Top tier kraut passes on everything, however little is left.
+	var plague:bool = e.toxic>0 and game.players.values().any(func(p): return Vector2i(Book.ACID_SPRAY,5) in p.build.held)
+	if e.toxic>0.75 or plague:
 		# Corrosion jumps to whoever stands close, and the body lets out its gas.
 		var reach := 3.0
 		for actor in game.players.values(): reach = maxf(reach,3.0+actor.build.stats.get("Virulence",0))
 		for near in _near(e.pos,reach):
 			if near.hp<=0 or near.pos.distance_squared_to(e.pos)>=reach*reach: continue
-			near.toxic = maxf(near.toxic,e.toxic*0.5)
+			near.toxic = maxf(near.toxic,e.toxic if plague else e.toxic*0.5)
 			near.venom = maxf(near.venom,e.venom)
 		ground._drop(Rules.GAS,e.pos,1.4,1.0,2.0)
 	if e.burn>0:
