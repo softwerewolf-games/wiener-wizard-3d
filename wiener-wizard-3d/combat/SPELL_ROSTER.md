@@ -67,3 +67,7 @@ To inspect the roster in Godot 4.8, import the game once, then run this from the
 For comparison with Spell Stage, use a separate capture folder and append `--lineup` after its path. This hides the HUD and player and stages six impacts on the actual arena floor. Add `--motion` to save 48 frames at 30 fps per spell. The capture uses a fixed camera and synthetic lightning endpoints. The default mode above casts at enemies through the player camera.
 
 Run the combat test for every entry and snapshot path, then the network suite for input and live co-op. The standard benchmark still cycles the original six spells.
+
+## Familiar models
+
+The Chill, Shock, Fire and Rot Familiars are a popsicle, a mustard jar, a chili and a fish skeleton. `tools/build_familiars.py` generates their `.glb` files in `combat/familiars/`. Edit the shapes there, run it, then reimport. `familiars.gd` draws and animates them on every peer. `tests/familiar_preview.gd` renders each one from five angles to `artifacts/familiars.png`.

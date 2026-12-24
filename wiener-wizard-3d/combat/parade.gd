@@ -8,6 +8,7 @@ const RED = Color("ec2943")
 const SUN = Color("ffcf39")
 const MINT = Color("41fee1")
 var crowd := preload("crowd/crowd.gd").new()
+var familiars := preload("familiars/familiars.gd").new()
 
 enum { BOX, BALL, DISC, RING, SPIKE, LIGHT, CAPSULE }
 var director
@@ -24,6 +25,7 @@ func setup(source):
 	director = source
 	add_child(crowd)
 	crowd.setup(source.MAX_MOBS)
+	add_child(familiars)
 	add_child(spell_fx)
 	spell_fx.setup(source.MAX_SHOTS,source.MAX_FIELDS)
 	var sphere = SphereMesh.new()
@@ -101,6 +103,9 @@ func _construct(f):
 	var entry = Book.SPELLS[spell]
 	var color:Color = R.HUE[entry.style]
 	var pos:Vector3 = f.pos+Vector3.UP*0.16
+	if familiars.has(spell):
+		_ring(pos,0.4*f.radius/4.0,MINT)
+		return
 	match entry.kind:
 		"Beam": return # The pulses themselves use the FX ribbon batch.
 		"Orbit":
@@ -131,6 +136,7 @@ func draw_frame(dt:float):
 		_enemy(e)
 	crowd.finish()
 	frame = Transform3D.IDENTITY
+	familiars.draw_frame(director,dt)
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
 		elif f.type==R.FIRE_WAVE:

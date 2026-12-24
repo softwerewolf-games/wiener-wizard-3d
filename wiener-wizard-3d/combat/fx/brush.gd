@@ -4,6 +4,7 @@ extends RefCounted
 const B = preload("../spellbook.gd")
 const R = preload("../rules.gd")
 const Kit = preload("kit.gd")
+const Familiars = preload("../familiars/familiars.gd")
 enum { SPLAT, CROWN, DROP, BUBBLE, SHARD, RIBBON, SPARK, STAR, FLASH, GLOW, FLARE,
 		CRACKS, CAUSTICS, WISPS, CLOUD, SWIPE }
 enum { BURST = 16, BLAST = 32, BOLT = 48, SMOKE = 64, FLAME = 80 }
@@ -370,6 +371,8 @@ func construct(f,spell:int):
 				var angle := clock*4.0+i*TAU/3.0
 				var sparkle := pos+Vector3(cos(angle)*0.73,height*rise+0.52,sin(angle)*0.73)
 				_stamp(STAR,hue,sparkle,0.38,0.58,0,sin(rise*PI),1.24,angle)
+			# Familiars have models of their own.
+			if spell in Familiars.SCENES: return
 			_stamp(MOTIF[hue],hue,pos+Vector3.UP*height,0.85,1.04,phase,1,1.14)
 			if tank or spell==B.NECROMANCY:
 				_floor(BURST,hue,pos,6.6 if tank else 4.8,1.0-phase if tank else phase,0.74)
