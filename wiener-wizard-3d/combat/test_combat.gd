@@ -58,7 +58,7 @@ func _reset():
 	scalds.clear()
 	for id in [1,2]:
 		players[id] = {"hp":100.0,"max_hp":100.0,"position":Vector3.ZERO,"velocity":Vector3.ZERO,
-			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD}
+			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD,"ail":0}
 
 func _run():
 	_reset()
@@ -82,11 +82,12 @@ func _run():
 	_settle([a,b],0.5)
 	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
 	_test_water()
+	_test_fire()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
 	combat._impact(R.FIRE,a.pos,1,1)
-	_check(a.burn>0 and a.hp==a.full-55 and combat.fields.values().all(func(f): return f.type==R.INFERNO),"grease ignition")
+	_check(a.burn>0 and a.hp==a.full-31 and combat.fields.values().all(func(f): return f.type==R.INFERNO),"grease ignition")
 	_check(players[1].velocity.y==18 and players[2].velocity.y==18,"team blast jump")
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -496,7 +497,7 @@ func _test_aimed():
 	kit.aimed = [0,-1]
 	var mark = combat._spawn(R.GRUNT,spot+Vector3.RIGHT*3)
 	combat._cast_step(1,p,DT,{"cast":1})
-	_check(mark.oil>0 and combat.automatic[1][0]>0,"area spells land on aimed ground")
+	_check(mark.goo>0 and combat.automatic[1][0]>0,"area spells land on aimed ground")
 	# Aim follows the spell while slots around it move.
 	kit = Director.Build.new()
 	kit.held = [Vector2i(0,1),Vector2i(1,1),Vector2i(3,1),Vector2i(4,2)]
@@ -616,6 +617,84 @@ func _test_water():
 	_check(peer.fields.values()[0].live,"replicated charge")
 	peer.free()
 	host = true
+
+func _burning() -> Array:
+	return combat.fields.values().filter(func(f): return f.type==R.INFERNO)
+
+func _test_fire():
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,3.8,1,20)
+	combat.ground.pour(R.GREASE,Vector3.RIGHT*6,3.8,1,20)
+	combat.ground.pour(R.GREASE,Vector3.LEFT*14,3.8,1,20)
+	var bather = combat._spawn(R.BRUTE,Vector3.RIGHT*8)
+	bather.hp = 900.0
+	_settle([bather],0.4)
+	combat._impact(R.FIRE,Vector3.LEFT*3.5,1,1)
+	var first := _burning().size()
+	_check(first>0 and first<8 and bather.burn==0,"fire starts where it lands")
+	_settle([bather],1.4)
+	_check(_burning().size()>first and bather.burn>0,"fire creeps through linked grease")
+	_check(combat.fields.values().any(func(f): return f.type==R.GREASE and f.pos.x < -9),"separate grease stays cold")
+	var oiled:float = bather.heat
+	var dry = combat._spawn(R.BRUTE,Vector3.BACK*20)
+	combat.scorch(dry,1.3)
+	_check(is_equal_approx(oiled,dry.heat*2) and bather.burn>dry.burn-0.4,"oil burns twice as hot")
+	# Syrup is slower to catch than grease.
+	_reset()
+	var sticky = combat.ground.pour(R.SYRUP,Vector3.RIGHT*2,1.5,1,20)
+	var slick = combat.ground.pour(R.GREASE,Vector3.LEFT*2,1.5,1,20)
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,1.5,1,9)
+	_settle([],0.3)
+	_check(slick.type==R.INFERNO and sticky.type==R.SYRUP,"grease catches first")
+	_settle([],0.3)
+	_check(sticky.type==R.INFERNO and sticky.hot<1,"syrup catches later and burns cooler")
+	# Water protects bodies and is boiled away by a neighbouring fire.
+	_reset()
+	var pool = combat.ground.pour(R.WATER,Vector3.RIGHT*1.2,1.5,1,3.0)
+	combat.ground.pour(R.INFERNO,Vector3.LEFT*0.8,1.5,1,9)
+	_settle([],1.8)
+	_check(not combat.fields.has(pool.id) and combat.deeds.has("boiled"),"fire boils neighbouring water")
+	var wet = combat._spawn(R.BRUTE,Vector3.BACK*20)
+	wet.wet = 1.0
+	combat.scorch(wet,1)
+	_check(wet.burn==0 and wet.wet<1,"soaked bodies steam before they burn")
+	# Burning bodies carry fire.
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,1.5,1,20)
+	var torch = combat._spawn(R.BRUTE,Vector3.RIGHT*6)
+	combat.scorch(torch,1)
+	_settle([torch],0.3)
+	_check(_burning().is_empty(),"torch is still outside")
+	torch.pos = Vector3.ZERO
+	_settle([torch],0.4)
+	_check(_burning().size()==1,"a burning enemy lights the grease it walks into")
+	var neighbour = combat._spawn(R.GRUNT,torch.pos+Vector3.RIGHT)
+	torch.burn = 1.0
+	combat._die(torch)
+	_check(neighbour.burn>0,"and passes fire on as it falls")
+	# Wizards burn too, harder in grease and not while soaked.
+	_reset()
+	players[1].position = Vector3.ZERO
+	players[2].position = Vector3.RIGHT*40
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,1.5,1,30)
+	combat.ground.pour(R.INFERNO,Vector3.RIGHT*40,1.5,1,30)
+	combat.ground.expose(2,players[2])
+	combat.ground.ails[2].oil = 9.0
+	_settle([],1.0)
+	_check(players[1].ail&1 and scalds[1]>5 and scalds[2]>scalds[1]*1.5,"greasy wizards burn worse")
+	players[1].position = Vector3.LEFT*30
+	combat.ground.pour(R.WATER,players[1].position,1.5,1,9)
+	_settle([],0.2)
+	_check(players[1].ail==2,"water puts a burning wizard out")
+	# Bill's flame ring lights fuel everywhere except its gap.
+	_reset()
+	players[1].position = Vector3.UP*50
+	players[2].position = Vector3.UP*50
+	var behind = combat.ground.pour(R.GREASE,Vector3.BACK*8,1.5,1,20)
+	var gap = combat.ground.pour(R.GREASE,Vector3.FORWARD*8,1.5,1,20)
+	combat._field(R.FIRE_WAVE,Vector3.ZERO,1)
+	_settle([],1.0)
+	_check(behind.type==R.INFERNO and gap.type==R.GREASE,"flame ring lights fuel outside its gap")
 
 func _test_chain():
 	const DT = 1.0/60

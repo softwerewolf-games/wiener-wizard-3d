@@ -3,8 +3,10 @@ extends MultiMeshInstance3D
 # All ground in one draw call. Each puddle is an outline disc with a fill just
 # above it, so the fills of linked puddles cover the outlines between them.
 const R = preload("../rules.gd")
+const Kit = preload("kit.gd")
 const SURFACE = preload("field.gdshader")
-const RAMP = {R.INFERNO:R.FIRE}
+# Ground type to palette row. Anything missing uses its own number.
+const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY}
 enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
 
 class Patch:
@@ -62,7 +64,7 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 		if fresh or patch.pos.distance_squared_to(f.pos)>0.01: _settle(patch,f,terrain)
 		# Spread into place instead of popping in at full size.
 		patch.radius = move_toward(patch.radius,f.radius,dt*maxf(4.0,f.radius*6.0))
-		if patch.type==R.GREASE and f.type==R.INFERNO and not flares.any(func(row): return row[0].distance_squared_to(f.pos)<12):
+		if patch.type in [R.GREASE,R.SYRUP] and f.type==R.INFERNO and not flares.any(func(row): return row[0].distance_squared_to(f.pos)<12):
 			flares.append([f.pos,clock+0.3])
 			ignite.call(f.pos,f.radius*1.6)
 		patch.type = f.type

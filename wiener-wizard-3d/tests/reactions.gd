@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock"]:
+	for scene in ["water_shock","grease_fire"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -76,6 +76,16 @@ func _play(name:String,seconds:float,shots:Array):
 		await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(folder.path_join("%s-%02d.png" % [name,i]))
+
+func _grease_fire():
+	d.ground.pour(R.GREASE,Vector3(3,0,0),3.8,1,20)
+	d.ground.pour(R.GREASE,Vector3(9,0,-1),3.8,1,20)
+	d.ground.pour(R.SYRUP,Vector3(13,0,1),1.9,1,20)
+	d.ground.pour(R.WATER,Vector3(-2,0,2),2.6,1,20)
+	_crowd([Vector3(-1,0,-1),Vector3(3,0,-1),Vector3(6,0,-1),Vector3(-6,0,2)])
+	await _play("grease",0.8,[45])
+	d._impact(R.FIRE,Vector3(1,0.6,0),1,-3)
+	await _play("grease-fire",2.4,[6,30,70,140])
 
 func _water_shock():
 	d.ground.pour(R.WATER,Vector3(5,0,0),4.25,1,20)

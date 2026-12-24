@@ -15,10 +15,18 @@ const PULSE = 0.1
 # Share of a charge lost on entering a puddle, after mobile's field.rs.
 const CHARGE_LOSS = {R.WATER:0.04}
 
+# What burns: seconds beside a fire before it catches, how long it lasts and
+# how hot it gets. Order follows mobile's fuel values.
+const FUEL = {
+	R.GREASE: {"catch":0.16,"life":5.0,"hot":1.0},
+	R.SYRUP: {"catch":0.4,"life":3.2,"hot":0.8},
+}
+
 var d
 var tiles := {}
 var links := {}
 var dirty := true
+var ails := {} # Statuses the ground has left on each wizard.
 
 func _init(director):
 	d = director
@@ -104,8 +112,11 @@ func _drop(type:int,pos:Vector3,radius:float,power:float,life:float):
 			return f
 		if type==R.GAS or f.type==R.GAS: continue
 		if type==R.INFERNO:
+			if FUEL.has(f.type):
+				ignite(f,power)
+				return f
 			if f.type==R.WATER:
-				f.life -= 2.5
+				boil(f,2.5)
 				return null
 			continue
 		if f.type==R.INFERNO:
@@ -129,6 +140,46 @@ func remove(f):
 		return
 	links.clear()
 	bucket.erase(f)
+
+func ignite(f,power:float):
+	var fuel = FUEL[f.type]
+	f.type = R.INFERNO
+	f.power = maxf(f.power,power)
+	f.hot = fuel.hot
+	f.life = clampf(f.life,fuel.life*0.6,fuel.life)
+	f.tick = 0.0
+	f.beat = 0.0
+
+func boil(f,time:float):
+	f.life -= time
+	f.warm = 1.0
+
+# Called when a puddle runs out of time. Heated water counts as boiled away.
+func dried(f):
+	if f.type==R.WATER and f.warm>0: d.record("boiled",ceili(PI*f.full*f.full))
+	remove(f)
+
+# Light every fuel puddle a flame touches and steam away some of the water.
+func burn_area(pos:Vector3,radius:float,power:float) -> bool:
+	var lit := false
+	for f in around(pos,radius):
+		if absf(f.pos.y-pos.y)>radius+f.radius: continue
+		if FUEL.has(f.type):
+			ignite(f,power)
+			lit = true
+		elif f.type==R.WATER: boil(f,1.5)
+	return lit
+
+# Fire creeps into linked fuel and slowly boils the water beside it.
+func _creep(f,dt:float):
+	f.beat -= dt
+	if f.beat>0: return
+	f.beat = PULSE
+	for next in touching(f):
+		if FUEL.has(next.type):
+			next.warm += PULSE
+			if next.warm>=FUEL[next.type].catch: ignite(next,f.power)
+		elif next.type==R.WATER: boil(next,PULSE)
 
 # Flood a charge outward through connected puddles. Keep the strongest path
 # into each one. A puddle that is already live ignores weaker charges.
@@ -170,6 +221,7 @@ func step(f,dt:float):
 			if f.beat<=0:
 				f.beat = PULSE
 				for e in _standing(f): d.jolt(e,f.volt,f.amp,PULSE*0.95)
+	elif f.type==R.INFERNO: _creep(f,dt)
 	# Shrink away over the last moments.
 	if f.life<0.8: f.radius = snappedf(f.full*(0.45+f.life*0.68),0.125)
 	else: f.radius = f.full
@@ -190,8 +242,11 @@ func _standing(f) -> Array:
 	return result
 
 func _touch(f,e):
+	if e.burn>0 and FUEL.has(f.type):
+		ignite(f,1.0)
 	match f.type:
-		R.GREASE: e.oil = 3.0
+		R.GREASE: e.oil = 5.0
+		R.SYRUP: e.goo = 1.5
 		R.WATER:
 			e.wet = maxf(e.wet,5.0)
 			e.oil = 0.0
@@ -200,13 +255,32 @@ func _touch(f,e):
 			e.toxic = 2.8
 			e.venom = 9*f.power
 		R.INFERNO:
-			e.burn = 2.25
-			e.heat = 16*f.power
+			d.scorch(e,f.power*1.3*f.hot)
 
 # Ground hurts every wizard alike, whoever poured it. Jumping clears it.
 func expose(id:int,p):
-	if p.hp<=0 or d._clearance(id)>0.6: return
+	if p.hp<=0:
+		ails.erase(id)
+		p.ail = 0
+		return
+	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"oil":0.0}
+	var ail = ails[id]
+	for key in ail: ail[key] = maxf(0,ail[key]-PULSE)
 	var volt := 0.0
-	for f in around(p.position,0):
-		if f.charge>0 and f.fuse<=0: volt = maxf(volt,f.volt)
+	if d._clearance(id)<=0.6:
+		for f in around(p.position,0):
+			if f.charge>0 and f.fuse<=0: volt = maxf(volt,f.volt)
+			match f.type:
+				R.WATER:
+					ail.wet = 3.5+p.build.stats.get("SoakDuration",0)/60.0
+					ail.burn = 0.0
+					ail.oil = 0.0
+				R.GREASE: ail.oil = 5.0
+				R.INFERNO:
+					# A soaking dries off before the fire can take hold.
+					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
+					else: ail.burn = maxf(ail.burn,5.0 if ail.oil>0 else 2.2)
+			if ail.burn>0 and FUEL.has(f.type): ignite(f,1.0)
 	if volt>0: d.game.scald(id,4.0*volt)
+	if ail.burn>0: d.game.scald(id,PULSE*(18.0 if ail.oil>0 else 9.0))
+	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(ail.oil>0)<<2|int(volt>0)<<3

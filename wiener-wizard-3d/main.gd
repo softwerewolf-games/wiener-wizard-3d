@@ -5,7 +5,7 @@ const PLAYER = preload("res://actors/player.gd")
 const PARK = preload("res://arena/park.gd")
 const DIRECTOR = preload("res://combat/director.gd")
 const UI = preload("res://ui/interface.gd")
-const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "level", "xp", "pending", "revive", "hero"]
+const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "level", "xp", "pending", "revive", "hero", "ail"]
 const SPAWNS = [-3.0, -1.0, 1.0, 3.0]
 const Book = preload("res://combat/spellbook.gd")
 var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
@@ -576,6 +576,7 @@ func _break_for_shop():
 	for group in [combat.enemies,combat.shots,combat.fields,combat.drops,combat.cells,combat.automatic]:
 		group.clear()
 	combat.ground.dirty = true
+	combat.ground.ails.clear()
 	combat.enemy_count = 0
 	combat.arsenal.blood.clear()
 	combat.arsenal.last_hit.clear()

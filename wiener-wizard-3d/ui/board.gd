@@ -336,10 +336,21 @@ func _hud():
 	if p.hp>0 and p.build.aimed.any(func(i): return i>=0): _reticle()
 	words("HUNGRIES  %02d"%director.enemy_count,26,size.y-32,18,Color("ff8791"),0,200,true,4)
 	centered("%d / %d"%[ceili(p.hp),ceili(p.max_hp)],c.x,size.y-48,16,WHITE,230,4)
+	var ail = p.get("ail")
+	if ail:
+		var tags := []
+		for i in AILMENTS.size():
+			if ail&(1<<i): tags.append(AILMENTS[i])
+		var left:float = c.x-(tags.size()-1)*52
+		for i in tags.size():
+			box(Rect2(left+i*104-48,size.y-92,96,26),tags[i][1],8)
+			centered(tags[i][0],left+i*104,size.y-79,14,NIGHT,88)
 	_meter(Rect2(c.x-160,size.y-32,320,18),p.hp/p.max_hp,Color("55d7b5"))
 	if p is CharacterBody3D:
 		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
 		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
+
+const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")]]
 
 func _hand(hand:int) -> String:
 	return (["RT","RB"] if ui.pad else ["L","R"])[hand]
