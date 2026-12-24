@@ -166,11 +166,8 @@ func _place_impact(director,b:Burst):
 	b.ground.y = director._height(b.pos)+0.11
 	b.slope = FLAT
 	if b.radius>1.2 and director.terrain.is_valid():
-		var x := Vector3.RIGHT
-		var z := Vector3.BACK
-		x.y = (director._height(b.pos+x)-director._height(b.pos-x))*0.5
-		z.y = (director._height(b.pos+z)-director._height(b.pos-z))*0.5
-		b.slope = Basis(x,Vector3.UP,z)*FLAT
+		var foot := Vector3(b.pos.x,b.ground.y-0.11,b.pos.z)
+		b.slope = director.Grounds.tilt(foot,director.terrain)*FLAT
 	if pulse<=0 and b.kind=="blast" and b.radius>1.2 and (b.spell<=R.GAS or Book.SPELLS[b.spell].kind in ["Strike","Explosive"]):
 		var camera := get_viewport().get_camera_3d()
 		if camera and eye.distance_squared_to(b.pos)<24*24 and camera.is_position_in_frustum(b.pos):

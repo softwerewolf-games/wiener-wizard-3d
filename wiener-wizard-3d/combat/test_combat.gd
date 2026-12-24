@@ -158,6 +158,16 @@ func _run():
 		if spell in [R.GREASE,R.GAS]: combat._field(spell,Vector3.ZERO,1)
 	combat.effect(combat.events)
 	combat.parade.draw_frame(0.016)
+	combat.hold()
+	var mover = combat.enemies.values()[0]
+	var stop:Vector3 = mover.pos+Vector3(0.4,0,0)
+	mover.pos = stop
+	combat.draw_between(0.25,0.016)
+	_check(mover.pos==stop and absf(stop.x-mover.stride_pos.x-0.3)<0.001,"frames between ticks blend and leave the simulation alone")
+	mover.pos = stop+Vector3(50,0,0)
+	combat.draw_between(0.25,0.016)
+	_check(mover.stride_pos==mover.pos,"teleports do not blend")
+	mover.pos = stop
 	var packet = combat.snapshot()
 	var replica = Director.new()
 	root.add_child(replica)
@@ -908,6 +918,10 @@ func _test_bosses():
 	players[1].position = Vector3(12,0,-28)
 	_step(R.WIND[R.LEAP]+0.2)
 	_check(cook.air>0 and cook.hop>0.2 and cook.pos.z<-5 and mark.radius>2.5,"The Cook flies")
+	var flight:float = cook.hop
+	cook.from_hop = flight-0.1
+	combat.draw_between(0.5,0.016)
+	_check(cook.hop==flight,"drawing a leap between ticks leaves it alone")
 	combat.encase(cook)
 	_check(cook.cube==0,"no freezing in mid air")
 	# Clients draw the same flight and landing spot from a snapshot.

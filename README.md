@@ -130,7 +130,7 @@ Ice stops current and carries you: you keep your speed, slide further and steer 
 
 Teammates can complete each other's combinations.
 
-The fairground spans 500 metres. Follow the six winding roads out of the central plaza, slide down the hills and use the star pads at the intersections to jump between routes. Look for three striped hot-air balloons with gold stars. Each marks a hilltop chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
+The fairground spans 500 metres of flat ground, raised platforms and straight ramps. Four stands surround the plaza: the Big Top at 32 metres, the Big Wheel at 24, and the Coaster and Helter Skelter at 16. Step on a high striker plate beside the plaza to be thrown onto a stand, then hold slide and ride a ramp back down. The Big Top and Big Wheel have side terraces that break the descent into two ramps with a turn between them. Stepping stones link their terraces at the north end. Jump ramps on the outer ring road chain anticlockwise. Star pads give a quick lift anywhere else. Three stands hold a chest that grants the entire squad a new ability for the rest of that run. Twin Twists adds a second projectile or a second chain to unstruck enemies, Soda Pop gives you a third jump, and Flash Fry makes dashes leave burning grease.
 
 ## Development
 

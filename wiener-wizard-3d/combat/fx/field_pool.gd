@@ -4,6 +4,7 @@ extends MultiMeshInstance3D
 # above it, so the fills of linked puddles cover the outlines between them.
 const R = preload("../rules.gd")
 const Kit = preload("kit.gd")
+const Grounds = preload("res://arena/grounds.gd")
 const SURFACE = preload("field.gdshader")
 # Ground type to palette row. Anything missing uses its own number.
 const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.GRISTLE,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
@@ -31,7 +32,10 @@ func setup(kit, capacity:int):
 	multimesh.instance_count = capacity*2
 	multimesh.visible_instance_count = 0
 
-# Follow the hillside under the puddle.
+func _drape(centre:Vector3, at:Vector3, terrain:Callable) -> float:
+	return Grounds.drape(centre,at,terrain.call(at))
+
+# Follow ramps under the puddle, but stay level past a wall.
 func _settle(patch:Patch, f, terrain:Callable):
 	patch.pos = f.pos
 	patch.slope = Basis.IDENTITY
@@ -39,8 +43,8 @@ func _settle(patch:Patch, f, terrain:Callable):
 	if terrain.is_valid():
 		var x:Vector3 = Vector3.RIGHT*f.radius
 		var z:Vector3 = Vector3.BACK*f.radius
-		x.y = (terrain.call(f.pos+x)-terrain.call(f.pos-x))*0.5
-		z.y = (terrain.call(f.pos+z)-terrain.call(f.pos-z))*0.5
+		x.y = (_drape(f.pos,f.pos+x,terrain)-_drape(f.pos,f.pos-x,terrain))*0.5
+		z.y = (_drape(f.pos,f.pos+z,terrain)-_drape(f.pos,f.pos-z,terrain))*0.5
 		patch.slope = Basis(x/f.radius,Vector3.UP,z/f.radius)
 	for i in (3 if f.radius>1.5 else 2):
 		var offset:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,i*2.4+f.id)*(0.2+0.27*i)*f.radius

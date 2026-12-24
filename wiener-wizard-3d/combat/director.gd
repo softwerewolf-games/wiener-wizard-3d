@@ -28,6 +28,8 @@ const Progress = preload("res://progression.gd")
 var damage_dealt := 0.0
 var deeds := {}
 
+const SNAP := 4.0 # Longer steps are teleports, not movement.
+
 func record(key:String,amount:=1):
 	deeds[key] = deeds.get(key,0)+amount
 
@@ -121,7 +123,37 @@ func _process(dt):
 		# Carry a leap through the gaps between snapshots.
 		for e in enemies.values():
 			if e.hop>0: e.hop = minf(1,e.hop+dt/Rules.LEAP_TIME)
+		parade.draw_frame(dt)
+	else: draw_between(Engine.get_physics_interpolation_fraction(),dt)
+
+func hold():
+	for group in [enemies,shots,fields,drops]:
+		for item in group.values(): item.from = item.pos
+	for e in enemies.values(): e.from_hop = e.hop
+
+# The host steps at 60 Hz. Draw everything part way from the last tick to this
+# one, then put the real positions back.
+func draw_between(part:float, dt:float):
+	var moved := []
+	var real := PackedVector3Array()
+	for group in [enemies,shots,fields,drops]:
+		for item in group.values():
+			var to:Vector3 = item.pos
+			var from:Vector3 = item.get("from",to)
+			if from==to or from.distance_squared_to(to)>SNAP*SNAP: continue
+			moved.append(item)
+			real.append(to)
+			item.pos = from.lerp(to,part)
+			# A wall is crossed in one step. The parade animates the climb.
+			if is_same(group,enemies) and absf(from.y-to.y)>1.0: item.pos.y = to.y
+	var leapers := []
+	for e in enemies.values():
+		if e.hop>e.get("from_hop",e.hop):
+			leapers.append([e,e.hop])
+			e.hop = lerpf(e.from_hop,e.hop,part)
 	parade.draw_frame(dt)
+	for i in moved.size(): moved[i].pos = real[i]
+	for pair in leapers: pair[0].hop = pair[1]
 
 func effect(data:Array):
 	for event in data:

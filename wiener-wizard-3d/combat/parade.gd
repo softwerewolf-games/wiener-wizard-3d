@@ -17,6 +17,8 @@ var batches:Array[MultiMesh] = []
 var counts := PackedInt32Array()
 var frame := Transform3D.IDENTITY
 var clock := 0.0
+var levels := {} # last surface height under each enemy
+var climbs := {} # displayed height while crossing a wall
 var sparks := []
 var caption_node:Label3D
 var caption_age := 0.0
@@ -140,8 +142,16 @@ func draw_frame(dt:float):
 	var enemies = director.enemies.values()
 	crowd.begin()
 	for e in enemies:
+		var at:Vector3 = e.pos
+		e.pos.y = _climb(e,dt)
 		crowd.draw_enemy(e,dt)
 		_enemy(e)
+		e.pos = at
+	if levels.size()>enemies.size():
+		for id in levels.keys():
+			if director.enemies.has(id): continue
+			levels.erase(id)
+			climbs.erase(id)
 	crowd.finish(clock,dt)
 	frame = Transform3D.IDENTITY
 	familiars.draw_frame(director,dt)
@@ -152,14 +162,15 @@ func draw_frame(dt:float):
 			_wall(f.radius)
 			frame = Transform3D.IDENTITY
 		elif f.type==R.MARK:
-			frame = Transform3D(_slope(f.pos),f.pos)
+			frame = Transform3D(director.Grounds.tilt(f.pos,director._height),f.pos)
 			_ring(Vector3.UP*0.1,R.LEAP_BLAST,WHITE if f.radius>R.LEAP_BLAST*0.8 else RED)
 			_ring(Vector3.UP*0.1,f.radius,SUN)
 			frame = Transform3D.IDENTITY
 	for id in director.game.players:
 		var p = director.game.players[id]
 		var ail = p.get("ail")
-		var body := {"pos":p.position,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
+		var at:Vector3 = p.shown(Engine.get_physics_interpolation_fraction()) if p is Node3D else p.position
+		var body := {"pos":at,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
 		if ail: spell_fx.status(body,0.8)
 		# The costume alone. Dash sparks and the landing ring are also children of the wizard.
 		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
@@ -169,6 +180,19 @@ func draw_frame(dt:float):
 	for item in director.drops.values(): _loot(item)
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
+
+# Enemies cross walls in one step. Show them scrambling up or dropping down.
+func _climb(e,dt:float) -> float:
+	var y:float = e.pos.y
+	if climbs.has(e.id):
+		y = move_toward(climbs[e.id],y,dt*30)
+		if y==e.pos.y: climbs.erase(e.id)
+		else: climbs[e.id] = y
+	elif levels.has(e.id) and absf(levels[e.id]-y)>1.5:
+		y = levels[e.id]
+		climbs[e.id] = y
+	levels[e.id] = e.pos.y
+	return y
 
 func _enemy(e):
 	var t:int = e.type
@@ -186,7 +210,8 @@ func _status(e,frozen:bool):
 	if spell_fx.mask(e) or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
-	point.y += director._height(frame*point)-frame.origin.y
+	var world := frame*point
+	point.y += director.Grounds.drape(frame.origin,world,director._height(world))-frame.origin.y
 	return point
 
 func _path(a:Vector3,b:Vector3,width:float,color:Color):
@@ -196,13 +221,6 @@ func _path(a:Vector3,b:Vector3,width:float,color:Color):
 		var point := _ground_point(a.lerp(b,float(i)/count))
 		_line(last,point,width,color)
 		last = point
-
-func _slope(p:Vector3) -> Basis:
-	var x := Vector3.RIGHT
-	var z := Vector3.BACK
-	x.y = (director._height(p+x)-director._height(p-x))*0.5
-	z.y = (director._height(p+z)-director._height(p-z))*0.5
-	return Basis(x,Vector3.UP,z)
 
 func _warning(e):
 	var progress = clampf(1-e.wind/R.WIND[e.action],0,1)
@@ -226,7 +244,7 @@ func _warning(e):
 				_path(back+Vector3.RIGHT*side,tip,0.12,SUN)
 		R.SLAM,R.BITE:
 			var radius = R.reach(e.type,e.action)
-			frame.basis = _slope(e.pos)
+			frame.basis = director.Grounds.tilt(e.pos,director._height)
 			_ring(ground,radius,c)
 			_ring(ground,radius*maxf(0.05,progress),SUN)
 		R.SPIT,R.FAN:

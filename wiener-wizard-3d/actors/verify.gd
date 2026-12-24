@@ -76,6 +76,14 @@ func _start() -> void:
 	player = PLAYER.new()
 	root.add_child(player)
 	player.setup(self,1,0,true)
+	_test(player.shown(0.5)==player.position,"first frame draws in place")
+	player.hold()
+	player.position.x += 0.5
+	_test(absf(player.shown(0.5).x-player.position.x+0.25)<0.001,"wizard is drawn between ticks")
+	player.position.x += 20
+	_test(player.shown(0.5)==player.position,"teleported wizard does not blend")
+	player.position.x -= 20.5
+	player.hold()
 
 class Flat:
 	func ground_height(_at: Vector3) -> float: return 0.0
@@ -145,7 +153,7 @@ func _physics_process(dt: float) -> bool:
 	var cmd := {"move": Vector2.ZERO, "aim": Vector3.FORWARD, "jump": false, "dash": false,
 		"slide": false, "cast": 0}
 	if tick == 5:
-		player._camera_step(dt,0)
+		player._camera_step(dt,0, player.global_position)
 		_test(player.camera.global_position.z < 2.28 and player.camera.global_position.z > 1.7,"wall avoids camera clipping")
 		_test(player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"aim matches camera forward")
 		var key := InputEventKey.new()
@@ -225,6 +233,9 @@ func _physics_process(dt: float) -> bool:
 		ramp_start = player.velocity.x
 	if tick == 212:
 		_test(player.sliding and ramp_start > 10 and player.velocity.x > ramp_start+0.5,"downhill slide gains speed")
+		player._view_yaw = -PI / 2
+		player._camera_step(dt, player.velocity.length(), player.global_position)
+		_test(player._slope_pitch < 0 and player.read_input(dt).aim.is_equal_approx(-player.camera.global_basis.z),"downhill camera keeps aim aligned")
 		player.velocity.y = 23
 	if tick == 213:
 		_test(player.velocity.y > 22,"launch impulse preserved")
@@ -248,6 +259,23 @@ func _physics_process(dt: float) -> bool:
 		combat.frozen = false
 	if tick == 300:
 		_test(absf(player.velocity.z) < 0.5,"dry ground stops you")
+		player.position = Vector3(0, 0.01, -20)
+		player.velocity = Vector3.ZERO
+	if tick == 310:
+		player.velocity = Vector3.FORWARD * 40
+	if tick in range(310,340):
+		cmd.slide = true
+		cmd.move = Vector2.RIGHT
+	if tick == 340:
+		var flat := Vector3(player.velocity.x, 0, player.velocity.z)
+		_test(absf(flat.length() - 39.575) < 0.05, "half-second carve retains speed minus drag")
+		_test(absf(flat.angle_to(Vector3.FORWARD) - 0.95) < 0.01, "carve limits turn rate")
+		player.velocity = Vector3.FORWARD * 70
+		cmd.slide = true
+	if tick == 341:
+		_test(player.velocity.length() <= 62.01, "slide speed capped")
+	if tick == 342:
+		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
