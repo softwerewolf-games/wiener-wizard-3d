@@ -160,14 +160,14 @@ func _enemy(e):
 	frame = Transform3D(pivot,e.pos)
 	if e.wind>0: _warning(e)
 	frame.basis = pivot.scaled_local(Vector3.ONE*R.SIZE[t])
-	_status(e,e.ice>0)
+	_status(e,e.cube>0)
 
 func _status(e,frozen:bool):
 	if frozen:
 		for i in 4:
-			var loc = Vector3(0.48,0.43,0).rotated(Vector3.UP,i*PI*0.5)
-			_part(SPIKE,loc,Vector3(0.5,1.4,0.48),R.HUE[R.SNOW])
-	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0 or e.shock>0: spell_fx.status(e,R.SIZE[e.type])
+			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
+			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
+	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0 or e.shock>0 or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
 	point.y += director._height(frame*point)-frame.origin.y

@@ -83,6 +83,7 @@ func _run():
 	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
 	_test_water()
 	_test_fire()
+	_test_cold()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -93,10 +94,10 @@ func _run():
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.SNOW,a.pos,1,1)
 	combat._enemy_step(a,0.1)
-	_check(a.ice>0 and a.pos==Vector3.ZERO,"freeze")
+	_check(a.ice>0 and a.cube==0,"snow chills")
 	old = a.hp
 	combat._impact(R.FIRE,a.pos,1,2)
-	_check(a.ice==0 and old-a.hp==51,"shatter")
+	_check(a.ice==0 and a.burn>0 and old-a.hp==24,"fire thaws without shattering")
 	_reset()
 	combat._impact(R.GAS,Vector3.ZERO,1,2)
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -185,7 +186,7 @@ func _stride():
 	for kind in R.SIZE.size():
 		for frames_per_tick in [1,4]:
 			var dt:float = 1.0/(60*frames_per_tick)
-			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"wind":0,"action":R.WALK}
+			var e = {"id":kind,"type":kind,"pos":Vector3.ZERO,"ice":0,"cube":0,"wind":0,"action":R.WALK}
 			var low := 1.0
 			var high := 1.0
 			crowd.stretch(e,dt)
@@ -198,9 +199,9 @@ func _stride():
 			for frame in 30*frames_per_tick: crowd.stretch(e,dt)
 			_check(crowd.stretch(e,dt)==1.0,"stationary enemy settles")
 			e.pos.z += 0.1
-			e.ice = 1
+			e.cube = 1
 			_check(crowd.stretch(e,dt)==1.0,"frozen enemy stops stretching")
-			e.ice = 0
+			e.cube = 0
 			e.action = R.RUSH
 			e.pos.z += 0.4
 			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
@@ -246,7 +247,7 @@ func _crowd():
 	for e in combat.enemies.values():
 		e.action = R.BITE
 		e.wind = 0.25
-		e.ice = 1
+		e.cube = 1
 	parade.draw_frame(1.0/60)
 	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
 
@@ -638,6 +639,70 @@ func _test_water():
 func _burning() -> Array:
 	return combat.fields.values().filter(func(f): return f.type==R.INFERNO)
 
+func _test_cold():
+	_reset()
+	players[1].position = Vector3.BACK*30
+	players[2].position = Vector3.BACK*30
+	var walker = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var free = combat._spawn(R.GRUNT,Vector3.RIGHT*12)
+	for e in [walker,free]:
+		e.hp = 900.0
+		e.wait = 99.0
+	combat.chill(walker,3.0)
+	for i in 60:
+		for e in [walker,free]: combat._enemy_step(e,1.0/60)
+	_check(walker.pos.z>0.3 and walker.pos.z<free.pos.z*0.4,"chilled enemies crawl")
+	for i in 100: combat._enemy_step(walker,1.0/60)
+	_check(walker.cube>0 and walker.cold==0,"a long chill encases")
+	var stuck:Vector3 = walker.pos
+	combat._damage(walker,1,Vector3.ZERO,R.SHOCK)
+	combat._enemy_step(walker,0.2)
+	_check(walker.pos==stuck and walker.cube>0,"encased enemies hold still")
+	var hp:float = walker.hp
+	combat.arsenal._hit(combat,1,Book.STORM_PIERCE,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,10) and walker.cube>0,"light hits leave the ice alone")
+	hp = walker.hp
+	var beside = combat._spawn(R.GRUNT,walker.pos+Vector3.RIGHT*2)
+	combat.arsenal._hit(combat,1,Book.STONE_SHOT,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,30) and walker.cube==0 and walker.ice==0 and beside.hp<beside.full,"a heavy hit triples and throws shards")
+	combat.chill(walker,1.0)
+	hp = walker.hp
+	combat.arsenal._hit(combat,1,Book.CLEAVE,walker,Vector3.ZERO,1.0,10)
+	_check(is_equal_approx(hp-walker.hp,20),"a chilled body takes double")
+	var boss = combat._spawn(R.BILL,Vector3.LEFT*30)
+	combat.encase(boss)
+	_check(boss.cube<R.ENCASE_HOLD*0.3,"bosses break out sooner")
+	# Water freezes, stops conducting, then thaws.
+	_reset()
+	var pool = combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,9)
+	var fuel = combat.ground.pour(R.GREASE,Vector3.RIGHT*4,1.5,1,9)
+	combat._impact(R.SNOW,Vector3.RIGHT*2,1,1)
+	_check(pool.type==R.ICE and combat.ground.slick(Vector3.ZERO) and not combat.ground.slick(Vector3.RIGHT*4),"snow freezes water into a slick sheet")
+	_check(combat.ground.electrify(Vector3.ZERO,0.5,1,3)==0,"ice does not conduct")
+	_check(not combat.ground.burn_area(fuel.pos,1,1) and fuel.type==R.GREASE,"frosted fuel will not light")
+	elapsed += 5
+	_check(combat.ground.burn_area(fuel.pos,1,1),"and lights again once it warms")
+	var skater = combat._spawn(R.GRUNT,Vector3.ZERO)
+	_settle([skater],0.4)
+	_check(skater.slip>0,"enemies slide on ice")
+	host = false
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	combat.encase(skater)
+	replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	_check(replica.ground.slick(Vector3.ZERO) and replica.enemies[skater.id].cube>0,"peers see the same ice")
+	replica.free()
+	host = true
+	combat.ground.burn_area(Vector3.ZERO,1,1)
+	_check(pool.type==R.WATER,"fire melts ice back to water")
+	combat.chill(skater,3)
+	combat.ground._touch(pool,skater)
+	_check(pool.type==R.ICE,"a chilled enemy freezes the water it wades in")
+	pool.life = 0.01
+	combat._field_step(pool,0.1)
+	_check(pool.type==R.WATER and combat.fields.has(pool.id),"old ice thaws into water")
+
 func _test_fire():
 	_reset()
 	combat.ground.pour(R.GREASE,Vector3.ZERO,3.8,1,20)
@@ -757,7 +822,7 @@ func _test_chain():
 	var far = combat._spawn(R.BRUTE,Vector3.LEFT*17)
 	combat._cast_step(1,p,0.1,{})
 	_check(first.hp<=0 and dead.hp==0 and far.hp==far.full,"lethal strike continues, skips dead, stops at gap")
-	_check(is_equal_approx(next.hp,300-(18*0.8+27)) and next.wet>0 and next.ice==0 and next.jolt>0,"wet and frozen reactions on later links")
+	_check(is_equal_approx(next.hp,300-18*0.8) and next.wet>0 and next.ice>0 and next.jolt>0,"later links soak up current and stay frozen")
 	_check(combat.shots.is_empty() and combat.automatic[1][0]>0,"automatic shock is instant")
 	_reset()
 	p = players[1]
@@ -842,6 +907,7 @@ func _test_spell_fx():
 	a.hp = 300
 	combat._spawn(R.BRUTE,Vector3.RIGHT*6)
 	for spell in [R.WATER,R.SNOW]: combat._impact(spell,a.pos,1,1)
+	combat.crack(a,1,1,Book.STONE_SHOT,players[1])
 	combat._chain(players[1],Vector3.UP,a,1,{})
 	combat.effect(combat.events)
 	var kinds = fx_view.bursts.map(func(b): return b.kind)

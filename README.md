@@ -80,8 +80,8 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Squeeze Bottle → Chili Blast | Syrup slows a crowd to a crawl, then burns too, slower and cooler than grease |
 | Hotdog Water → Shock Mustard | Current runs through every linked puddle, roots enemies and hits three times as hard while they are soaked |
 | Hotdog Water on fire | Puts it out. Soaked enemies steam dry before they catch, and fire boils water away |
-| Hotdog Water → Snow Cone | A longer freeze |
-| Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
+| Hotdog Water → Snow Cone | Water turns to ice, and soaked enemies stay cold longer |
+| Snow Cone → Pretzel Bite | Shatter frozen enemies. Chilled ones take double damage. Encased ones take triple and throw shards into the crowd |
 | Expired Kraut | Poison gas that lingers on the ground |
 | Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
@@ -93,7 +93,11 @@ Splashes land as several small puddles. Puddles that touch are linked, and a cha
 
 Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's flame ring lights fuel everywhere except its gap.
 
-Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground. Bosses lose at most 2% of their health a second to ground and status damage.
+Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
+
+Cold slows enemies to a crawl. Keep them cold for about three seconds, less on ice, and they freeze solid for two and a half. Bosses break out four times sooner. Only heavy hits shatter: Pretzel Bite and Pierce, Pinball Pretzel, Croissant, Onion Rings, Tenderizer, Snap Trap, Shish Kebab, Cleave and Chill Cleave. Fire thaws.
+
+Ice stops current and carries you: you keep your speed, slide further and steer less. Fire melts it, and it thaws back into water by itself. Frosted grease and syrup will not light for a few seconds. Bosses lose at most 2% of their health a second to ground and status damage.
 
 Teammates can complete each other's combinations.
 

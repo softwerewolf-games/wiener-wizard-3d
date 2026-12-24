@@ -28,7 +28,7 @@ var hero := 0:
 		if _costume: _costume.dress(hero)
 var allowed := -1
 var deeds := {}
-var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8. Set by the host.
+var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8, on ice 16. Set by the host.
 
 func usable(spell:int) -> bool:
 	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))
@@ -199,6 +199,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	var run := SPEED * speed_mult
 	# A pad or impact may have launched us after the last physics step.
 	var grounded := is_on_floor() and velocity.y <= 0.1
+	var slick:bool = grounded and "combat" in game and game.combat and game.combat.ground.slick(position)
 	dash_cooldown = maxf(0, dash_cooldown - delta)
 	_dash_time = maxf(0, _dash_time - delta)
 	_slide_cooldown = maxf(0, _slide_cooldown - delta)
@@ -237,7 +238,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			# Gravity projected along the ramp accelerates a downhill slide.
 			var tangent := Vector3.DOWN.slide(get_floor_normal())
 			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
-			flat = flat.move_toward(Vector3.ZERO, 3.6 * delta)
+			flat = flat.move_toward(Vector3.ZERO, (0.6 if slick else 3.6) * delta)
 			if wish:
 				flat = flat.move_toward(wish.normalized() * flat.length(), 10 * delta)
 		elif grounded:
@@ -245,7 +246,10 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			if flat.length() > run and _ground_age < 0.068:
 				flat = _air_accel(flat, wish, run, delta)
 			else:
-				flat = flat.move_toward(wish * run, (14 if hero==4 else (66 if wish else 55)) * delta)
+				var grip := 14.0 if hero==4 else (66.0 if wish else 55.0)
+				# Ice keeps your speed and barely lets you steer.
+				if slick: grip = 7.0 if hero==4 else 12.0
+				flat = flat.move_toward(wish * run, grip * delta)
 		else:
 			flat = _air_accel(flat, wish, run, delta)
 	_ground_age = _ground_age + delta if grounded else 0.0

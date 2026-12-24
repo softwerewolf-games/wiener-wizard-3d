@@ -224,6 +224,7 @@ func status(e, size:float):
 	if e.burn>0: _orbit(e,size,R.FIRE,0.71)
 	if e.toxic>0: _orbit(e,size,R.GAS,0.5)
 	if e.wet>0: _orbit(e,size,R.WATER,0.32)
+	if e.get("ice",0)>0: _orbit(e,size,R.SNOW,0.6)
 	if e.oil>0: _orbit(e,size,R.GREASE,0.12)
 	if e.get("shock",0)>0: _orbit(e,size,R.SHOCK,0.4)
 

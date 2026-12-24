@@ -212,7 +212,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
-		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
+		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false}
 	enemies[e.id] = e
 	return e
 
@@ -276,10 +276,17 @@ func _enemy_step(e,dt:float):
 	e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
 	e.push = e.push.move_toward(Vector3.ZERO,dt*44)
 	e.goo = maxf(0,e.goo-dt)
+	e.slip = maxf(0,e.slip-dt)
+	if e.cube<=0:
+		e.cold = e.cold+dt*(2 if e.slip>0 else 1) if e.ice>0 else maxf(0,e.cold-dt*3)
+		if e.cold>=Rules.ENCASE_COLD: encase(e)
+	if e.cube>0:
+		e.push = Vector3.ZERO
+		return
 	if e.stuck>0:
 		e.stuck = maxf(0,e.stuck-dt)
 		if not boss: return
-	if e.ice>0 or e.shock>0:
+	if e.shock>0:
 		if not boss: return
 		dt *= 0.55
 	if e.dash>0:
@@ -318,6 +325,8 @@ func _enemy_step(e,dt:float):
 	if e.goo>0: speed *= 0.46
 	if e.oil>0: speed *= 0.75
 	if e.wet>0: speed *= 0.82
+	if e.slip>0: speed *= 1.18
+	if e.ice>0: speed *= 0.55 if boss else 0.3
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif dist<1 or (boss and dist<2.3): speed = 0
 	var forward = delta.normalized()
@@ -485,8 +494,8 @@ func _target(origin:Vector3,reach:=TARGET_RANGE,skip:Dictionary={}):
 
 func _lead(origin:Vector3,e) -> Vector3:
 	var d = _center(e)-origin
-	if e.wind<=0 and e.ice<=0 and d.length()>4:
-		d += Vector3.FORWARD.rotated(Vector3.UP,e.face)*Rules.SPEED[e.type]*d.length()/36
+	if e.wind<=0 and e.cube<=0 and d.length()>4:
+		d += Vector3.FORWARD.rotated(Vector3.UP,e.face)*Rules.SPEED[e.type]*(0.3 if e.ice>0 else 1.0)*d.length()/36
 	return d.normalized()
 
 func _shoot(type:int,pos:Vector3,velocity:Vector3,power:float,owner_id:int):
@@ -548,7 +557,9 @@ func _fly(s,dt:float):
 	if impact: shots.erase(s.id)
 
 # Set a body alight. Oil burns hotter and longer. Water has to dry off first.
+# Any flame thaws.
 func scorch(e,power:float,bonus:=0.0,time:=2.5):
+	thaw(e)
 	if e.wet>0:
 		e.wet = maxf(0,e.wet-0.8)
 		return
@@ -558,6 +569,35 @@ func scorch(e,power:float,bonus:=0.0,time:=2.5):
 		time *= 1.6
 	if e.burn<=0 or heat>e.heat: e.heat = heat
 	e.burn = maxf(e.burn,time)
+
+func thaw(e):
+	e.ice = 0.0
+	e.cube = 0.0
+	e.cold = 0.0
+
+func chill(e,time:float,stats={}):
+	time *= (1.3 if e.wet>0 else 1.0)*(1+stats.get("ChillPotency",0)*0.01)
+	e.burn = 0.0
+	e.ice = maxf(e.ice,time)
+	if e.cube<=0: e.cold += time*0.25
+
+func encase(e,time:=Rules.ENCASE_HOLD):
+	if e.type>=Rules.BILL: time *= 0.25
+	e.cube = maxf(e.cube,time)
+	e.ice = maxf(e.ice,time)
+	e.burn = 0.0
+	e.cold = 0.0
+	_vfx("blast",_center(e),Rules.SNOW,Rules.SIZE[e.type])
+
+# Heavy hits break frozen bodies for double damage, or triple when encased.
+func crack(e,hit:float,power:float,spell:int,player) -> float:
+	if spell not in Book.SHATTERS or (e.ice<=0 and e.cube<=0): return hit
+	var solid:bool = e.cube>0
+	thaw(e)
+	_shatter(e.pos,power,solid)
+	var bonus := 0.0
+	if player: bonus = player.build.stats.get("ShatterDamage",0)+(5 if player.get("hero")==3 else 0)
+	return hit*(3 if solid else 2)+bonus*power
 
 func burn_bonus(actor) -> float:
 	if not actor: return 0.0
@@ -571,12 +611,8 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	var radius:float = Rules.RADIUS[spell]+stats.get("BlastRadius",0)
 	var damage:float = power*Rules.POWER[spell]
 	var ignite = false
-	var shards = []
 	_vfx("blast",pos,spell,radius,Vector3.ZERO,visual)
-	if spell==Rules.SNOW:
-		for f in fields.values():
-			if f.type==Rules.INFERNO and f.pos.distance_to(pos)<radius+f.radius:
-				ground.remove(f)
+	if spell==Rules.SNOW: ground.chill_area(pos,radius)
 	if spell in [Rules.GAS,Rules.GREASE,Rules.WATER]:
 		var depth:float = 1+stats.get("FluidDepth",0)*0.01
 		var spread:float = Rules.RADIUS[spell]*sqrt(depth)
@@ -590,10 +626,6 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	for e in _near(pos,radius+2):
 		if e.hp<=0 or _center(e).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
 		var hit = damage
-		if e.ice>0 and spell!=Rules.SNOW:
-			e.ice = 0.0
-			hit += ((32 if hero==3 else 27)+stats.get("ShatterDamage",0))*power
-			shards.append(e.pos)
 		match spell:
 			Rules.FIRE:
 				ignite = ignite or e.oil>0
@@ -604,9 +636,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 				e.oil = 0.0
 				e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 				if actor and actor.get("ranks"): e.wet += 0.2*actor.ranks[Progress.TOWEL]
-			Rules.SNOW:
-				e.burn = 0.0
-				e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
+			Rules.SNOW: chill(e,3.0,stats)
 			Rules.GAS:
 				e.toxic = 3.0
 				e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
@@ -619,16 +649,15 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			var delta = p.position-pos
 			if p.hp>0 and delta.length()<3.6 and delta.y>=-0.7 and p.velocity.y<12:
 				game.boost(id,_flat(delta).normalized()*8+Vector3.UP*(18-p.velocity.y))
-	_shatter(shards,pos,power)
 
-func _shatter(shards:Array,pos:Vector3,power:float):
-	if not shards.is_empty():
-		events.append(["combo","SHATTER!",pos])
-		for point in shards.slice(0,5):
-			_vfx("shard",point+Vector3.UP,Rules.SNOW,3)
-			for e in _near(point,3.4):
-				var dist = point.distance_to(e.pos)
-				if dist>0 and dist<3.4: _damage(e,power*14,point)
+# Solid blocks throw shards into the crowd around them.
+func _shatter(pos:Vector3,power:float,solid:bool):
+	events.append(["combo","SHATTER!",pos])
+	_vfx("shard",pos+Vector3.UP,Rules.SNOW,3 if solid else 1.8)
+	if not solid: return
+	for e in _near(pos,3.4):
+		var dist = pos.distance_to(e.pos)
+		if dist>0 and dist<3.4: _damage(e,power*14,pos)
 
 # Statuses and ground wear a boss down by at most 2% of its health a second.
 const BOSS_SAP = 0.02
@@ -663,13 +692,12 @@ func _damage(e,amount:float,from:Vector3,spell:=-1):
 	damage_dealt += maxf(0,minf(amount,e.hp))
 	e.hp -= amount
 	e.flash = 0.1
-	if e.type<Rules.BILL and e.wind<=0 and e.ice<=0:
+	if e.type<Rules.BILL and e.wind<=0 and e.cube<=0:
 		e.push = _flat(e.pos-from).normalized()*4/Rules.SIZE[e.type]
 
 # Resolve every link on the host. Each arc carries both endpoints so even
 # a lethal strike is visible after the victim disappears from a snapshot.
 func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
-	var shards := []
 	var soaked := false
 	var target = first
 	var start := muzzle
@@ -683,10 +711,6 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 		var hit:float = (Rules.POWER[Rules.SHOCK]+stats.get("ChargeDamage",0))*power*share
 		if target.get("charged",0)>game.elapsed: hit += stats.get("OverloadDamage",0)
 		target.charged = game.elapsed+2+stats.get("ChargeLinger",0)
-		if target.ice>0:
-			target.ice = 0.0
-			hit += (32 if caster.get("hero")==3 else 27)*power
-			shards.append(target.pos)
 		_damage(target,hit,start,Rules.SHOCK)
 		var amp := amps(stats,power)
 		var linked := ground.electrify(target.pos,0.5,share,amp,stats.get("ChargeLinger",0)*0.2)
@@ -700,7 +724,6 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 		target = _target(start,Rules.ARC_REACH,struck)
 		if not target: break
 	if soaked: events.append(["combo","HIGH VOLTAGE!",_center(first)])
-	_shatter(shards,_center(first),power)
 
 # An aimed bolt can also set off a puddle with nobody under the crosshair.
 func _shock_ground(caster,muzzle:Vector3,point:Vector3,power:float) -> bool:
@@ -725,7 +748,7 @@ func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:f
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
 		"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
-		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"hot":1.0}
+		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"hot":1.0}
 	ground.added(fields[id])
 	return fields[id]
 
@@ -821,7 +844,7 @@ func _collect(item,dt:float):
 # X/Z are signed 13-bit park coordinates at 1/16 m. Grounded enemies
 # and fields sample the same terrain on both peers.
 const STRIDE = [9,11,9,8]
-const STATUS = ["wet","oil","ice","toxic","burn","flash","shock"]
+const STATUS = ["wet","oil","ice","toxic","burn","flash","shock","cube"]
 
 func snapshot() -> Array:
 	var data = [kills,boss_name,boss_ratio,boss_id]
@@ -924,4 +947,5 @@ func apply_snapshot(data:Array):
 			fresh[id] = obj
 		group.clear()
 		group.merge(fresh)
+	ground.dirty = true
 	enemy_count = enemies.size()

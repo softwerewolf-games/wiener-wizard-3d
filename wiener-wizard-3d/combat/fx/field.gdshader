@@ -38,6 +38,13 @@ void fragment() {
 		if (gas) shade -= 0.09;
 		if (element==2.0) shade += 0.30 * smoothstep(0.46,0.81,detail);
 		vec3 ink = paint(element, shade, 0.0);
+		if (element==4.0) {
+			// Ice holds still. Straight-edged cells and white fracture lines.
+			vec2 a = abs(fract(world*0.31 + 0.22*texture(cloud, world*0.05).r) - 0.5);
+			float seam = min(abs(a.x-a.y), 0.5-max(a.x,a.y));
+			float crack = 1.0 - smoothstep(0.012, 0.03, seam);
+			ink = paint(element, 0.52 + 0.18*step(a.y,a.x) + 0.3*crack, 0.0);
+		}
 		if (live) {
 			// Two crossing contours of moving noise make branching current.
 			vec2 jitter = vec2(floor(clock*18.0)*0.37, 0.0);
