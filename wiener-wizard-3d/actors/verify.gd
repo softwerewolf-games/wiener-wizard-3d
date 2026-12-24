@@ -14,6 +14,14 @@ var second := 0.0
 var ramp_start := 0.0
 var edge := 0
 var sounds := []
+var glide := 0.0
+
+# Stand in for the director. Everything is ice while frozen is set.
+class Rink:
+	var ground = self
+	var frozen := false
+	func slick(_pos): return frozen
+var combat := Rink.new()
 
 func sound(cue: String) -> void:
 	sounds.append(cue)
@@ -143,7 +151,7 @@ func _physics_process(dt: float) -> bool:
 	if not player: return false
 	tick += 1
 	var cmd := {"move": Vector2.ZERO, "aim": Vector3.FORWARD, "jump": false, "dash": false,
-		"slide": false, "cast": false, "spell": 1}
+		"slide": false, "cast": 0}
 	if tick == 5:
 		player._camera_step(dt,0, player.global_position)
 		_test(player.camera.global_position.z < 2.28 and player.camera.global_position.z > 1.7,"wall avoids camera clipping")
@@ -157,17 +165,22 @@ func _physics_process(dt: float) -> bool:
 		button.pressed = true
 		button.button_index = JOY_BUTTON_RIGHT_SHOULDER
 		player._unhandled_input(button)
-		_test(not player.read_input(dt).has("spell"),"no manual slot input")
+		_test(player.read_input(dt).cast==2 and player.read_input(dt).cast==0,"gamepad aimed cast tap")
+		var click := InputEventMouseButton.new()
+		click.pressed = true
+		click.button_index = MOUSE_BUTTON_LEFT
+		player._unhandled_input(click)
+		_test(player.read_input(dt).cast==1 and player.read_input(dt).cast==0,"mouse aimed cast tap")
 		button.button_index = JOY_BUTTON_B
 		_test(not button.is_action_pressed("ui_cancel"),"gamepad dash does not trigger pause")
 		player._unhandled_input(button)
 		_test(player.read_input(dt).dash,"gamepad dash")
-		_test(not player.read_input(dt).has("cast"),"casting requires no input")
 		paused = true
+		player._unhandled_input(click)
 		key.keycode = KEY_SPACE
 		player._unhandled_input(key)
 		var idle: Dictionary = player.read_input(dt)
-		_test(not idle.jump and idle.aim == player.aim,"paused controls idle")
+		_test(not idle.jump and idle.cast==0 and idle.aim == player.aim,"paused controls idle")
 		paused = false
 	if tick in range(6,31):
 		cmd.move = Vector2.UP
@@ -233,22 +246,35 @@ func _physics_process(dt: float) -> bool:
 		player.position.y = -5
 	if tick == 215:
 		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.RADIUS-7)) < 0.1,"fall recovery")
+		player.position = Vector3(0,0.01,0)
+		player.velocity = Vector3.ZERO
+	if tick in range(216,250): cmd.move = Vector2.UP
+	if tick == 249: combat.frozen = true
+	if tick in range(250,262): cmd.move = Vector2.DOWN
+	if tick == 262: _test(player.velocity.z < -7,"ice keeps you moving the way you were going")
+	if tick in range(262,275): cmd.slide = true
+	if tick == 264: glide = player.velocity.length()
+	if tick == 275:
+		_test(player.sliding and player.velocity.length() > glide-0.4,"slides glide across ice")
+		combat.frozen = false
+	if tick == 300:
+		_test(absf(player.velocity.z) < 0.5,"dry ground stops you")
 		player.position = Vector3(0, 0.01, -20)
 		player.velocity = Vector3.ZERO
-	if tick == 225:
+	if tick == 310:
 		player.velocity = Vector3.FORWARD * 40
-	if tick in range(225,255):
+	if tick in range(310,340):
 		cmd.slide = true
 		cmd.move = Vector2.RIGHT
-	if tick == 255:
+	if tick == 340:
 		var flat := Vector3(player.velocity.x, 0, player.velocity.z)
 		_test(absf(flat.length() - 39.575) < 0.05, "half-second carve retains speed minus drag")
 		_test(absf(flat.angle_to(Vector3.FORWARD) - 0.95) < 0.01, "carve limits turn rate")
 		player.velocity = Vector3.FORWARD * 70
 		cmd.slide = true
-	if tick == 256:
+	if tick == 341:
 		_test(player.velocity.length() <= 62.01, "slide speed capped")
-	if tick == 257:
+	if tick == 342:
 		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)

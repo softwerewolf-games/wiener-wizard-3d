@@ -5,10 +5,13 @@ extends RefCounted
 const B = preload("spellbook.gd")
 const R = preload("rules.gd")
 const OBJECT = 32
+var tier := 1 # Of whichever spell is acting right now.
+var top:bool:
+	get: return tier>=5
+var ripeness := 0.0 # How long the Ferment being thrown has brewed, 0 to 1.
 var last_hit := {}
 var fermented := {}
 var retaliation := {}
-var blood := []
 func forget(id:int):
 	last_hit.erase(id)
 	fermented.erase(id)
@@ -19,15 +22,15 @@ func on_hurt(d,id:int,p):
 	if p.hp<=0 or not p.build.held.any(func(slot): return slot.x==B.BACKSPLASH): return
 	if d.game.elapsed<retaliation.get(id,0.0): return
 	retaliation[id] = d.game.elapsed+B.cooldown(B.BACKSPLASH,p.haste)
-	for i in 8:
-		var dir := Vector3.FORWARD.rotated(Vector3.UP,i*TAU/8)
+	for slot in p.build.held:
+		if slot.x==B.BACKSPLASH: tier = maxi(tier,slot.y)
+	var count := 16 if top else 8
+	for i in count:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP,i*TAU/count)
 		var shot = d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,p.power,id)
 		# Keep the classic grease contact path, including its flammable field.
 		if shot: shot.visual = B.BACKSPLASH
-
-func on_death(pos:Vector3,now:float):
-	if blood.size()>=32: blood.pop_front()
-	blood.append({"pos":pos,"until":now+12})
+	tier = 1
 
 func _heal(p,amount:float):
 	if p and p.hp>0: p.hp = minf(p.max_hp,p.hp+amount)
@@ -37,41 +40,50 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 	var damage := power*base
 	var player = d.game.players.get(id)
 	var stats = player.build.stats if player else {}
-	if e.ice>0 and school!="Frost":
-		e.ice = 0.0
-		damage += ((32 if player and player.get("hero")==3 else 27)+stats.get("ShatterDamage",0))*power
-		d._shatter([e.pos],e.pos,power)
+	damage = d.crack(e,damage,power,spell,player)
+	if spell==B.FROST_AURA and top and (e.cube>0 or e.cold>1.5):
+		damage += (22 if e.cube>0 else 11)*power
+		d._shatter(e.pos,power,e.cube>0)
+		d.thaw(e)
 	match school:
 		"Flame":
-			if e.oil>0:
-				damage *= 2
-				e.oil = 0.0
-			e.burn = 2.5
-			e.heat = 10*power+stats.get("BurnDamage",0)+(2 if d.game.players.has(id) and d.game.players[id].get("hero")==2 else 0)
+			d.scorch(e,power,d.burn_bonus(player))
 		"Frost":
-			e.ice = (3.2 if e.wet>0 else 1.65)*(1+stats.get("ChillPotency",0)*0.01)
-			e.burn = 0.0
+			d.chill(e,1.1 if B.SPELLS[spell].kind=="Aura" else (2.4 if spell==B.FROST_CONTROL else 1.9),stats)
 		"Storm":
-			if e.wet>0:
-				damage *= 3
-				e.wet = 0.0
-		"Sticky": e.oil = 4.0
-		"Tide": e.wet = 5.0+stats.get("SoakDuration",0)/60.0
+			var amp:float = d.amps(stats,power)
+			d.jolt(e,1.0,amp,d.Ground.CHARGE_TIME*0.9)
+			d.ground.electrify(e.pos,0.5,1.0,amp,stats.get("ChargeLinger",0)*0.2)
+		"Sticky":
+			e.goo = maxf(e.goo,4.0)
+			if spell==B.FRYER: e.oil = maxf(e.oil,4.0)
+			if top and spell in [B.FRYER,B.STICKY_BOUNCE]: e.stuck = maxf(e.stuck,0.35 if spell==B.FRYER else 1.0)
+		"Tide":
+			e.burn = 0.0
+			e.oil = 0.0
+			e.wet = 5.0+stats.get("SoakDuration",0)/60.0
 		"Rot":
 			e.toxic = 3.0
 			e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
+			if spell==B.ROT_AURA and top: e.venom *= 2
 		"Gristle":
 			if spell in [B.GRISTLE_AURA,B.GRISTLE_ON_HIT,B.GRISTLE_SWEEP]:
-				_heal(d.game.players.get(id),1)
+				var double:bool = top and player and (spell==B.GRISTLE_ON_HIT or (spell==B.GRISTLE_AURA and player.hp*2<player.max_hp))
+				_heal(player,2 if double else 1)
 	if spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.STICKY_CONTROL]:
 		e.stuck = 2.5 if spell==B.STICKY_CONTROL else 1.3
 		if d.game.players.has(id): e.stuck *= 1+d.game.players[id].build.stats.get("Cling",0)*0.01
 	d._damage(e,damage,from,spell)
-	if spell==B.STICKY_THRUST: e.push *= -4
+	if spell==B.STICKY_THRUST: e.push *= -8 if top else -4
+	if spell==B.SKEWER and top: e.push *= 3
 	if spell==B.CLEAVE: e.push *= 3
 
 func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) -> int:
-	if B.SPELLS[spell].schools[0]=="Flame": d.ignite_grease(at,radius,power)
+	if B.SPELLS[spell].schools[0]=="Flame": d.ground.burn_area(at,radius,power)
+	if B.SPELLS[spell].schools[0]=="Frost": d.ground.chill_area(at,radius)
+	if B.SPELLS[spell].schools[0]=="Storm":
+		var owner = d.game.players.get(id)
+		d.ground.electrify(at,radius*0.5,1.0,d.amps(owner.build.stats if owner else {},power))
 	d._vfx("blast",at,B.SPELLS[spell].style,radius,Vector3.ZERO,spell)
 	var hits := 0
 	for e in d.enemies.values():
@@ -83,6 +95,9 @@ func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) ->
 func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 	var kind = B.SPELLS[spell].kind
 	var reach := 24.0 if kind=="Beam" else (5.5 if kind=="Sweep" else 8.0)
+	if top:
+		if kind=="Beam": reach *= 1.5
+		if spell==B.SKEWER: reach *= 2
 	var end := origin+dir*reach
 	var style = B.SPELLS[spell].style
 	var caster = d.game.players.get(id)
@@ -91,15 +106,32 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 		d._vfx("sweep",origin,style,reach,end,spell)
 	else:
 		d._vfx("ray",source,style,1.0,end,spell)
+	if kind=="Beam":
+		# Beams work on whatever lies under them.
+		var step := reach/8.0
+		for i in range(1,9):
+			var spot := origin+dir*step*i
+			spot.y = d._height(spot)
+			if spell==B.FLAME_BEAM: d.ground.burn_area(spot,0.8,power)
+			elif i==8: d.ground.electrify(spot,1.0,1.0,d.amps(caster.build.stats if caster else {},power))
+	if spell==B.FLAME_SWEEP and top:
+		for i in range(-2,3):
+			d.ground.pour(R.INFERNO,origin+d._flat(dir).normalized().rotated(Vector3.UP,i*0.5)*reach*0.7,1.2,power,2.5)
 	for e in d.enemies.values():
 		if e.hp<=0: continue
 		var center:Vector3 = d._center(e)
 		if kind=="Sweep":
-			if center.distance_to(origin)>reach or dir.dot(origin.direction_to(center))<0.45: continue
+			var facing := dir.dot(origin.direction_to(center))
+			# From tier 2 the swing covers both flanks. A top Cleave goes all the way round.
+			if tier>=2: facing = absf(facing)
+			if center.distance_to(origin)>reach or (facing<0.45 and not (top and spell==B.CLEAVE)): continue
 		elif center.distance_to(Geometry3D.get_closest_point_to_segment(center,origin,end))>0.7+R.SIZE[e.type]*0.6:
 			continue
-		if spell in [B.FLAME_SWEEP,B.FLAME_BEAM]: d.ignite_grease(center,1.0,power)
+		if spell==B.FROST_SWEEP: d.ground.chill_area(center,1.0)
+		if spell in [B.FLAME_SWEEP,B.FLAME_BEAM]: d.ground.burn_area(center,1.0,power)
 		_hit(d,id,spell,e,origin,power,10 if kind=="Beam" else 29)
+		if top and spell==B.FROST_SWEEP and dir.dot(origin.direction_to(center))>0.8: _hit(d,id,spell,e,origin,power,29)
+		if top and spell==B.GRISTLE_SWEEP and e.hp<=0: d.ground._drop(R.BLOOD,e.pos,1.9,1.0,12.0)
 
 func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-1) -> bool:
 	var shot = d._shoot(B.SPELLS[spell].style,origin,dir*36,power,id)
@@ -107,83 +139,124 @@ func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-
 	shot.spell = spell
 	shot.hit = {}
 	shot.secondary = ignore>=0
+	if spell==B.FERMENT: shot.ripe = ripeness
 	if ignore>=0: shot.hit[ignore] = true
 	if spell==B.DISCUS: shot.life = 1.4
 	return true
 
-func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float) -> bool:
+func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,point=null) -> bool:
 	var entry = B.SPELLS[spell]
 	var now:float = d.game.elapsed
-	var at:Vector3 = d._center(target) if target else origin+dir*6
+	var at:Vector3 = d._center(target) if target else (point if point!=null else origin+dir*6)
 	match entry.kind:
 		"Thorns": return false # Triggered by actual damage, even between casts.
 		"Sweep","Thrust": _line(d,id,spell,origin,dir,power)
 		"Aura": _area(d,id,spell,origin,4.6,power,8)
 		"Control","Strike":
 			if spell==B.FROST_CONTROL:
-				return _area(d,id,spell,origin,8,power,0)>0
-			if not target: return false
+				if _area(d,id,spell,origin,8,power,0)==0: return false
+				if top: d.ground.pour(R.ICE,p.position,5.0,power,5.0)
+				return true
+			if not target and point==null: return false
 			var start:Vector3 = origin if spell==B.STICKY_CONTROL else at+Vector3.UP*12
 			d._vfx("ray",start,entry.style,1.5,at,spell)
-			_area(d,id,spell,at,5,power,42 if entry.kind=="Strike" else 5)
+			_area(d,id,spell,at,7 if top and spell in [B.STICKY_CONTROL,B.FROST_STRIKE] else 5,power,42 if entry.kind=="Strike" else 5)
+			if top:
+				match spell:
+					B.KINETIC_STRIKE:
+						for side in [-1,1]:
+							var beside:Vector3 = at+d._flat(dir).normalized()*9*side
+							d._vfx("ray",beside+Vector3.UP*12,entry.style,1.5,beside,spell)
+							_area(d,id,spell,beside,5,power,42)
+					B.FROST_STRIKE: d.ground.pour(R.ICE,at,4.5,power,5.0)
+					B.STORM_STRIKE:
+						for e in d.enemies.values():
+							if e.hp<=0 or e.wet<=0: continue
+							d._damage(e,18*power,e.pos,spell)
+							d.jolt(e,1.0,d.amps(p.build.stats,power),0.25)
 		"Trail","Pour":
 			if spell==B.SQUEEZE_BOTTLE:
 				var behind:Vector3 = p.position-d._flat(dir).normalized()*1.3
-				var trail = d._make_field(R.GREASE,behind,power,0,1.85,4.2)
-				if trail: d._vfx("pour",origin,entry.style,trail.radius,trail.pos,spell)
+				d.ground.pour(R.SYRUP,behind,1.7+0.15*tier,power,4.2)
+				d._vfx("pour",origin,entry.style,1.85,behind,spell)
 			else:
-				var pool = d._field(R.INFERNO,at,power)
-				if pool: d._vfx("pour",origin,entry.style,pool.radius,pool.pos,spell)
+				var spread := 4.4 if top else 2.7+0.2*tier
+				d.ground.pour(R.LAVA,at,spread,power,4.5+0.5*tier)
+				d._vfx("pour",origin,entry.style,spread,at,spell)
 		"Orbit","Beam","Trap","Summon","Deployable","Drift":
-			if entry.kind in ["Orbit","Summon"]:
-				for active in d.fields.values():
-					if active.type==OBJECT+spell and active.owner==id: return false
+			var mine:Array = d.fields.values().filter(func(f): return f.type==OBJECT+spell and f.owner==id and not f.has("fused"))
+			var room:int = {"Summon":2 if top else 1,"Deployable":3,"Trap":4}.get(entry.kind,1)
+			if spell==B.NECROMANCY: room = mini(5,1+tier)
+			if mine.size()>=room:
+				if entry.kind in ["Orbit","Summon"]: return false
+				d.fields.erase(mine[0].id) # The oldest device makes room.
 			var pos:Vector3 = p.position
 			if spell==B.NECROMANCY:
 				var pool = null
-				for stain in blood:
-					if stain.until>now and stain.pos.distance_to(pos)<14:
+				var best := INF
+				for stain in d.ground.around(pos,14):
+					var gap:float = stain.pos.distance_squared_to(pos)
+					if stain.type==R.BLOOD and gap<best:
+						best = gap
 						pool = stain
-						break
 				if not pool: return false
 				pos = pool.pos
-				blood.erase(pool)
+				d.ground.remove(pool)
 			elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
 				pos = d._flat(pos+dir*3).limit_length(d.Grounds.RIM)
 			elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
 			var life := 7.0
 			if entry.kind=="Beam": life = 0.85
-			if entry.kind=="Drift": life = 3.0
+			if entry.kind=="Drift": life = 4.0 if top else 3.0
+			if entry.kind=="Trap": life = 12.0
+			if entry.kind=="Deployable": life = 30.0 if top else 6.0+2*tier
+			if entry.kind=="Summon": life = 6.0+tier
 			var obj = d._make_field(OBJECT+spell,pos,power,0,4.0,life)
 			if not obj: return false
 			if entry.kind=="Summon": d.record("raised")
 			obj.life *= 1+p.build.stats.get("Duration",0)*0.01
 			obj.owner = id
 			obj.dir = dir
+			obj.cargo = -1
+			obj.stock = 0.0
+			obj.lit = false
 		"Volley":
-			for i in range(-2,3):
-				_launch(d,id,spell,origin,dir.rotated(Vector3.UP,i*0.14),power)
+			var count := 16 if top else 4+tier
+			var half := minf(0.6,0.07*(count-1))
+			for i in count: _launch(d,id,spell,origin,dir.rotated(Vector3.UP,lerpf(-half,half,i/(count-1.0))),power)
 		_:
 			match spell:
 				B.ROLLER:
 					var speed:float = d._flat(p.velocity).length()
 					if speed<0.1: return false
 					power *= 1+speed/10
-				B.KILL_STREAK: power *= 1+mini(40,d.kills-last_hit.get(id,0))*0.05
+				# A top tier streak counts the whole run and survives a hit.
+				B.KILL_STREAK: power *= 1+(mini(200,d.kills)*0.015 if top else mini(40,d.kills-last_hit.get(id,0))*0.05)
 				B.BLOOD_PRICE:
-					if p.hp<=5 or not target: return false
+					if (p.hp<=5 and not _free(p)) or not target: return false
 				B.FERMENT:
 					var age:float = now-fermented.get(id,0.0)
 					if age<2 or not target or origin.distance_to(at)>14: return false
 					power *= 1+minf(age,10)*0.25
+					ripeness = minf(age,10)*0.1
 			if not _launch(d,id,spell,origin,dir,power): return false
-			if spell==B.BLOOD_PRICE: p.hp -= 4
+			if spell==B.FERMENT and top and ripeness>=1:
+				for i in [-2,-1,1,2]: _launch(d,id,spell,origin,dir.rotated(Vector3.UP,i*0.25),power)
+			if spell==B.ROLLER and top and target:
+				var other = d._target(origin,d.TARGET_RANGE,{target.id:true})
+				if other: _launch(d,id,spell,origin,origin.direction_to(d._center(other)),power)
+			if spell==B.BLOOD_PRICE and not _free(p): p.hp -= 4
 			if spell==B.FERMENT: fermented[id] = now
 			if d.twin and spell!=B.BLOOD_PRICE:
 				_launch(d,id,spell,origin,dir.rotated(Vector3.UP,0.16),power*0.61)
 	return true
 
+# Blood Price is free at the top tier while badly hurt.
+func _free(p) -> bool:
+	return top and p.hp*2<p.max_hp
+
 func redirect(d,s,dt:float):
+	_scoop(d,s,dt)
 	var p = d.game.players.get(s.caster)
 	if not p:
 		s.life = 0.0
@@ -195,6 +268,21 @@ func redirect(d,s,dt:float):
 		s.vel = s.pos.direction_to(home)*36
 		if s.pos.distance_to(home)<0.8: s.life = 0.0
 
+# The croissant wets itself in one puddle and trails it across dry ground.
+func _scoop(d,s,dt:float):
+	if s.pos.y-d._height(s.pos)>2.2: return
+	var type:int = d.ground.drink(s.pos,0,0.3) if s.get("stock",0.0)<3 else -1
+	if type>=0:
+		if type!=s.get("cargo",-1): s.stock = 0.0
+		s.cargo = type
+		s.stock = s.get("stock",0.0)+0.5
+	elif s.get("stock",0.0)>0:
+		s.beat = s.get("beat",0.0)-dt
+		if s.beat>0: return
+		s.beat = 0.06
+		s.stock -= 0.5
+		d.ground.pour(s.cargo,s.pos,1.2,s.power,2.5)
+
 # Return true when the shot has finished. Hits use the director's swept test.
 func contact(d,s,victim) -> bool:
 	var spell:int = s.spell
@@ -202,16 +290,53 @@ func contact(d,s,victim) -> bool:
 	var pos:Vector3 = s.pos
 	var id:int = s.caster
 	if spell==B.BUSTED_KEG:
-		d._make_field(R.WATER,pos,s.power,0,5.5,8)
+		d.ground.pour(R.WATER,pos,3.6,s.power,3.0)
+		d.ground.seep(R.WATER,pos,5.0+0.3*tier,60.0 if top else 6.0+2*tier,s.power)
 		d._vfx("blast",pos,R.WATER,5.5,Vector3.ZERO,spell)
 		return true
 	if entry.kind=="Explosive" or spell in [B.KILL_STREAK,B.BLOOD_PRICE,B.FERMENT]:
 		var bomb:bool = entry.kind=="Explosive"
 		var count := _area(d,id,spell,pos,5 if bomb else 2.5,s.power,36 if bomb or spell==B.BLOOD_PRICE else 18)
-		if spell==B.FLAME_BOMB: d._field(R.INFERNO,pos,s.power)
+		match spell:
+			B.FLAME_BOMB:
+				# Lay grease and light the middle, so the rest catches from there.
+				d.ground.pour(R.GREASE,pos,3.5,s.power,4.0)
+				d.ground.burn_area(pos,1.2,s.power)
+				if top:
+					for i in 3:
+						var site:Vector3 = pos+Vector3.RIGHT.rotated(Vector3.UP,i*TAU/3)*6.5
+						d.ground.pour(R.GREASE,site,2.4,s.power,4.0)
+						_area(d,id,spell,site,3.5,s.power,20)
+			B.FROST_BOMB:
+				if top:
+					for e in d._near(pos,5): if e.pos.distance_to(pos)<5: d.chill(e,4.3)
+			B.STORM_BOMB:
+				if top: d.ground.electrify(pos,4.0,1.0,d.amps({},s.power),0.8)
+			B.ROT_BOMB:
+				d.ground.pour(R.GAS,pos,3.4,s.power,3.5)
+				if top:
+					var close := {}
+					for e in d._near(pos,6): if e.pos.distance_to(pos)<6: close[e.id] = true
+					var second = d._target(pos,16.0,close)
+					if second:
+						_area(d,id,spell,second.pos,5,s.power,36)
+						d.ground.pour(R.GAS,second.pos,3.4,s.power,3.5)
+			B.FERMENT:
+				d.ground.pour(R.ACID,pos,1.4+1.4*s.ripe,1.0,2.5+3*s.ripe)
 		if spell==B.BLOOD_PRICE and count>0: _heal(d.game.players.get(id),3)
 		return true
-	if entry.schools[0]=="Flame": d.ignite_grease(pos,1.0,s.power)
+	if entry.schools[0]=="Flame": d.ground.burn_area(pos,1.0,s.power)
+	if entry.schools[0]=="Frost": d.ground.chill_area(pos,1.0)
+	match spell:
+		B.STONE_SHOT:
+			if top:
+				_area(d,id,spell,pos,3.6,s.power,40)
+				return true
+		B.ROT_RANGED: d.ground.pour(R.ACID,pos,2.4 if top else 1.6,s.power,3.0)
+		B.GRISTLE_ON_HIT: if not s.secondary: d.ground.pour(R.BLOOD,pos,1.9,1.0,12.0)
+		B.FLAME_ON_HIT: if top and s.secondary: d.ground.pour(R.INFERNO,pos,1.2,s.power,2.5)
+		B.SENTRY:
+			if s.get("cargo",-1)>=0: d.ground.pour(s.cargo,pos,1.5+0.15*tier,s.power,3.0)
 	if not victim:
 		d._vfx("blast",pos,s.type,0.65,Vector3.ZERO,spell)
 		return true
@@ -219,18 +344,32 @@ func contact(d,s,victim) -> bool:
 	_hit(d,id,spell,victim,pos-s.vel*0.05,s.power,28 if spell==B.STONE_SHOT else 17)
 	d._vfx("blast",pos,s.type,1.1,Vector3.ZERO,spell)
 	match entry.kind:
-		"Pierce","Boomerang": return false
+		"Boomerang": return false
+		"Pierce":
+			if spell==B.FROST_PIERCE and (top or s.hit.size()%3==0): d.chill(victim,3.0)
+			if spell==B.STORM_PIERCE and top:
+				for e in d._near(victim.pos,6):
+					if e!=victim and e.hp>0 and e.shock>0 and e.pos.distance_to(victim.pos)<6: d._damage(e,8*s.power,victim.pos,spell)
+			if spell==B.KINETIC_PIERCE and top: return false
+			return s.hit.size()>=4+2*tier
 		"Bounce":
-			if spell==B.TIDE_BOUNCE: d._field(R.WATER,pos,s.power)
+			if spell==B.TIDE_BOUNCE: d.ground.pour(R.WATER,pos,4.2 if top else 2.6,s.power,4.2)
+			# A top Pinball comes back for bodies it has already struck.
+			s.hops = s.get("hops",0)+1
+			if spell==B.RICOCHET and top:
+				s.hit = {victim.id:true}
+				s.power = minf(s.power*1.08,12.0)
 			var next = d._target(pos,9.0,s.hit)
-			if not next or s.hit.size()>=4: return true
+			if not next or s.hops>=(24 if spell==B.RICOCHET and top else 3+tier): return true
 			s.vel = pos.direction_to(d._center(next))*36
 			s.life = 0.5
 			return false
 		"OnHit":
 			if not s.secondary:
-				for i in 4:
-					var dir := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/4)
+				var count := 4
+				if top and spell!=B.GRISTLE_ON_HIT: count = 6 if spell==B.FLAME_ON_HIT else 8
+				for i in count:
+					var dir := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/count)
 					_launch(d,id,spell,pos,dir,s.power*0.7,victim.id)
 	return true
 
@@ -272,27 +411,54 @@ func step(d,f,dt:float):
 		"Trap":
 			f.tick = 0.1
 			if d._target(center,2.4):
-				_area(d,id,spell,center,f.radius,f.power,32)
+				if spell==B.FLAME_TRAP and top: d.ground.pour(R.GREASE,center,3.2,f.power,4.0)
+				_area(d,id,spell,center,f.radius*(1.5 if top and spell!=B.FLAME_TRAP else 1.0),f.power,32)
 				d.fields.erase(f.id)
 		"Drift":
 			f.tick = 0.15
+			_grind(d,f)
 			for e in d.enemies.values():
 				if e.hp>0 and e.pos.distance_to(f.pos)<6:
 					_hit(d,id,spell,e,f.pos,f.power,4)
-					if e.type<R.BILL: e.push = e.pos.direction_to(f.pos)*12
-			for pool in d.fields.values():
-				if pool.type in [R.GREASE,R.WATER,R.GAS,R.INFERNO] and pool.pos.distance_to(f.pos)<6:
-					pool.pos = pool.pos.move_toward(f.pos,0.75)
-					pool.pos.y = d._height(pool.pos)
+					if e.type<R.BILL: e.push = e.pos.direction_to(f.pos)*(17 if top else 12)
+					if f.cargo>=0 and f.stock>0: d.ground._touch({"type":f.cargo,"power":f.power,"hot":1.0,"cold":INF,"life":1.0},e)
+					if f.lit: d.scorch(e,f.power)
+			if f.life<=0.16:
+				if f.stock>0: d.ground.pour(f.cargo,f.pos,2.6,f.power,4.0)
+				if f.lit: d.ground.burn_area(f.pos,3.0,f.power)
 		_:
 			if spell in [B.FLAME_DEPLOYABLE,B.FROST_DEPLOYABLE,B.NECROMANCY]:
 				_area(d,id,spell,center,2.3 if spell==B.NECROMANCY else f.radius,f.power,13)
+				if top and spell==B.FROST_DEPLOYABLE:
+					for e in d._near(f.pos,3.0): if e.pos.distance_to(f.pos)<3.0: d.chill(e,2.4)
+				if top and spell==B.FLAME_DEPLOYABLE:
+					var mark = d._target(center,22.0)
+					if mark: _launch(d,id,spell,center,d._lead(center,mark),f.power)
 			elif spell==B.GRISTLE_TANK:
 				f.tick = 0.16
 				for e in d.enemies.values():
 					if e.type<R.BILL and e.pos.distance_to(f.pos)<7:
 						e.push = e.pos.direction_to(f.pos)*11
 			else:
-				f.tick = 0.75
+				f.tick = 0.38 if top and spell==B.FLAME_RANGED else 0.75
 				var target = d._target(center,22.0)
-				if target: _launch(d,id,spell,center,d._lead(center,target),f.power)
+				if not target or not _launch(d,id,spell,center,d._lead(center,target),f.power): return
+				if spell==B.SENTRY:
+					# The cart draws its sauce from the puddle it stands in.
+					var sauce:int = d.ground.drink(f.pos,0.6,0.4)
+					if sauce>=0: d.shots.values().back().cargo = sauce
+
+# Meat Grinder drinks the ground it crosses and flings it back out.
+func _grind(d,f):
+	var type:int = d.ground.drink(f.pos,0.5,0.6)
+	if type in [R.INFERNO,R.LAVA]: f.lit = true
+	elif type in d.Ground.WET: f.lit = false
+	if type>=0 and type!=R.INFERNO and f.stock<8:
+		if type!=f.cargo: f.stock = 0.0
+		f.cargo = type
+		f.stock += 1.0
+	if f.stock>0:
+		f.stock -= 0.5
+		f.face = wrapf(f.face+2.4,-PI,PI)
+		d.ground.pour(f.cargo,f.pos+Vector3.RIGHT.rotated(Vector3.UP,f.face)*4.5,1.2,f.power,3.0)
+	if f.lit: d.ground.burn_area(f.pos,3.5,f.power)

@@ -45,7 +45,7 @@ func start_run(style, _ip = ""):
 func _initialize():
 	for id in order:
 		players[id] = {"hp":84.0 if id!=3 else 0.0,"max_hp":130.0,"haste":1.0,"level":13,"xp":25,
-			"revive":0.4,"build":{"held":[Vector2i(0,1)],"tray":0,"tickets":42,"loot":[],"stats":{}}}
+			"revive":0.4,"build":{"held":[Vector2i(0,1)],"aimed":[0,-1],"tray":0,"tickets":42,"loot":[],"stats":{}}}
 	call_deferred("_exercise")
 
 func _frame(state, buttons):
@@ -79,7 +79,21 @@ func _mouse(point:Vector2,down:bool):
 	event.pressed = down
 	ui._input(event)
 
+func _check_icon(id: String):
+	var path := "res://ui/mobile/icons/" + id + ".png"
+	var icon := Image.new()
+	assert(icon.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK, path)
+	assert(icon.get_size() == Vector2i(128, 128), path)
+	# The old text placeholders filled the entire square.
+	assert(icon.detect_alpha() != Image.ALPHA_NONE and icon.get_used_rect().has_area(), path)
+
 func _exercise():
+	for spell in UI.Board.Book.SPELLS:
+		_check_icon("spells/" + spell.id)
+	for item in UI.Board.ITEM_ART:
+		_check_icon("items/" + item)
+	for key in UI.Board.Build.PERKS:
+		_check_icon("perks/" + key.to_snake_case())
 	root.size = Vector2i(1280,720)
 	if "--scene" in OS.get_cmdline_user_args():
 		await _scene_check()
@@ -144,7 +158,7 @@ func _exercise():
 	ui.focus = 0
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	assert(ui.focus==1)
-	await _frame("pause",3)
+	await _frame("pause",4)
 	_press(KEY_ENTER)
 	await _frame("guide",1)
 	_press(KEY_ESCAPE)
@@ -188,7 +202,7 @@ func _exercise():
 	await _frame("lobby",3)
 	mode = "playing"
 	paused = true
-	await _frame("pause",5)
+	await _frame("pause",6)
 	root.size = Vector2i(1440,810)
 	ui._resize_board()
 	var resume_point:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
@@ -221,11 +235,25 @@ func _scene_check():
 	scene.combat.wave_ticks = 1
 	await _frame("upgrade",4)
 	_press(KEY_1)
-	await _frame("shop",10)
+	var build = scene.players[1].build
+	await _frame("shop",11)
+	ui._activate("shop_aim_0")
+	assert(build.aimed==[0,-1])
+	build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,1)]
+	build.aimed = [0,3]
+	scene._show_build(1)
+	await _frame("shop",21) # Master spells have no sell button.
 	scene.trade("close")
 	await _frame("playing",0)
 	scene.paused = true
-	await _frame("pause",3)
+	await _frame("pause",9)
+	ui._activate("shop_aim_3")
+	assert(build.aimed==[0,-1] and scene.paused)
+	scene.paused = false
+	ui._sync()
+	build.held[1] = Vector2i(6,2)
+	scene.paused = true
+	await _frame("pause",8) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()

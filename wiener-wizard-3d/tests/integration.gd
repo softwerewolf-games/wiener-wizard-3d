@@ -96,10 +96,18 @@ func _check_run():
 	game.trade("buy",2)
 	check(p.build.loot==[7] and p.max_hp==health+14 and p.build.tickets==79,"item purchase")
 	p.build.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,1),Vector2i(3,1),Vector2i(4,1),Vector2i(5,1)]
+	game.trade("aim",3)
+	game.trade("aim",1)
+	check(p.build.aimed==[3,1] and game.market.aimed==[3,1],"aim two spells from the shop")
 	game.trade("fuse",0)
+	check(p.build.held[p.build.aimed[0]]==Vector2i(3,1) and p.build.held[p.build.aimed[1]]==Vector2i(-1,5),"fusion keeps both aimed buttons")
 	check(p.build.held.size()==5 and p.build.held.has(Vector2i(-1,5)),"master recipe frees a slot")
 	game.trade("close")
 	check(game.combat.wave==2 and not game.market,"wave resumes")
+	game.paused = true
+	game.trade("aim",p.build.aimed[1])
+	check(p.build.aimed[1]==-1 and game.paused and not game.market,"switch to automatic from the pause menu")
+	game.paused = false
 	var tray = p.build.tray
 	var face = p.build.face_value(p.ranks)
 	p.build.collect(4,p.ranks)

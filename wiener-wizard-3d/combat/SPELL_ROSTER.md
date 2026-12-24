@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Shop between waves. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. Shop between waves. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -18,7 +18,7 @@ Spells cast automatically with independent cooldowns. Shop between waves. The ca
 
 Each level offers four distinct stat upgrades at the wave break. Roll Standard, Deluxe and Premium at 60%, 30% and 10%. The four shop slots draw from active spells (38%) and 27 passive items (62%), weighted by loadout affinity and recent offers. A full spell tray can redirect draws toward items. Locks survive rerolls and wave changes. A purchased slot stays empty until the next wave break. Chests grant three special squad powers.
 
-Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. A fused slot fires both ingredients together on the longer cooldown.
+Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
 
 | Master | Ingredients |
 |---|---|
@@ -32,7 +32,7 @@ Two matching copies of the same tier merge automatically up to tier 5. Each tier
 ## Conditional spells
 
 - Backsplash fires when you take damage while equipped. Roller Grill requires movement and gains power with speed.
-- Blood Sausage consumes a death within 14 metres from the last 12 seconds. Beefcake draws ordinary enemies toward itself.
+- Blood Sausage consumes a blood puddle within 14 metres. Beefcake draws ordinary enemies toward itself.
 - Blood Price requires at least 6 HP. It spends 4 HP and returns 3 on a hit. Hot Streak counts team kills since you took damage.
 - Ferment needs two seconds between casts and a target within 14 metres. Its damage grows for up to ten seconds.
 
@@ -48,11 +48,13 @@ The five Heat levels and 19 permanent prizes use mobile token payouts, base pric
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
-[Arsenal](arsenal.gd) implements the new spells on the host. Ground pools stand in for simulated fluids. Recent kills supply blood, grease represents syrup, and molten cheese uses burning ground. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
+[Arsenal](arsenal.gd) implements the new spells on the host. [Ground](ground.gd) keeps liquids as small linked puddles that react with the ones they touch. Kills leave blood puddles, Squeeze Bottle pours syrup, sticky spells gum enemies up without oiling them, and Nacho Pump pours molten cheese. Every shot and construct carries the tier it was cast at, so tier 5 effects apply when it lands. Deployables stack to three and traps to four before the oldest gives way. Springs from Busted Keg and tier 5 Fryer Grease stop at the end of a wave. Allies are temporary constructs with simple movement and no independent health. Onion Rings creates a temporary orbit. Auras pulse on cast.
 
 ## Spell effects
 
 [Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks according to the spell's action and school. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies bloom and color grading below the HUD. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
+
+Statuses are painted on the body by [status.gdshaderinc](fx/status.gdshaderinc). The crowd shader and the [wizard overlay](fx/coat.gdshader) share it, and `SpellFx.mask` picks the layers. The film shows at any range. Flames, drips, gum and arcs are extra stamps within 32 metres, capped at about 420 a frame. Each frozen body adds one instance of the [ice block](crowd/ice.gdshader), and pieces of broken blocks use the same batch. To see them all together, run [reactions.gd](../tests/reactions.gd) with the `status` scene. Gum replicates in the top bit of the wind-up byte, which a leap in flight still uses for its height.
 
 Use matching host and client builds. A shot still takes 11 bytes, but its six-bit tag now identifies the spell. The two sweeps at indices 6 and 7 never fire projectiles, leaving those values for hostile missiles. Transient effects can carry a sixth field with the spell ID. Backsplash still uses grease for gameplay.
 

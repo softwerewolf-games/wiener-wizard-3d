@@ -30,6 +30,7 @@ func setup(source):
 	add_child(familiars)
 	add_child(spell_fx)
 	spell_fx.setup(source.MAX_SHOTS,source.MAX_FIELDS)
+	crowd.dress(spell_fx.kit.noise)
 	var sphere = SphereMesh.new()
 	sphere.radial_segments = 10
 	sphere.rings = 6
@@ -52,7 +53,7 @@ func setup(source):
 	capsule.rings = 4
 	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new(),capsule]
 	var cap:int = source.MAX_MOBS
-	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152,cap+source.MAX_FIELDS]
+	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152,cap+64]
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
@@ -111,8 +112,15 @@ func _construct(f):
 	match entry.kind:
 		"Beam": return # The pulses themselves use the FX ribbon batch.
 		"Orbit":
-			_ring(pos,0.62,SUN)
-			_ring(pos,0.47,WHITE)
+			var size:float = f.radius/4.0
+			if size!=1: pos.y += 0.9 # Fused rings travel at ground height.
+			_ring(pos,0.62*size,SUN)
+			_ring(pos,0.47*size,WHITE)
+		"Bounce":
+			pos.y += f.radius*0.6+absf(sin(clock*9+f.id))*0.5
+			_part(BALL,pos,Vector3.ONE*f.radius*1.3,R.HUE[R.GLOB])
+			for tilt in [0.6,-0.6]:
+				_part(RING,pos,Vector3(f.radius*0.68,0.68,f.radius*0.68),WHITE,Basis(Vector3(cos(clock*5),0,sin(clock*5)),PI/2+tilt))
 		"Trap":
 			_ring(pos,1.8,color)
 			for i in 8:
@@ -122,7 +130,7 @@ func _construct(f):
 			_part(DISC,pos+Vector3.UP,Vector3(1.45,0.35,1.45),color)
 			_ring(pos,f.radius,color)
 		"Summon":
-			var scale := 1.65 if spell==Book.GRISTLE_TANK else 1.0
+			var scale:float = 1.65 if spell==Book.GRISTLE_TANK else f.radius/4.0
 			pos.y += scale*(0.9+sin(clock*5+f.id)*0.14)
 			_part(CAPSULE,pos,Vector3.ONE*scale,color)
 			_ring(pos-Vector3.UP*scale*0.45,0.81*scale,MINT)
@@ -144,15 +152,28 @@ func draw_frame(dt:float):
 			if director.enemies.has(id): continue
 			levels.erase(id)
 			climbs.erase(id)
-	crowd.finish()
+	crowd.finish(clock,dt)
 	frame = Transform3D.IDENTITY
 	familiars.draw_frame(director,dt)
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
 		elif f.type==R.FIRE_WAVE:
 			frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
-			_wave(f.radius,true)
+			_wall(f.radius)
 			frame = Transform3D.IDENTITY
+		elif f.type==R.MARK:
+			frame = Transform3D(director.Grounds.tilt(f.pos,director._height),f.pos)
+			_ring(Vector3.UP*0.1,R.LEAP_BLAST,WHITE if f.radius>R.LEAP_BLAST*0.8 else RED)
+			_ring(Vector3.UP*0.1,f.radius,SUN)
+			frame = Transform3D.IDENTITY
+	for id in director.game.players:
+		var p = director.game.players[id]
+		var ail = p.get("ail")
+		var at:Vector3 = p.shown(Engine.get_physics_interpolation_fraction()) if p is Node3D else p.position
+		var body := {"pos":at,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
+		if ail: spell_fx.status(body,0.8)
+		# The costume alone. Dash sparks and the landing ring are also children of the wizard.
+		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
 	for s in director.shots.values():
 		if s.type>R.GAS: _missile(s)
@@ -179,14 +200,14 @@ func _enemy(e):
 	frame = Transform3D(pivot,e.pos)
 	if e.wind>0: _warning(e)
 	frame.basis = pivot.scaled_local(Vector3.ONE*R.SIZE[t])
-	_status(e,e.ice>0)
+	_status(e,e.cube>0)
 
 func _status(e,frozen:bool):
 	if frozen:
 		for i in 4:
-			var loc = Vector3(0.48,0.43,0).rotated(Vector3.UP,i*PI*0.5)
-			_part(SPIKE,loc,Vector3(0.5,1.4,0.48),R.HUE[R.SNOW])
-	if e.burn>0 or e.toxic>0 or e.wet>0 or e.oil>0: spell_fx.status(e,R.SIZE[e.type])
+			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
+			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
+	if spell_fx.mask(e) or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
 	var world := frame*point
@@ -215,30 +236,35 @@ func _warning(e):
 				var point = ground+Vector3.FORWARD*reach*progress
 				_path(point,point+Vector3(sign_x*width,0,1.1),0.17,SUN)
 		R.WAVE:
-			_wave(3.0+progress*3.0,false)
-			for direction in [-1,1]:
-				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.GAP*direction)*18,0.16,MINT)
+			# The sheet rises behind him and rolls the way he faces.
+			var back:Vector3 = ground+Vector3.BACK*R.WALL_BEHIND
+			_path(back+Vector3.LEFT*R.WALL*progress,back+Vector3.RIGHT*R.WALL*progress,0.2,c)
+			for side in [-12,0,12]:
+				var tip:Vector3 = back+Vector3(side,0,-3-5*progress)
+				_path(back+Vector3.RIGHT*side,tip,0.12,SUN)
 		R.SLAM,R.BITE:
 			var radius = R.reach(e.type,e.action)
 			frame.basis = director.Grounds.tilt(e.pos,director._height)
 			_ring(ground,radius,c)
 			_ring(ground,radius*maxf(0.05,progress),SUN)
 		R.SPIT,R.FAN:
-			for i in range(-3,4) if e.action==R.FAN else [0]:
-				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,0.215*i)*14,0.095,c)
+			for i in range(-R.BLADES,R.BLADES+1) if e.action==R.FAN else [0]:
+				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.BLADE_STEP*i)*14,0.095,c)
 
-func _wave(radius:float,active:bool):
-	var count = maxi(24,int(radius*2.5))
-	var step = (TAU-2*R.GAP)/count
-	for i in count:
-		var angle = R.GAP+i*step
-		var start = Vector3(0,0.14,-radius).rotated(Vector3.UP,angle)
-		var end := _ground_point(start.rotated(Vector3.UP,step))
-		start = _ground_point(start)
-		_line(start,end,0.32 if active else 0.18,SUN if active else RED)
-		if active:
-			var h = 1.2+0.5*sin(i*4+clock*17)
-			_part(SPIKE,start+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
+func _wall(phase:float):
+	var lit := false
+	var last := Vector3.ZERO
+	for i in range(-25,26):
+		var along := i*R.WALL/25
+		var spot := _ground_point(Vector3(along,0.14,0))
+		var open := R.gap(along,phase)
+		if lit and not open: _line(last,spot,0.32,SUN)
+		lit = not open
+		last = spot
+		if open: continue
+		var h := 1.5+0.5*sin(i*4+clock*17)
+		_part(SPIKE,spot+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
+		_part(SPIKE,spot+Vector3.UP*h*0.3,Vector3(0.8,h*0.6,1.5),SUN)
 
 func _missile(s):
 	var p:Vector3 = s.pos
@@ -271,6 +297,7 @@ func caption(message:String,pos:Vector3):
 	caption_age = 0.85
 
 func burst(event:Array):
+	if event[0]=="shard" and event[3]>=3: crowd.shatter(event[1])
 	# Prize chests use a four-item blast with a palette index, not a spell.
 	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:
 		spell_fx.burst(event[0],event[1],event[2],event[3],event[4],event[5] if event.size()==6 else event[2])
