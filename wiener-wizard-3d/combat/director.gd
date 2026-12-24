@@ -739,14 +739,13 @@ func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:f
 	if fields.size()>=MAX_FIELDS:
 		if type==Rules.BLOOD: return null
 		# Stains and fumes make way before anything somebody poured.
-		var oldest = null
-		for f in fields.values():
-			if not Ground.is_puddle(f.type): continue
-			if not oldest: oldest = f
-			if f.type in [Rules.BLOOD,Rules.CRUST,Rules.GAS]:
-				oldest = f
+		var oldest = ground.stain()
+		if oldest==null:
+			for id in fields:
+				if not Ground.is_puddle(fields[id].type): continue
+				oldest = fields[id]
 				break
-		if oldest: ground.remove(oldest)
+		if oldest!=null: ground.remove(oldest)
 		if fields.size()>=MAX_FIELDS: return null
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,

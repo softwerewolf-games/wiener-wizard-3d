@@ -16,6 +16,7 @@ const PULSE = 0.1
 const CHARGE_LOSS = {R.WATER:0.04,R.ACID:0.04,R.BLOOD:0.38}
 # Drown fire and set molten cheese.
 const WET = [R.WATER,R.ACID]
+const STAINS = [R.BLOOD,R.CRUST,R.GAS]
 const EDIBLE = [R.WATER,R.GREASE,R.SYRUP,R.BLOOD]
 
 # What burns: seconds beside a fire before it catches, how long it lasts and
@@ -30,6 +31,7 @@ var d
 var tiles := {}
 var links := {}
 var dirty := true
+var stains := [] # Blood, crust and fumes, oldest first. May hold stale IDs.
 var ails := {} # Statuses the ground has left on each wizard.
 
 func _init(director):
@@ -37,6 +39,13 @@ func _init(director):
 
 static func is_puddle(type:int) -> bool:
 	return type<R.GROUND_TYPES and type!=R.FIRE_WAVE
+
+# The oldest stain still on the ground.
+func stain():
+	while not stains.is_empty():
+		var f = d.fields.get(stains.pop_front())
+		if f!=null and f.type in STAINS: return f
+	return null
 
 func _tile(pos:Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x/TILE),floori(pos.z/TILE))
@@ -46,8 +55,10 @@ func _refresh():
 	dirty = false
 	tiles.clear()
 	links.clear()
+	stains.clear()
 	for f in d.fields.values():
 		if is_puddle(f.type): _index(f)
+		if f.type in STAINS: stains.append(f.id)
 
 func _index(f):
 	var tile := _tile(f.pos)
@@ -56,6 +67,7 @@ func _index(f):
 
 # The director calls this for every new field.
 func added(f):
+	if f.type in STAINS: stains.append(f.id)
 	if dirty or not is_puddle(f.type): return
 	links.clear()
 	_index(f)
@@ -198,6 +210,7 @@ func melt(f):
 
 func harden(f):
 	f.type = R.CRUST
+	stains.append(f.id)
 	f.life = 3.0
 
 # Cold puts fires out, sets molten cheese, freezes water and keeps fuel from catching.
