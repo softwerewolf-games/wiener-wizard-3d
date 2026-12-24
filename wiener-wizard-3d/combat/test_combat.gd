@@ -14,6 +14,7 @@ var kind := "solo"
 var endless := false
 var xp := 0
 var damage := {}
+var scalds := {}
 var wins := 0
 var combat
 var failed := false
@@ -23,6 +24,9 @@ func _initialize():
 
 func fx(data):
 	combat.effect(data)
+
+func scald(id,amount):
+	scalds[id] = scalds.get(id,0.0)+amount
 
 func boost(id,v):
 	players[id].velocity += v
@@ -51,6 +55,7 @@ func _reset():
 	elapsed = 0
 	players.clear()
 	damage.clear()
+	scalds.clear()
 	for id in [1,2]:
 		players[id] = {"hp":100.0,"max_hp":100.0,"position":Vector3.ZERO,"velocity":Vector3.ZERO,
 			"power":1.0,"haste":1.0,"build":Director.Build.new(),"aim":Vector3.FORWARD}
@@ -73,12 +78,15 @@ func _run():
 	combat._impact(R.WATER,a.pos,1,1)
 	var old = a.hp
 	combat._chain(players[2],Vector3.UP,a,1,{})
-	_check(old-a.hp==54 and is_equal_approx(b.full-b.hp,14.4) and a.wet==0,"wet shock triple damage & dry chain")
+	_check(old-a.hp==18 and is_equal_approx(b.full-b.hp,14.4) and a.wet>0,"direct strike and dry chain keep a body wet")
+	_settle([a,b],0.5)
+	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
+	_test_water()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
 	combat._impact(R.FIRE,a.pos,1,1)
-	_check(a.burn>0 and a.hp==a.full-55 and combat.fields.values()[0].type==R.INFERNO,"grease ignition")
+	_check(a.burn>0 and a.hp==a.full-55 and combat.fields.values().all(func(f): return f.type==R.INFERNO),"grease ignition")
 	_check(players[1].velocity.y==18 and players[2].velocity.y==18,"team blast jump")
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -366,6 +374,7 @@ func _test_roster():
 			# No lingering burst from the previous cast can satisfy the next check.
 			for peer in [combat,replica]:
 				peer.fields.clear()
+				peer.ground.dirty = true
 				peer.shots.clear()
 				peer.parade.draw_frame(1.0)
 				peer.parade.draw_frame(1.0)
@@ -508,6 +517,106 @@ func _test_aimed():
 	for spell in [Book.OIL_FLASK,Book.FLAME_BEAM,Book.DISCUS,Book.FLAME_BOMB,Book.KINETIC_STRIKE,Book.STICKY_CONTROL,Book.TORNADO,Book.BUSTED_KEG,Book.ROLLER,Book.FERMENT,-4]:
 		_check(Director.Build.aimable(Vector2i(spell,1)),"aimable "+str(spell))
 
+# Run statuses and ground without letting anybody walk or attack.
+func _settle(bodies:Array,time:float):
+	for i in ceili(time*60):
+		combat.step += 1
+		elapsed += 1.0/60
+		for f in combat.fields.values(): combat._field_step(f,1.0/60)
+		for e in bodies:
+			var spot = e.pos
+			e.wait = 9.0
+			e.push = Vector3.ZERO
+			combat._enemy_step(e,1.0/60)
+			e.pos = spot
+		if combat.step%6==0:
+			for id in players: combat.ground.expose(id,players[id])
+
+func _test_water():
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,30)
+	var pool = combat.fields.values()
+	_check(pool.size()==6 and pool.all(func(f): return combat.ground.touching(f).size()>=3),"a splash is several linked puddles")
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,30)
+	_check(combat.fields.size()==6,"pouring again tops up the same puddles")
+	combat.ground.pour(R.WATER,Vector3.RIGHT*7,4.25,1,30)
+	combat.ground.pour(R.WATER,Vector3.LEFT*20,4.25,1,30)
+	var hit = combat._spawn(R.BRUTE,Vector3.ZERO)
+	var linked = combat._spawn(R.BRUTE,Vector3.RIGHT*10)
+	var apart = combat._spawn(R.BRUTE,Vector3.LEFT*20)
+	players[1].position = Vector3.RIGHT*8
+	players[2].position = Vector3(8,2,0)
+	_settle([hit,linked,apart],0.4)
+	_check(hit.wet>0 and linked.wet>0 and scalds.is_empty(),"puddles soak without hurting")
+	combat._chain(players[1],Vector3.UP,hit,1,{hit.id:true,linked.id:true,apart.id:true})
+	_check(linked.hp==linked.full,"the bolt itself stays on its target")
+	_settle([hit,linked,apart],0.1)
+	_check(linked.hp==linked.full,"charge takes time to travel")
+	_settle([hit,linked,apart],0.25)
+	_check(linked.hp<linked.full and linked.shock>0 and apart.hp==apart.full,"charge crosses linked puddles and stops at the gap")
+	_settle([hit,linked,apart],0.8)
+	_check(linked.shock==0 and combat.fields.values().all(func(f): return f.charge<=0),"charge fades")
+	_check(scalds.has(1) and scalds[1]<=16.0 and not scalds.has(2),"live water bites any wizard who is not airborne")
+	var spent = linked.hp
+	_settle([linked],0.5)
+	_check(linked.hp==spent and linked.wet>0,"a drained puddle is safe but still wet")
+	# Aim at open water, or let a shocked body fall into it.
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.FORWARD*12,4.25,1,30)
+	var wader = combat._spawn(R.BRUTE,Vector3(3,0,-12))
+	_settle([wader],0.35)
+	var soaked_hp = wader.hp
+	_check(combat._shock_ground(players[1],Vector3.UP,Vector3.FORWARD*12,1),"aimed bolt grounds in water")
+	_settle([wader],0.4)
+	_check(wader.hp<soaked_hp,"and shocks whoever stands in it")
+	_check(not combat._shock_ground(players[1],Vector3.UP,Vector3.BACK*12,1) and not combat._shock_ground(players[1],Vector3.UP,Vector3.FORWARD*60,1),"dry or distant ground wastes nothing")
+	_settle([wader],1.0)
+	var fallen = combat._spawn(R.GRUNT,Vector3.FORWARD*12)
+	soaked_hp = wader.hp
+	combat.jolt(fallen,1,3,0.3)
+	combat._die(fallen)
+	_settle([wader],0.4)
+	_check(wader.hp<soaked_hp,"a shocked body discharges as it falls")
+	# Mobile rules: water puts out fire and thins other liquids.
+	_reset()
+	var burning = combat._spawn(R.BRUTE,Vector3.ZERO)
+	combat.ground.pour(R.INFERNO,Vector3.ZERO,3.8,1,4)
+	_settle([burning],0.1)
+	_check(burning.burn>0,"burning ground")
+	combat.ground.pour(R.WATER,Vector3.ZERO,4.25,1,4)
+	_settle([burning],0.1)
+	_check(burning.burn==0 and burning.wet>0 and combat.fields.values().any(func(f): return f.type==R.WATER),"water puts out fire")
+	_reset()
+	combat.ground.pour(R.GREASE,Vector3.ZERO,1.5,1,5)
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,3)
+	_check(combat.fields.size()==1 and combat.fields.values()[0].type==R.GREASE and is_equal_approx(combat.fields.values()[0].life,2.0),"a shallow splash only thins grease")
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,3)
+	_check(combat.fields.values()[0].type==R.WATER,"a deeper one displaces it")
+	# Bosses take at most 2% of their health a second from statuses.
+	_reset()
+	var bill = combat._spawn(R.BILL,Vector3.ZERO)
+	bill.heat = 5000.0
+	bill.burn = 1.0
+	_settle([bill],1.0)
+	_check(bill.hp>bill.full*0.95 and bill.hp<bill.full,"bosses resist status damage")
+	# A crowded arena keeps the newest puddles and never evicts constructs.
+	_reset()
+	var trap = combat._make_field(Director.Arsenal.OBJECT+Book.KINETIC_TRAP,Vector3.ZERO,1,0,4,60)
+	for i in 60: combat.ground.pour(R.WATER,Vector3((i%8)*12-40,0,floori(i/8.0)*12-40),4.25,1,9)
+	_check(combat.fields.size()==Director.MAX_FIELDS and combat.fields.has(trap.id),"puddle budget holds")
+	# The replica sees which puddles are live.
+	_reset()
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,9)
+	combat.ground.electrify(Vector3.ZERO,0.5,1,3)
+	var peer = Director.new()
+	root.add_child(peer)
+	peer.setup(self)
+	host = false
+	peer.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	_check(peer.fields.values()[0].live,"replicated charge")
+	peer.free()
+	host = true
+
 func _test_chain():
 	const DT = 1.0/60
 	_reset()
@@ -552,7 +661,7 @@ func _test_chain():
 	var far = combat._spawn(R.BRUTE,Vector3.LEFT*17)
 	combat._cast_step(1,p,0.1,{})
 	_check(first.hp<=0 and dead.hp==0 and far.hp==far.full,"lethal strike continues, skips dead, stops at gap")
-	_check(is_equal_approx(next.hp,300-(18*0.8+27)*3) and next.wet==0 and next.ice==0,"wet and frozen reactions on later links")
+	_check(is_equal_approx(next.hp,300-(18*0.8+27)) and next.wet>0 and next.ice==0 and next.jolt>0,"wet and frozen reactions on later links")
 	_check(combat.shots.is_empty() and combat.automatic[1][0]>0,"automatic shock is instant")
 	_reset()
 	p = players[1]
@@ -624,10 +733,10 @@ func _test_spell_fx():
 	replica.fields.clear()
 	replica._process(remote.bursts[0].life)
 	_check(remote.bursts.is_empty(),"ignition expires after the smoke clears")
-	_check(remote.grounds.active.is_empty() and remote.grounds.unused.size()==Director.MAX_FIELDS,"release expired fields")
+	_check(remote.grounds.active.is_empty() and remote.grounds.multimesh.visible_instance_count==0,"release expired fields")
 	replica.apply_snapshot(burning)
 	replica._process(DT)
-	_check(remote.bursts.is_empty() and remote.grounds.active[id].material_override==remote.grounds.materials[R.INFERNO],"late join directly into fire")
+	_check(remote.bursts.is_empty() and remote.grounds.active[id].type==R.INFERNO,"late join directly into fire")
 	replica.free()
 	host = true
 	_reset()

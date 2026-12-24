@@ -44,6 +44,7 @@ func _capture():
 		p.velocity = Vector3.RIGHT*6 if spell==Book.ROLLER else Vector3.ZERO
 		d.enemies.clear()
 		d.fields.clear()
+		d.ground.dirty = true
 		d.shots.clear()
 		d.events.clear()
 		d.automatic.clear()
@@ -98,6 +99,7 @@ func _lineup(game,folder:String,motion:bool):
 	var hit := center+Vector3(0,0.65,0)
 	for spell in 6:
 		d.fields.clear()
+		d.ground.dirty = true
 		d.events.clear()
 		d.parade.draw_frame(2.0)
 		d.parade.draw_frame(2.0)

@@ -77,13 +77,20 @@ Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **
 | Cast | Result |
 |---|---|
 | Fryer Grease → Chili Blast | Ignite the slick and burn the crowd |
-| Hotdog Water → Shock Mustard | Each soaked target takes triple lightning damage and dries off |
+| Hotdog Water → Shock Mustard | Current runs through every linked puddle, roots enemies and hits three times as hard while they are soaked |
+| Hotdog Water on fire | Puts it out |
 | Hotdog Water → Snow Cone | A longer freeze |
 | Snow Cone → a non-frost spell | Shatter frozen enemies for extra damage |
 | Expired Kraut | Poison gas that lingers on the ground |
 | Chili Blast igniting nearby grease | Launch yourself and nearby allies without friendly damage. An aimed Chili Blast launches you without grease too |
 
-**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too.
+**Shock Mustard** casts instant chain lightning. It starts at the nearest enemy within 27 metres unless a targeting item changes its priority. When aimed, it starts at the enemy under the crosshair and waits if there is none. It strikes up to six different enemies, jumping up to eight metres to the nearest fresh target each time. Each jump keeps 80% of the previous link’s base damage, down to a 35% minimum. Dry enemies conduct too. Each strike also sends a charge into the ground.
+
+### Ground
+
+Splashes land as several small puddles. Puddles that touch are linked, and a charge jumps from one to the next, losing a little strength each time. Aim Shock Mustard at open water to set it off with nobody standing there. Enemies killed while shocked discharge into whatever they fall in. Pouring on the same spot makes a puddle last longer, and different liquids thin or displace each other.
+
+Live ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Jump to clear it. Bosses lose at most 2% of their health a second to ground and status damage.
 
 Teammates can complete each other's combinations.
 
