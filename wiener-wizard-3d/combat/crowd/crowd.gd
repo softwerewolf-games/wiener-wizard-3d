@@ -3,7 +3,9 @@ extends Node3D
 const Models = preload("models.gd")
 const R = preload("../rules.gd")
 const Status = preload("../fx/spell_fx.gd")
-const POSES = [Models.KID, Models.PUNK, Models.GREEN, Models.RED, Models.RED, Models.GREEN]
+const POSES = [Models.KID, Models.PUNK, Models.GREEN, Models.RED, Models.BILL, Models.COOK]
+# Half the crowd wears the second look for its type. Bosses have their own.
+const REGULARS = [Models.STICKY, Models.KAREN, Models.FAN, Models.BRO]
 
 var batches:Array[MultiMesh] = []
 var counts := PackedInt32Array()
@@ -116,8 +118,12 @@ func finish(clock:float,dt:float):
 
 static func pose_for(e) -> int:
 	# Wind and action are shared by the host and interpolated peers.
-	if e.type==R.CHARGER and e.action==R.RUSH and e.wind<=0: return Models.LUNGE
-	return POSES[e.type]
+	# So are IDs, which pick the look without another byte on the wire. Two bits
+	# keep spawners that cycle through the types from repeating one look each.
+	var regular:bool = e.type<R.BILL and (e.id^(e.id>>2))&1==1
+	if e.type==R.CHARGER and e.action==R.RUSH and e.wind<=0:
+		return Models.KAREN_LUNGE if regular else Models.LUNGE
+	return REGULARS[e.type] if regular else POSES[e.type]
 
 static func stretch(e,dt:float) -> float:
 	var delta:Vector3 = e.pos - e.get("stride_pos",e.pos)
@@ -145,7 +151,7 @@ func draw_enemy(e,dt:float):
 	var hop:float = e.get("hop",0.0)
 	var foot:Vector3 = e.pos + Vector3.UP*R.LEAP_HEIGHT*4*hop*(1-hop)
 	var center:Vector3 = foot + Vector3.UP*0.95*scale3.y
-	var radius:float = (2.6 if pose==Models.LUNGE else 1.55)*size
+	var radius:float = (2.6 if pose in [Models.LUNGE,Models.KAREN_LUNGE] else 1.55)*size
 	for plane in _planes:
 		if plane.distance_to(center)>radius: return
 	var transform3 := Transform3D(Basis(Vector3.UP,e.face+PI).scaled_local(scale3),foot)
