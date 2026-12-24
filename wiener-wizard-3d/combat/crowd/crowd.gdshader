@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+stencil_mode write, compare_always, 1; // Marks the pixel for arena/ink.gdshader.
 
 uniform sampler2D paint : source_color, filter_nearest, repeat_disable;
 varying vec2 status;

@@ -1,9 +1,11 @@
 extends RefCounted
 
-# Hand-rolled 64 px tiles, eight pixels to the metre, a few shades each.
+# Drawn 64 px tiles, eight pixels to the metre. Flat shapes in two or three
+# tones with ink seams, to sit beside the wizards' cel-shaded paint.
 const SIZE := 64
-# STRIPE is painted by the shader over GRIME.
-enum {GRASS, DIRT, PLANK, PAVE, GRIME, STRIPE, BOARD}
+# STRIPE is painted entirely by the shader.
+enum {GRASS, DIRT, PLANK, PAVE, STRIPE, BOARD}
+const INK := Color("452f4c")
 
 static func build() -> Texture2DArray:
 	var rng := RandomNumberGenerator.new()
@@ -12,63 +14,55 @@ static func build() -> Texture2DArray:
 	for layer in BOARD+1:
 		var image := Image.create_empty(SIZE,SIZE,false,Image.FORMAT_RGBA8)
 		for y in SIZE:
-			for x in SIZE:
-				image.set_pixel(x,y,_texel(layer,x,y,rng))
-		_scatter(image,layer,rng)
+			for x in SIZE: image.set_pixel(x,y,_texel(layer,x,y))
+		if layer==GRASS: _tufts(image,rng)
+		elif layer==DIRT: _pebbles(image,rng)
 		image.generate_mipmaps()
 		images.append(image)
 	var array := Texture2DArray.new()
 	array.create_from_images(images)
 	return array
 
-# Grass and grime are neutral. The mesh supplies their hue.
-static func _texel(layer:int, x:int, y:int, rng:RandomNumberGenerator) -> Color:
-	var roll := rng.randf()
-	var checker := (x+y)%2
+# Grass and boards are neutral. The mesh supplies their hue.
+static func _texel(layer:int, x:int, y:int) -> Color:
 	match layer:
-		GRASS:
-			# Broad soft patches, dithered where two shades meet.
-			var patch := sin(TAU*(x+y)/SIZE)+sin(TAU*(x-2*y)/SIZE)+(checker-0.5)*0.7
-			return _gray(0.87 if patch>0.55 else (0.82 if patch<-0.75 else 0.84))
-		DIRT:
-			return Color("b5713a") if roll<0.16 else (Color("dda45c") if roll>0.88 else Color("c98847"))
+		DIRT: return Color("d08c49")
 		PLANK:
-			# Boards lie across the route, four to every two metres.
-			var board := y/4
-			if y%4==3: return Color("4a2420")
-			if (x+board*23)%32==0: return Color("693728")
-			var wood:Color = [Color("c47a3d"),Color("b06a35"),Color("d38b48"),Color("ba7440")][(board*7)%4]
-			return wood.darkened(0.13) if (x*3+board*11)%13<2 and roll<0.75 else wood
+			# Metre-wide boards across the route, with staggered butt joints.
+			var board := y/8
+			if y%8==0: return Color("5a2c22")
+			if (x+board*27)%64==0: return Color("5a2c22")
+			var wood:Color = [Color("c97d3e"),Color("b96f37"),Color("d08544"),Color("bf743a")][(board*3)%4]
+			# One cut of highlight along the top of each board.
+			return wood.lightened(0.16) if y%8==1 and (x+board*19)%64<38 else wood
 		PAVE:
-			var row := y/8
-			if y%8==0 or (x+(row%2)*8)%16==0: return Color("452f4c")
-			var brick := ((x+(row%2)*8)/16%4+row*3)%5
-			var stone:Color = [Color("8f6a66"),Color("a0765f"),Color("80627a"),Color("ae8058"),Color("8c6070")][brick]
-			return stone.darkened(0.08) if roll<0.13 else stone
+			var row := y/16
+			var shift := (x+(row%2)*16)%SIZE
+			if y%16==0 or shift%32==0: return INK
+			var stone:Color = [Color("8f6a66"),Color("a0765f"),Color("80627a"),Color("a87b5a"),Color("8c6070")][(shift/32+row*3)%5]
+			return stone.lightened(0.13) if y%16==1 or shift%32==1 else stone
 		BOARD:
-			# Tall painted hoarding, a panel every four metres.
-			if x%32==0 or y%32==0: return _gray(0.55)
-			if x%8==0: return _gray(0.72)
-			if x%8 in [2,6] and y%32 in [3,28]: return _gray(0.6)
-			var panel := 1.0 if (x/32+y/32)%2 else 0.88
-			return _gray(panel*(0.9 if roll<0.12 else 1.0))
-	return _gray(0.86 if roll<0.14 else (1.0 if roll>0.3 else 0.94))
+			# Painted hoarding, two metres to a board with a rail every eight.
+			if y<2: return _gray(0.42)
+			if x%16==0: return _gray(0.55)
+			return _gray(0.9 if (x/16)%2 else 1.0)
+	return _gray(1.0 if layer==STRIPE else 0.94)
 
 static func _gray(v:float) -> Color:
 	return Color(v,v,v)
 
-static func _scatter(image:Image, layer:int, rng:RandomNumberGenerator):
-	if layer==GRASS:
-		for i in 95:
-			var x := rng.randi_range(0,SIZE-1)
-			var y := rng.randi_range(0,SIZE-1)
-			for blade in [[0,0,0.62],[1,-1,1.04],[-1,-1,0.98],[0,1,0.7]]:
-				image.set_pixel(posmod(x+blade[0],SIZE),posmod(y+blade[1],SIZE),_gray(minf(1,blade[2])))
-	elif layer==DIRT:
-		# Trodden popcorn, ticket stubs and gravel.
-		for i in 26:
-			var x := rng.randi_range(0,SIZE-1)
-			var y := rng.randi_range(0,SIZE-1)
-			var color:Color = [Color("9a5a30"),Color("efc27a"),Color("9a5a30"),Color("d8583a")][i%4]
-			image.set_pixel(x,y,color)
-			image.set_pixel((x+1)%SIZE,y,color)
+static func _tufts(image:Image, rng:RandomNumberGenerator):
+	for i in 7:
+		var x := rng.randi_range(0,SIZE-1)
+		var y := rng.randi_range(0,SIZE-1)
+		for blade in [[-2,-1],[-1,0],[0,-2],[0,-1],[0,0],[1,0],[2,-1]]:
+			image.set_pixel(posmod(x+blade[0],SIZE),posmod(y+blade[1],SIZE),_gray(0.72))
+
+static func _pebbles(image:Image, rng:RandomNumberGenerator):
+	for i in 6:
+		var x := rng.randi_range(0,SIZE-1)
+		var y := rng.randi_range(0,SIZE-1)
+		var wide := rng.randi_range(2,5)
+		for dx in wide:
+			for dy in 2:
+				image.set_pixel((x+dx)%SIZE,(y+dy)%SIZE,Color("e3a660") if dy==0 else Color("a9683a"))

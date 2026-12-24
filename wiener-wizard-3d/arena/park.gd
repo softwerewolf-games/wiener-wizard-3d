@@ -31,7 +31,6 @@ var jump_frames := Grounds.kicker_frames()
 func _ready():
 	var tiles := Tiles.build()
 	paint.shader = preload("res://arena/prop.gdshader")
-	paint.set_shader_parameter("tiles",tiles)
 	art.material = paint
 	_dusk()
 	solid.name = "Midway"
@@ -43,9 +42,24 @@ func _ready():
 	_kickers()
 	_strikers()
 	_springs()
+	_ink()
 	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.build(self)
+
+# A screen-filling quad, drawn first among transparent things so spells and
+# warnings stay clear of it.
+func _ink():
+	var lines := ShaderMaterial.new()
+	lines.shader = preload("res://arena/ink.gdshader")
+	lines.render_priority = Material.RENDER_PRIORITY_MIN
+	var screen := MeshInstance3D.new()
+	screen.name = "Ink"
+	screen.mesh = QuadMesh.new()
+	screen.material_override = lines
+	screen.custom_aabb = AABB(Vector3.ONE*-1000,Vector3.ONE*2000)
+	screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(screen)
 
 func _process(dt: float):
 	timer += dt
@@ -132,6 +146,8 @@ func _land(tiles:Texture2DArray):
 	blocks.material_override = wood
 	add_child(blocks)
 	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tiles)
+	# Drawn after the wizards, so only visible arena pixels are marked for ink.
+	for material in [floor_paint,wood,paint]: material.render_priority = 1
 	for entry in grounds.colliders():
 		var node := CollisionShape3D.new()
 		node.shape = entry[0]

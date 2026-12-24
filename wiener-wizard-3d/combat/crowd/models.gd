@@ -17,6 +17,7 @@ static func merge(pose:int) -> ArrayMesh:
 	var indices := PackedInt32Array()
 	var material := ShaderMaterial.new()
 	material.shader = preload("crowd.gdshader")
+	material.render_priority = 1 # After the wizards, like the arena, for ink.
 	for part in scene.find_children("*","MeshInstance3D"):
 		var transform:Transform3D = part.transform
 		var parent = part.get_parent()

@@ -1,5 +1,13 @@
 # Wiener Wizard 3D
 
+## Cel-shaded fairground, December 24
+
+The park now matches the wizards. Light falls in two flat tones with hard shadow edges, from `arena/cel.gdshaderinc`. Tiles are plain colour shapes with drawn seams instead of speckle. Props are flat vertex paint and no longer snap their vertices, so outlines stay put.
+
+`arena/ink.gdshader` draws the outlines in one full-screen pass from scene depth, one world pixel wide, fading out between 40 and 150 metres. It covers the arena and the crowd, which mark their pixels in the stencil buffer. Wizards have an outline in their model, so they are left out and drawn first. Transparent spells and warnings draw over the ink. MSAA is off because it blended half pixels into every edge.
+
+The new look costs 0.1 to 0.3 ms a frame. Median 800p frame p95 of three runs per side on an Apple M5 Ultra, against the previous commit with MSAA also off: movement 2.296 → 2.576 ms, horde 3.544 → 3.736 ms, squad 5.639 → 5.774 ms. All budgets and gates pass. The tracked 800p and 1080p baselines were recorded with MSAA on, so the bench tool will not compare against them until they are recorded again. Handheld and Windows hardware are untested.
+
 ## Fairground stands, December 24
 
 Rebuilt the park around the slide controller with two kinds of piece: level slabs and straight ramps with vertical sides. Four stands, two small blocks, four stepping stones, nine jump ramps and four high strikers sit on flat ground. The radius stays at 250 metres, so packets and spawning are unchanged. Every position still has one height. Collision, enemies and spells read the same piece list in `arena/grounds.gd`.
