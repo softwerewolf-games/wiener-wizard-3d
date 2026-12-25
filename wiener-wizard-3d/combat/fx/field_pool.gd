@@ -7,7 +7,7 @@ const Kit = preload("kit.gd")
 const Grounds = preload("res://arena/grounds.gd")
 const SURFACE = preload("field.gdshader")
 # Ground type to palette row. Anything missing uses its own number.
-const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.GRISTLE,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
+const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.BLOOD,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
 enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
 
 class Patch:
@@ -79,7 +79,10 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 		var height:float = 0.05+0.003*(f.type%8)+(0.09 if f.type==R.GAS else 0.0)
 		for fill in 2:
 			var basis := patch.slope*Basis.from_scale(Vector3(patch.radius,1,patch.radius))
-			multimesh.set_instance_transform(count,Transform3D(basis,patch.pos+Vector3.UP*(height+0.012*fill)))
+			var lift := height+0.012*fill
+			# The coat from kills covers it.
+			if f.type==R.BLOOD: lift = 0.024+0.008*fill
+			multimesh.set_instance_transform(count,Transform3D(basis,patch.pos+Vector3.UP*lift))
 			multimesh.set_instance_custom_data(count,Color(RAMP.get(f.type,f.type),flags if fill else flags|OUTLINE,patch.radius,0))
 			count += 1
 	multimesh.visible_instance_count = count

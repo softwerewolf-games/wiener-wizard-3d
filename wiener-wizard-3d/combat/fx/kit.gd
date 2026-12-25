@@ -6,7 +6,7 @@ enum { FLAME, DROP, BUBBLE, STAR, SHARD, FLASH, RING, GLOW, SPARK }
 const R = preload("../rules.gd")
 const Book = preload("../spellbook.gd")
 const ATLAS = preload("spells.png")
-enum { KINETIC = 6, STICKY, GRISTLE, ASH, CHEESE }
+enum { KINETIC = 6, STICKY, GRISTLE, ASH, CHEESE, BLOOD }
 const STYLES = {
 	R.FIRE: {"base":["900d39","f52b11","ff9711","fff5a5","fffdeb"], "highlight":["ff6514","fff32c","fffac0","ffffff"],
 		"shape":FLAME},
@@ -18,13 +18,14 @@ const STYLES = {
 		"shape":STAR},
 	R.SNOW: {"base":["3b267f","5164d3","77dfff","caffff","ffffff"], "highlight":["38e3ff","a5ffff","ebfcff","ffffff"],
 		"shape":SHARD},
-	R.GAS: {"base":["143e39","358923","97eb0b","e4ff47","fbffdd"], "highlight":["86df32","e4ff65","f8ff9a","ffffff"],
+	R.GAS: {"base":["1c3330","426a30","84a03a","b9c266","e6e6bb"], "highlight":["6f9440","b3c063","d6d996","f1f0d0"],
 		"shape":BUBBLE},
 	KINETIC: {"base":["56263b","c95a25","ffc44f","fff0aa"], "highlight":["fda550","ffdf86","fff8e5","ffffff"]},
 	STICKY: {"base":["762064","e33684","ff86af","ffd7c6"], "highlight":["ed4a8a","ffabdc","fff2ec","ffffff"]},
 	GRISTLE: {"base":["351337","af0a46","fa2948","ff9774"], "highlight":["ea1239","ff7571","ffe2bb","ffffff"]},
 	ASH: {"base":["241d35","3a2c48","624559","a86662","f7ac63"], "highlight":["733342","ba5953","f4a769","ffde88"]},
 	CHEESE: {"base":["932810","ed6803","ffba00","ffed5a"], "highlight":["ff8c12","ffca2b","fff7aa","ffffff"]},
+	BLOOD: {"base":["26030f","72071d","a60e27","cf2c38"], "highlight":["8a0a16","b81c22","e0504a","ffb09a"]},
 }
 
 static func ramp(spell:int) -> int:

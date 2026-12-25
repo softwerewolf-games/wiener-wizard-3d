@@ -48,16 +48,16 @@ void vertex() {
 	VERTEX = point;
 }
 void fragment() {
+	float threshold = bayer(FRAGCOORD.xy);
 	float energy = charge*(0.84+0.16*style.z);
 	if (UV.y>0.5) {
 		float r = abs(UV2.x);
 		// Hot gold channel inside a violet ionization fringe.
-		float gold = 1.0-smoothstep(0.19,0.39,r);
-		ALBEDO = paint(style.x,mix(0.28,0.83,gold),0.0);
-		ALPHA = (1.0-smoothstep(0.25,1.0,r))*energy;
+		float gold = 1.0-step(0.3,r);
+		ALBEDO = paint(style.x,mix(0.2,0.8,gold),0.0,0.5);
+		ALPHA = fade_steps(energy*(r<0.62 ? 1.0 : 0.3),threshold);
 	} else {
-		float hot = smoothstep(0.15,0.8,charge);
-		ALBEDO = mix(paint(style.x,0.67,0.0),paint(style.x,0.97,1.0),hot);
-		ALPHA = smoothstep(0.0,0.53,energy)*smoothstep(0.0,0.18,UV.x);
+		ALBEDO = charge>0.45 ? paint(style.x,0.97,1.0,0.5) : paint(style.x,0.67,0.0,0.5);
+		ALPHA = fade_steps(smoothstep(0.0,0.53,energy)*smoothstep(0.0,0.18,UV.x),threshold);
 	}
 }

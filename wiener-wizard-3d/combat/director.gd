@@ -937,10 +937,11 @@ func _die(e):
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
-	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
-	if e.get("source","")!=Book.SPELLS[Book.NECROMANCY].id: _bleed(e)
+	# Sausages eat what they kill.
+	var eaten:bool = e.get("source","")==Book.SPELLS[Book.NECROMANCY].id
+	if not eaten: _bleed(e)
 	fusion.died(e)
 	# Top tier kraut passes on everything, however little is left.
 	var plague:bool = e.toxic>0 and game.players.values().any(func(p): return Vector2i(Book.ACID_SPRAY,5) in p.build.held)
@@ -962,7 +963,7 @@ func _die(e):
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
 	fields.erase(e.mark)
 	var boss = e.id==boss_id
-	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
+	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type],Vector3.ZERO,Book.NECROMANCY if eaten else -1)
 	if e.has("rewards"):
 		if e.rewards.remaining==0: return
 		e.rewards.remaining -= 1
@@ -981,6 +982,9 @@ func _die(e):
 
 # Leave a third of the ground budget free for spells.
 func _bleed(e):
+	parade.spill(e)
+	if ground.standing(e.pos): return
+	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if fields.size()<MAX_FIELDS*2/3: ground._drop(Rules.BLOOD,e.pos,minf(1.9,0.95*Rules.SIZE[e.type]),1.0,12.0)
 
 func _drop(pos:Vector3,type:int,amount:int):
@@ -1084,6 +1088,7 @@ func snapshot() -> Array:
 
 func apply_snapshot(data:Array):
 	if game.host: return
+	var deaths:int = data[0]-kills
 	kills = data[0]
 	boss_name = data[1]
 	boss_ratio = data[2]
@@ -1128,7 +1133,17 @@ func apply_snapshot(data:Array):
 					obj.face = buf[6*n+i]*TAU/256
 					obj.live = Ground.is_puddle(obj.type) and bool(buf[6*n+i]&1)
 					obj.radius = buf.decode_half(7*n+2*i)
+					# It stood up out of the blood around it.
+					if obj.type==Arsenal.OBJECT+Book.NECROMANCY and not group.has(id): parade.spell_fx.drink(pos)
 			fresh[id] = obj
+		if k==0 and deaths>0:
+			# Death events can be lost or dropped. A body missing while the kill
+			# count rises bled out, so the coat needs no traffic of its own.
+			for body in group.values():
+				if fresh.has(body.id): continue
+				parade.spill(body)
+				deaths -= 1
+				if deaths==0: break
 		group.clear()
 		group.merge(fresh)
 	ground.dirty = true

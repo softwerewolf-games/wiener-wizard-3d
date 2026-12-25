@@ -131,7 +131,7 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 		if spell in [B.FLAME_SWEEP,B.FLAME_BEAM]: d.ground.burn_area(center,1.0,power)
 		_hit(d,id,spell,e,origin,power,10 if kind=="Beam" else 29)
 		if top and spell==B.FROST_SWEEP and dir.dot(origin.direction_to(center))>0.8: _hit(d,id,spell,e,origin,power,29)
-		if top and spell==B.GRISTLE_SWEEP and e.hp<=0: d.ground._drop(R.BLOOD,e.pos,1.9,1.0,12.0)
+		if top and spell==B.GRISTLE_SWEEP and e.hp<=0: d.ground.shed(e.pos,1.9,12.0)
 
 func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-1) -> bool:
 	var shot = d._shoot(B.SPELLS[spell].style,origin,dir*36,power,id)
@@ -192,16 +192,10 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 				d.fields.erase(mine[0].id) # The oldest device makes room.
 			var pos:Vector3 = p.position
 			if spell==B.NECROMANCY:
-				var pool = null
-				var best := INF
-				for stain in d.ground.around(pos,14):
-					var gap:float = stain.pos.distance_squared_to(pos)
-					if stain.type==R.BLOOD and gap<best:
-						best = gap
-						pool = stain
-				if not pool: return false
-				pos = pool.pos
-				d.ground.remove(pool)
+				var pool = d.ground.bloodiest(pos)
+				if pool==null: return false
+				pos = pool
+				d.ground.drain(pos)
 			elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
 				pos = d._flat(pos+dir*3).limit_length(d.Grounds.RIM)
 			elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)

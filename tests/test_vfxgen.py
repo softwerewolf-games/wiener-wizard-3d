@@ -24,6 +24,11 @@ class TestMasks(unittest.TestCase):
         self.assertFalse(frames[:, [0, -1], :].any())
         self.assertFalse(frames[:, :, [0, -1]].any())
         self.assertFalse(frames[89:].any())
+        # Sprites read averaged mips down to 16 texels a tile. Frames must fade
+        # out at their edges there too, or neighbours show as a hard border.
+        coarse = frames[:89].reshape(89, 16, 8, 16, 8).mean(axis=(2, 4)) / 255
+        rim = max(coarse[:, [0, -1], :].max(), coarse[:, :, [0, -1]].max())
+        self.assertLess(rim, 0.5)
 
     def test_spell_bakes_match_recipes(self) -> None:
         root = Path(__file__).resolve().parents[1]
