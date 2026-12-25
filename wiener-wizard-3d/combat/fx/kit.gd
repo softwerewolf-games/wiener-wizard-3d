@@ -18,7 +18,7 @@ const STYLES = {
 		"shape":STAR},
 	R.SNOW: {"base":["3b267f","5164d3","77dfff","caffff","ffffff"], "highlight":["38e3ff","a5ffff","ebfcff","ffffff"],
 		"shape":SHARD},
-	R.GAS: {"base":["143e39","358923","97eb0b","e4ff47","fbffdd"], "highlight":["86df32","e4ff65","f8ff9a","ffffff"],
+	R.GAS: {"base":["1c3330","426a30","84a03a","b9c266","e6e6bb"], "highlight":["6f9440","b3c063","d6d996","f1f0d0"],
 		"shape":BUBBLE},
 	KINETIC: {"base":["56263b","c95a25","ffc44f","fff0aa"], "highlight":["fda550","ffdf86","fff8e5","ffffff"]},
 	STICKY: {"base":["762064","e33684","ff86af","ffd7c6"], "highlight":["ed4a8a","ffabdc","fff2ec","ffffff"]},

@@ -43,8 +43,8 @@ vec4 coat(float mask, vec3 p, float rim, float seed) {
 	}
 	if (has(mask, 8.0)) { // Corroded: sickly green with rising blisters.
 		float boil = grain(vec2(side * 0.7, p.y * 0.7 - now * 0.3));
-		c = over(c, vec3(0.28, 0.46, 0.04), 0.5);
-		c = over(c, vec3(0.75, 1.0, 0.12), step(0.605, boil) * 0.9);
+		c = over(c, vec3(0.25, 0.36, 0.12), 0.5);
+		c = over(c, vec3(0.62, 0.72, 0.27), step(0.605, boil) * 0.9);
 	}
 	if (has(mask, 32.0)) { // Sticky: pink gum climbing from the feet.
 		float edge = 0.95 + 0.17 * sin(side * 5.0) + 0.1 * sin(side * 11.0 + now * 2.0);
