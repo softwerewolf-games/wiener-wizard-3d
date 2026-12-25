@@ -79,11 +79,11 @@ func _mouse(point:Vector2,down:bool):
 	event.pressed = down
 	ui._input(event)
 
-func _check_icon(id: String):
+func _check_icon(id: String, side := 128):
 	var path := "res://ui/mobile/icons/" + id + ".png"
 	var icon := Image.new()
 	assert(icon.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK, path)
-	assert(icon.get_size() == Vector2i(128, 128), path)
+	assert(icon.get_size() == Vector2i(side, side), path)
 	# The old text placeholders filled the entire square.
 	assert(icon.detect_alpha() != Image.ALPHA_NONE and icon.get_used_rect().has_area(), path)
 
@@ -94,6 +94,10 @@ func _exercise():
 		_check_icon("items/" + item)
 	for key in UI.Board.Build.PERKS:
 		_check_icon("perks/" + key.to_snake_case())
+	for key in profile.BADGES:
+		_check_icon("badges/" + key.to_snake_case(), 224)
+	for prize in profile.PRIZES:
+		_check_icon(UI.Board.prize_icon(prize[0]))
 	root.size = Vector2i(1280,720)
 	if "--scene" in OS.get_cmdline_user_args():
 		await _scene_check()

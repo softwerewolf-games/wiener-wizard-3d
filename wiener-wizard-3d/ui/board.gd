@@ -38,7 +38,9 @@ func school_badge(school:String,x:float,y:float):
 	picture(SYMBOLS[slug],x,y,20)
 
 const ITEM_ART = ["kindling","ember_residue","deep_reservoir","conductor","solvent","coolant","swift_boots","vitality","focus","blasting","scavenger","reclaimer","whetstone","keen_eye","iron_skin","lucky_charm","troll_salve","leech_fang","grounding_rod","overload","permafrost","shatterpoint","virulence","oil_sense","storm_sense","volley","overtime"]
-const PRIZE_ART = ["spells/stone_shot","items/iron_skin","items/lucky_charm","items/troll_salve","badges/first_blood","perks/fire_resistance","items/swift_boots","items/scavenger","items/coolant","items/lucky_charm","items/scavenger","perks/interest","items/reclaimer","items/reclaimer","items/troll_salve","items/scavenger","spells/busted_keg","items/iron_skin","items/troll_salve"]
+
+static func prize_icon(prize_name: String) -> String:
+	return "prizes/" + prize_name.to_lower().replace(" ", "_")
 
 func spell(id:int) -> Texture2D:
 	return art("spells/"+Book.SPELLS[id].id)
@@ -623,7 +625,7 @@ func _collection():
 		var label:String
 		if prizes:
 			var prize = profile.PRIZES[i]
-			picture(art(PRIZE_ART[i]),o.x+52,y,68)
+			picture(art(prize_icon(prize[0])),o.x+52,y,68)
 			heading(prize[0],o.x+105,y-15,22,475,ink,0)
 			words(prize[2],o.x+105,y+15,18,ink,0,530,false)
 			var rank = profile.ranks()[i]
