@@ -67,6 +67,8 @@ class Burst:
 var kit:Kit
 var status_stamps := 0
 var grounds := FieldPool.new()
+var gore := preload("gore.gd").new()
+var pulls := [] # Blood on its way into a sausage: from, to, side, age, life
 var heads:Batch
 var strips:Batch
 var bolts:Batch
@@ -103,8 +105,9 @@ func setup(shot_limit:int, field_limit:int):
 	brush.batch = Batch.new(QuadMesh.new(),kit.material(preload("stamp.gdshader")),1536)
 	brush.fragments = Batch.new(preload("fragments.gd").new(),kit.material(preload("fragments.gdshader")),MAX_BURSTS*4)
 	brush.fragments.material_override.render_priority = 4
-	for node in [grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
+	for node in [gore,grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
 	grounds.setup(kit,field_limit)
+	gore.setup(kit,grounds.material_override)
 	# One pass below the HUD, even if several heavy hits coincide.
 	add_child(post)
 	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -137,6 +140,32 @@ func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZER
 	b.target = target
 	b.life = ARC_LIFE if kind=="arc" else brush.lifetime(b)
 	bursts.append(b)
+
+# Blood runs in from every pool a sausage drinks.
+func drink(at:Vector3):
+	var from:Array = gore.drink(at)
+	var count := mini(36,from.size()*6)
+	for i in count:
+		var pool = from[i%from.size()]
+		var out:Vector3 = pool[0]+Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*pool[1]*(0.35+0.6*fposmod(i*0.618,1.0))
+		pulls.append([out,at,1.0 if i%2 else -1.0,-0.02*(i%7),0.4+0.06*out.distance_to(at)])
+	if pulls.size()>108: pulls = pulls.slice(pulls.size()-108)
+
+func _pull(row, u:float) -> Vector3:
+	var span:Vector3 = row[1]-row[0]
+	var side:Vector3 = span.cross(Vector3.UP).limit_length(0.8)*row[2]
+	return row[0]+span*u*u+side*sin(u*PI)+Vector3.UP*(0.16+0.7*u*u*u)
+
+func _draw_pulls(dt:float):
+	for row in pulls:
+		row[3] += dt
+		var u:float = row[3]/row[4]
+		if u<=0 or u>=1 or not _in_view(row[0],6.0): continue
+		var tip := _pull(row,u)
+		var tail := _pull(row,maxf(0,u-0.2))
+		var lean := (tip-tail)*view
+		brush._stamp(brush.DROP,Kit.BLOOD,(tip+tail)*0.5,0.36,0.36+lean.length(),0,1,0.5,atan2(-lean.x,lean.y))
+	pulls = pulls.filter(func(row): return row[3]<row[4])
 
 func _ignite(pos:Vector3, radius:float):
 	burst("ignite",pos+Vector3.UP*0.13,R.FIRE,radius)
@@ -188,6 +217,7 @@ func _finish_post():
 	post.material.set_shader_parameter("strength",pulse)
 
 func draw_frame(director, dt:float):
+	gore.advance(clock)
 	grounds.sync(director.fields,director.terrain,clock,dt,_ignite)
 	for shot in director.shots.values():
 		if shot.type<=R.GAS: _projectile(shot,dt)
@@ -207,6 +237,7 @@ func draw_frame(director, dt:float):
 		if b.age>=b.life:
 			free_bursts.append(b)
 			bursts.remove_at(i)
+	_draw_pulls(dt)
 	for f in director.fields.values():
 		if not _in_view(f.pos,f.radius+2.0): continue
 		if f.type>=Arsenal.OBJECT: brush.construct(f,f.type-Arsenal.OBJECT)

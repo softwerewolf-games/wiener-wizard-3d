@@ -37,6 +37,13 @@ vec3 paint(float element, float value, float highlight, float threshold) {
 	return OUTPUT_IS_SRGB ? c : pow(c, vec3(2.2));
 }
 
+// Still, dark blood. Painted from world position alone, so every pool that
+// overlaps another agrees with it and no seam shows.
+vec3 gore(vec2 world) {
+	float clot = textureLod(cloud, world * 0.045, 1.0).r;
+	return paint(11.0, clot > 0.56 ? 0.2 : 0.4, 0.0, 0.5);
+}
+
 float swirl(vec2 uv) {
 	float t = held(clock);
 	return 0.65 * textureLod(cloud, uv + t * vec2(0.17, 0.36), 0.0).r

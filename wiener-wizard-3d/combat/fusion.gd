@@ -195,15 +195,12 @@ func _grind(f,dt:float):
 	if f.tick>0: return
 	f.tick = 0.5
 	d.arsenal._area(d,f.owner,B.TORNADO,f.pos+Vector3.UP,4.2,f.power,18)
-	# Fresh blood under the blades becomes more sausages.
-	for pool in d.ground.around(f.pos,7):
-		if pool.type!=R.BLOOD or f.fuel>=4: continue
-		d.ground.remove(pool)
-		f.fuel += 1
-	if f.fuel<1 or _parts(B.NECROMANCY).size()>=MAX_SAUSAGES: return
+	# Blood under the blades becomes more sausages, one for each body's worth.
+	if _parts(B.NECROMANCY).size()>=MAX_SAUSAGES or f.fuel+d.ground.blood(f.pos)<1: return
 	var link = _part(B.NECROMANCY,f.owner,f.pos,f.power,3.0,2.7)
 	if not link: return
-	f.fuel -= 1
+	# Peers dry their pools when a sausage appears, so drink on every launch.
+	f.fuel = minf(4,f.fuel+d.ground.drain(f.pos))-1
 	link.bites = 3
 	link.mark = -1
 	_note(0,f.pos,"FRANKENSAUSAGE!")
@@ -225,7 +222,7 @@ func _bite(f,dt:float):
 			f.tick = 0.37
 	if f.bites>0 and f.life>dt: return
 	d.arsenal._area(d,f.owner,B.NECROMANCY,f.pos+Vector3.UP,3.4,f.power,23)
-	d.ground._drop(R.BLOOD,f.pos,1.9,1.0,12.0)
+	d.ground.shed(f.pos,1.9,12.0)
 	d.fields.erase(f.id)
 
 func _toss(id:int,from:Vector3,to:Vector3,power:float,gen:int) -> bool:

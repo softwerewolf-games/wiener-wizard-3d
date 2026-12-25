@@ -13,7 +13,8 @@ const CHARGE_TIME = 0.28
 const PULSE = 0.1
 
 # Share of a charge lost on entering a puddle, after mobile's field.rs.
-const CHARGE_LOSS = {R.WATER:0.04,R.ACID:0.04,R.BLOOD:0.38}
+# Mobile's blood is too thick to carry a spark past a cell or two. Ours never does.
+const CHARGE_LOSS = {R.WATER:0.04,R.ACID:0.04}
 # Drown fire and set molten cheese.
 const WET = [R.WATER,R.ACID]
 const STAINS = [R.BLOOD,R.CRUST,R.GAS]
@@ -26,6 +27,10 @@ const FUEL = {
 	R.SYRUP: {"catch":0.4,"life":3.2,"hot":0.8},
 	R.BLOOD: {"catch":1.0,"life":1.2,"hot":0.4},
 }
+
+# Blood a sausage costs, in bodies the size of a grunt.
+const RAISE = 2.0
+const RAISE_RANGE = 14.0
 
 var d
 var tiles := {}
@@ -67,6 +72,41 @@ func drink(pos:Vector3,reach:float,amount:float) -> int:
 		if f.life<=0: remove(f)
 		return type
 	return -1
+
+# Blood dissolves in standing water. Ponds should answer here too.
+func standing(pos:Vector3) -> bool:
+	return around(pos,-0.2).any(func(f): return f.type==R.WATER and absf(f.pos.y-pos.y)<1.0)
+
+# Blood for a sausage lies in the pools kills leave and in what spells pour.
+# The puddle under a kill is the same blood as its pool, so it counts once.
+func blood(pos:Vector3) -> float:
+	var total:float = d.parade.spell_fx.gore.pooled(pos)
+	for f in _poured(pos,d.parade.spell_fx.gore.DRINK): total += RAISE
+	return total
+
+func _poured(pos:Vector3,reach:float) -> Array:
+	return around(pos,reach).filter(func(f): return f.type==R.BLOOD and f.has("poured") and d._flat(f.pos-pos).length()<=reach)
+
+# The nearest pool with enough blood around it to raise a sausage, or null.
+func bloodiest(pos:Vector3):
+	var spots:Array = d.parade.spell_fx.gore.pools(pos,RAISE_RANGE)
+	for f in _poured(pos,RAISE_RANGE): spots.append(f.pos)
+	spots.sort_custom(func(a,b): return a.distance_squared_to(pos)<b.distance_squared_to(pos))
+	for spot in spots: if blood(spot)>=RAISE: return spot
+	return null
+
+# Drink the ground dry around a point. Returns how much blood was there.
+func drain(pos:Vector3) -> float:
+	var total := blood(pos)
+	for f in around(pos,d.parade.spell_fx.gore.DRINK):
+		if f.type==R.BLOOD and d._flat(f.pos-pos).length()<=d.parade.spell_fx.gore.DRINK: remove(f)
+	d.parade.spell_fx.drink(pos)
+	return total
+
+# Blood from a spell, which a sausage can drink like any other.
+func shed(pos:Vector3,radius:float,life:float):
+	var f = _drop(R.BLOOD,pos,radius,1.0,life)
+	if f: f.poured = true
 
 static func is_puddle(type:int) -> bool:
 	return type<R.GROUND_TYPES and type not in [R.FIRE_WAVE,R.MARK]
@@ -136,6 +176,7 @@ func pour(type:int,pos:Vector3,radius:float,power:float,life:float):
 	if type==R.WATER: d.deeds.water = maxf(d.deeds.get("water",0),PI*radius*radius)
 	var size := minf(radius,clampf(radius*0.46,1.2,BLOB))
 	var center = _drop(type,pos,size,power,life)
+	if type==R.BLOOD and center: center.poured = true
 	var ring := radius-size
 	var turn := fposmod(pos.x*1.7+pos.z*2.3,TAU)
 	while ring>size*0.6:

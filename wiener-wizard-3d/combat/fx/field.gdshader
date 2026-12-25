@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 #include "paint.gdshaderinc"
+#include "blots.gdshaderinc"
 
 varying vec2 world;
 varying flat vec2 centre;
@@ -40,8 +41,6 @@ void fragment() {
 		float shade = 0.40 + 0.2*step(0.5,n) + 0.2*glint;
 		if (burning) shade += 0.2*step(0.54,n);
 		if (gas) shade -= 0.09;
-		// Blood lies still: one flat tone, without swells or glints.
-		if (element==11.0) shade = 0.4;
 		// A lighter lip just inside the outline.
 		shade += 0.2*step(shore,0.25);
 		if (element==2.0) {
@@ -50,6 +49,8 @@ void fragment() {
 			shade += 0.2*step(abs(net-0.5),0.017);
 		}
 		vec3 ink = paint(element, shade, 0.0, threshold);
+		if (element==2.0) ink = bloodied(ink, at, threshold);
+		if (element==11.0) ink = gore(at); // Matches the coat in gore.gdshader.
 		if (element==4.0) {
 			// Ice holds still. Straight-edged cells and white fracture lines.
 			vec2 a = abs(fract(at*0.31 + 0.22*textureLod(cloud, at*0.05, 0.0).r) - 0.5);
