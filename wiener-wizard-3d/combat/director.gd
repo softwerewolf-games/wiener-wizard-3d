@@ -41,6 +41,7 @@ func _height(pos:Vector3) -> float:
 var parade
 var enemy_count := 0
 var kills := 0
+var rewarded_kills := 0
 var boss_name := ""
 var boss_ratio := 0.0
 const Build = preload("res://combat/build.gd")
@@ -231,7 +232,10 @@ func _direct():
 	var stage = clampi(wave,1,20)
 	var pack = 2+stage*4/5
 	var packs = (25+11*stage+pack/2)/pack
-	next_spawn = game.elapsed+(floori((1800/packs)*spawn_interval)+1)/60.0
+	var interval = floori((1800/packs)*spawn_interval)+1
+	next_spawn = game.elapsed+interval/60.0
+	# All grunts on this beat share the original pack's drops, in kill order.
+	var rewards := {"remaining":0}
 	for i in pack:
 		if enemies.size()>=MAX_MOBS-1: break
 		var roll = rng.randi_range(0,99)
@@ -239,7 +243,18 @@ func _direct():
 		if stage>=8 and roll<10: type = Rules.BRUTE
 		elif stage>=6 and roll<26: type = Rules.SPITTER
 		elif stage>=4 and roll<46: type = Rules.CHARGER
-		_spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
+		var enemy = _spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
+		if type==Rules.GRUNT:
+			rewards.remaining += 1
+			enemy.rewards = rewards
+	# Leave space for the remaining scheduled packs and the boss even
+	# if the team kills nothing. Reuse freed slots on the next beat.
+	var reserve = maxi(0,wave_ticks-1)/interval*pack
+	for i in pack*2:
+		if enemies.size()>=MAX_MOBS-1-reserve: break
+		var distance = rng.randf_range(48,54) if i<pack else rng.randf_range(62,69)
+		var grunt = _spawn(Rules.GRUNT,_spawn_point(serial,distance))
+		grunt.rewards = rewards
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = game.elapsed
@@ -920,13 +935,11 @@ func _die(e):
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
-	for actor in game.players.values():
-		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
-			actor.hp = minf(actor.max_hp,actor.hp+1)
-	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
-	if e.get("source","")!=Book.SPELLS[Book.NECROMANCY].id: _bleed(e)
+	# Sausages eat what they kill.
+	var eaten:bool = e.get("source","")==Book.SPELLS[Book.NECROMANCY].id
+	if not eaten: _bleed(e)
 	fusion.died(e)
 	# Top tier kraut passes on everything, however little is left.
 	var plague:bool = e.toxic>0 and game.players.values().any(func(p): return Vector2i(Book.ACID_SPRAY,5) in p.build.held)
@@ -948,9 +961,16 @@ func _die(e):
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
 	fields.erase(e.mark)
 	var boss = e.id==boss_id
-	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
+	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type],Vector3.ZERO,Book.NECROMANCY if eaten else -1)
+	if e.has("rewards"):
+		if e.rewards.remaining==0: return
+		e.rewards.remaining -= 1
+	rewarded_kills += 1
+	for actor in game.players.values():
+		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
+			actor.hp = minf(actor.max_hp,actor.hp+1)
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
-	if boss or kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
+	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
 		record("boss")
 		boss_name = ""
@@ -960,6 +980,9 @@ func _die(e):
 
 # Leave a third of the ground budget free for spells.
 func _bleed(e):
+	parade.spill(e)
+	if ground.standing(e.pos): return
+	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if fields.size()<MAX_FIELDS*2/3: ground._drop(Rules.BLOOD,e.pos,minf(1.9,0.95*Rules.SIZE[e.type]),1.0,12.0)
 
 func _drop(pos:Vector3,type:int,amount:int):
@@ -1063,6 +1086,7 @@ func snapshot() -> Array:
 
 func apply_snapshot(data:Array):
 	if game.host: return
+	var deaths:int = data[0]-kills
 	kills = data[0]
 	boss_name = data[1]
 	boss_ratio = data[2]
@@ -1107,7 +1131,17 @@ func apply_snapshot(data:Array):
 					obj.face = buf[6*n+i]*TAU/256
 					obj.live = Ground.is_puddle(obj.type) and bool(buf[6*n+i]&1)
 					obj.radius = buf.decode_half(7*n+2*i)
+					# It stood up out of the blood around it.
+					if obj.type==Arsenal.OBJECT+Book.NECROMANCY and not group.has(id): parade.spell_fx.drink(pos)
 			fresh[id] = obj
+		if k==0 and deaths>0:
+			# Death events can be lost or dropped. A body missing while the kill
+			# count rises bled out, so the coat needs no traffic of its own.
+			for body in group.values():
+				if fresh.has(body.id): continue
+				parade.spill(body)
+				deaths -= 1
+				if deaths==0: break
 		group.clear()
 		group.merge(fresh)
 	ground.dirty = true

@@ -2,30 +2,31 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "paint.gdshaderinc"
 
-varying vec4 ink;
-varying vec2 sheet_uv;
-varying float dissolve;
+varying flat vec4 ink;
+varying flat vec3 grain; // texels across, texels down, erosion
 
 void vertex() {
 	ink = INSTANCE_CUSTOM; // palette + half erosion, tile, opacity, intensity
-	dissolve = fract(ink.x)*2.0;
+	grain = vec3(texels(length(MODEL_MATRIX[0].xyz)), texels(length(MODEL_MATRIX[1].xyz)), fract(ink.x)*2.0);
 	ink.x = floor(ink.x);
-	sheet_uv = mask_uv(ink.y,UV);
 }
 
 void fragment() {
-	float mask = texture(atlas,sheet_uv).r;
-	float edge = 1.0;
-	if (dissolve>0.0) {
-		vec2 drift = fract(UV*0.85 + clock*vec2(0.18,0.43));
-		float noise = texture(atlas,mask_uv(14.0,drift)).r;
-		edge = smoothstep(dissolve-0.055,dissolve+0.055,noise);
-		mask += (1.0-edge)*0.17*step(0.15,mask);
+	float threshold = bayer(FRAGCOORD.xy);
+	vec2 uv = chunk(UV,grain.xy);
+	float mask = mask_texel(ink.y,UV,grain.xy);
+	float whole = 1.0;
+	if (grain.z>0.0) {
+		vec2 drift = fract(uv*0.85 + held(clock)*vec2(0.18,0.43));
+		float noise = textureLod(atlas,mask_uv(14.0,drift),2.0).r;
+		whole = step(grain.z,noise);
+		// A burnt rim runs ahead of the erosion.
+		mask += (1.0-step(grain.z+0.055,noise))*0.17*step(0.15,mask);
 	}
-	ALBEDO = paint(ink.x,mask*ink.w,0.0);
 	bool soft = ink.y>=8.5 && ink.y<14.5;
-	float coverage = soft ? mask : smoothstep(0.035,0.19,mask);
+	float coverage = soft ? mask : step(0.11,mask);
 	if (ink.y==9.0) coverage = pow(mask,2.8);
-	if (ink.y>=11.0 && ink.y<15.0) coverage *= 1.0-smoothstep(0.24,0.49,length(UV-0.5));
-	ALPHA = clamp(coverage*ink.z*edge,0.0,1.0);
+	if (ink.y>=11.0 && ink.y<15.0) coverage *= 1.0-smoothstep(0.24,0.49,length(uv-0.5));
+	ALBEDO = paint(ink.x,mask*ink.w,0.0,threshold);
+	ALPHA = fade_steps(coverage*ink.z,threshold)*whole;
 }

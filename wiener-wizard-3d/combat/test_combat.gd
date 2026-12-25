@@ -71,6 +71,8 @@ func _run():
 	_test_spell_fx()
 	_test_impact_layers()
 	_test_status_looks()
+	_test_gore()
+	_test_blood()
 	_test_chain()
 	_test_aimed()
 	_test_discharge()
@@ -199,6 +201,7 @@ func _run():
 	_swept_hit()
 	_packed_snapshot()
 	_stride()
+	_test_density()
 	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
@@ -228,6 +231,48 @@ func _stride():
 			e.action = R.RUSH
 			e.pos.z += 0.4
 			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
+
+func _test_density():
+	_reset()
+	combat.wave = 1
+	players[1].hp = 1
+	players[1].build.stats.Leech = 100
+	for tick in 1800:
+		elapsed = tick/60.0
+		combat.wave_ticks = 1800-tick
+		combat._direct()
+		# Kill the reinforcements first. They must pay out immediately.
+		var pack = combat.enemies.values()
+		pack.reverse()
+		for e in pack:
+			combat._die(e)
+			if combat.kills==1: _check(combat.drops.size()==1,"first outer grunt awards XP")
+	var hearts = combat.drops.values().filter(func(d): return d.type==R.HEART)
+	var total := 0
+	var ranks = Director.Progress.new().ranks()
+	var build = players[1].build
+	for d in combat.drops.values():
+		if d.type==R.XP:
+			total += d.amount
+			build.collect(d.amount,ranks)
+	_check(build.tickets==28 and build.fraction==80,"wave one ticket payout and carry")
+	_check(combat.kills==108 and total==36,"triple wave one density with original XP and ticket value")
+	_check(hearts.size()==1 and players[1].hp==37,"hearts and Leech use the original kill budget")
+	_reset()
+	combat.wave = 20
+	elapsed = 1
+	combat._direct()
+	var expected := 18
+	for e in combat.enemies.values():
+		if e.type==R.BRUTE: expected += 2
+		combat._die(e)
+	total = 0
+	for d in combat.drops.values():
+		if d.type==R.XP: total += d.amount
+	_check(combat.kills==54 and total==expected,"late packs retain special enemy rewards")
+	combat.summon(R.BILL)
+	combat._die(combat.enemies[combat.boss_id])
+	_check(combat.drops.values()[-2].amount==10 and combat.drops.values().back().type==R.HEART,"boss payout independent of grunts")
 
 func _crowd():
 	_reset()
@@ -699,7 +744,7 @@ func _test_kraut():
 	_check(near.toxic==1.0 and near.venom==9 and far.toxic==0,"corrosion passes to neighbours")
 	var stain = combat.fields.values().filter(func(f): return f.type==R.BLOOD)
 	_check(stain.size()==1,"bodies leave blood")
-	_check(combat.ground.electrify(Vector3.ZERO,0.2,1,3)==1,"blood conducts")
+	_check(combat.ground.electrify(Vector3.ZERO,0.2,1,3)==0,"blood carries no charge")
 	_check(not combat.ground.burn_area(Vector3.ZERO,0.5,1) and stain[0].type==R.INFERNO,"blood burns without a blast jump")
 	_reset()
 	combat.ground.pour(R.WATER,Vector3.ZERO,2,1,9)
@@ -1306,6 +1351,8 @@ func _test_spell_fx():
 
 func _test_impact_layers():
 	_reset()
+	# Sprites pick a mip by world size. Without mips they lose their shared texel size.
+	_check(combat.parade.spell_fx.Kit.ATLAS.get_image().has_mipmaps(),"spell atlas keeps its mip levels")
 	var fx_view = combat.parade.spell_fx
 	var brush = fx_view.brush
 	for style in [R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS]:
@@ -1398,6 +1445,105 @@ func _test_status_looks():
 	view.dress(wizard,{})
 	_check(robe.material_overlay==null and not wizard.has_meta("coat"),"clean wizard drops the film")
 	wizard.free()
+	_reset()
+
+func _test_gore():
+	_reset()
+	var gore = combat.parade.spell_fx.gore
+	var wet = func(of): return of.spots.filter(func(s): return of.wet(s))
+	combat.parade.draw_frame(0.016)
+	_check(wet.call(gore).is_empty(),"a fresh arena is clean")
+	var pack := []
+	for i in 30: pack.append(combat._spawn(R.GRUNT,Vector3(i%6*1.3,0,i/6*1.3)))
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	var share = func():
+		host = false
+		replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+		host = true
+	share.call()
+	# One leaves the map without dying.
+	combat.enemies.erase(pack.pop_back().id)
+	share.call()
+	var copy = replica.parade.spell_fx.gore
+	_check(wet.call(copy).is_empty(),"a body that wanders off leaves no blood")
+	for e in pack: combat._die(e)
+	share.call()
+	for of in [gore,copy]:
+		var pools:Array = wet.call(of).filter(func(s): return of.spots.find(s)<of.POOLS)
+		var area := 0.0
+		for s in pools: area += PI*s.radius*s.radius
+		_check(pools.size()<20 and area>120,"kills merge into wide pools "+str([pools.size(),area]))
+	var before = combat.fields.size()
+	for i in 1600: gore.spill(Vector3(i%40*6-120,0,i/40*6-120),1.0,combat._height,combat.ground.standing)
+	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS)*2,"the coat is bounded and leaves the ground budget alone")
+	combat.parade.draw_frame(gore.LIFE+1.0)
+	_check(wet.call(gore).is_empty(),"blood dries up in the end")
+	# Never hang over a ledge.
+	var ledge := func(p:Vector3): return 4.0 if p.x<0 else 0.0
+	gore.spill(Vector3(-1.2,0,0),2.0,ledge,combat.ground.standing)
+	var edge = wet.call(gore)[0]
+	_check(edge.pos.y==4 and edge.radius<=1.2,"pools stop at an edge")
+	replica.free()
+	_reset()
+
+# Blood Sausage drinks the pools players see, and water swallows blood.
+func _test_blood():
+	_reset()
+	var gore = combat.parade.spell_fx.gore
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	var copy = replica.parade.spell_fx.gore
+	var share = func():
+		var sent = combat.events
+		combat.events = []
+		host = false
+		replica.effect(bytes_to_var(var_to_bytes(sent)))
+		replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+		host = true
+	var kill = func(at:Vector3,source:=""):
+		var e = combat._spawn(R.GRUNT,at)
+		if source: e.source = source
+		share.call()
+		combat._die(e)
+		share.call()
+	var raise = func() -> bool: return combat.arsenal.cast(combat,1,players[1],Book.NECROMANCY,Vector3.UP,Vector3.FORWARD,null,1.0,Vector3.ZERO)
+	kill.call(Vector3(4,0,0))
+	_check(gore.pooled(Vector3(4,0,0))==1 and not raise.call(),"one body is not enough for a sausage")
+	kill.call(Vector3(5,0,0))
+	kill.call(Vector3(-9,0,0))
+	combat.fields.clear() # Only the lasting coat is left.
+	combat.ground.dirty = true
+	_check(raise.call(),"a sausage rises from old blood")
+	_check(gore.pooled(Vector3(4,0,0))==0 and copy.pooled(Vector3(4,0,0))==2,"the host drinks the pool dry")
+	_check(gore.pooled(Vector3(-9,0,0))==1,"blood out of reach stays")
+	share.call()
+	_check(copy.pooled(Vector3(4,0,0))==0 and copy.pooled(Vector3(-9,0,0))==1,"peers see the same pool drained")
+	_check(not replica.parade.spell_fx.pulls.is_empty(),"blood runs into the sausage")
+	replica.parade.draw_frame(0.3)
+	_check(not raise.call(),"the pool cannot be spent twice")
+	# What a sausage kills leaves nothing on any screen.
+	kill.call(Vector3(0,0,20),Book.SPELLS[Book.NECROMANCY].id)
+	_check(gore.pooled(Vector3(0,0,20))==0 and copy.pooled(Vector3(0,0,20))==0,"sausages eat what they kill")
+	# Blood clouds water without marking it, taking its place or feeding anybody.
+	combat.ground.pour(R.WATER,Vector3(0,0,-20),3,1,9)
+	var pools:Array = _ground(R.WATER)
+	share.call()
+	var spilled:int = combat.deeds.get("blood",0)
+	kill.call(Vector3(0,0,-20))
+	kill.call(Vector3(0.5,0,-20))
+	_check(_ground(R.WATER)==pools and _ground(R.BLOOD).is_empty(),"the water stays")
+	_check(gore.pooled(Vector3(0,0,-20))==0 and combat.deeds.get("blood",0)==spilled,"blood lost in water feeds nothing")
+	for of in [gore,copy]: _check(of.blots.size()==2,"each peer sees it cloud")
+	_check(combat.ground.electrify(Vector3(0,0,-20),0.5,1,3)>0,"bloodied water still conducts")
+	for i in 100: gore._blot(Vector3.ZERO,1)
+	_check(gore.blots.size()==gore.BLOTS,"blots are bounded")
+	combat.parade.draw_frame(gore.BLOT_LIFE+1)
+	for i in gore.BLOTS: combat.parade.draw_frame(0.016)
+	_check(gore.blots.is_empty(),"the water clears")
+	replica.free()
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

@@ -290,6 +290,10 @@ func _loot(item):
 		_part(BOX,p,Vector3(0.36,0.36,0.19),MINT,rot)
 		_part(LIGHT,p,Vector3(0.21,0.21,0.208),WHITE,rot)
 
+# Every peer paints its own blood.
+func spill(e):
+	spell_fx.gore.spill(e.pos,R.SIZE[e.type],director._height,director.ground.standing)
+
 func caption(message:String,pos:Vector3):
 	caption_node.text = message
 	caption_node.position = pos+Vector3.UP*2.1
@@ -297,6 +301,7 @@ func caption(message:String,pos:Vector3):
 	caption_age = 0.85
 
 func burst(event:Array):
+	if event[0]=="pop" and event.size()==6 and not director.game.host: spell_fx.gore.spare(event[1])
 	if event[0]=="shard" and event[3]>=3: crowd.shatter(event[1])
 	# Prize chests use a four-item blast with a palette index, not a spell.
 	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:

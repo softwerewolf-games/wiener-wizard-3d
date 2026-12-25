@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","sausage","pond"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -228,3 +228,35 @@ func _water_shock():
 	await _play("water",0.8,[45])
 	d._chain(game.players[1],Vector3(5,2,8),d.enemies.values()[0],1,{})
 	await _play("water-live",0.6,[1,6,14,30])
+
+# Two packs go down one after the other and leave the plaza coated.
+func _massacre():
+	for pack in 2:
+		for i in 44:
+			var out := Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*sqrt(i)*1.35
+			_crowd([Vector3(-4+pack*7,0,-3+pack*3)+out])
+		await _play("massacre-%d-before" % pack,0.1,[2])
+		var bodies = d.enemies.values()
+		for i in bodies.size():
+			d._die(bodies[i])
+			if i%3==0: await _play("massacre",0.03,[])
+		await _play("massacre-%d" % pack,1.5,[4,80])
+
+# A pack dies, then Blood Sausage drinks part of what it left.
+func _sausage():
+	for i in 26:
+		_crowd([Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*sqrt(i)*1.5-Vector3(3,0,2)])
+	for e in d.enemies.values(): d._die(e)
+	await _play("sausage",1.2,[70])
+	var wizard = game.players[1]
+	wizard.position = Vector3(5,0,2)
+	d.arsenal.cast(d,1,wizard,Book.NECROMANCY,wizard.position+Vector3.UP,Vector3.FORWARD,null,1.0,wizard.position)
+	await _play("sausage-raise",1.4,[8,20,34,80])
+
+# Bodies fall in and around standing water.
+func _pond():
+	d.ground.pour(R.WATER,Vector3(4,0,-1),5.0,1,30)
+	for at in [Vector3(-2,0,-1),Vector3(0.5,0,1),Vector3(-6.5,0,0)]: _crowd([at])
+	await _play("pond",0.3,[4])
+	for e in d.enemies.values(): d._die(e)
+	await _play("pond-blood",7.6,[20,90,240,450])

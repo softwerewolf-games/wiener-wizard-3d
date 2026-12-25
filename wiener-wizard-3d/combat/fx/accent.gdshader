@@ -3,12 +3,16 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 #include "paint.gdshaderinc"
 
 // Shape indices follow kit.gd. UV masks stay crisp at every resolution.
-varying vec4 style;
+varying flat vec4 style;
+varying flat vec2 grain;
 void vertex() {
 	style = INSTANCE_CUSTOM; // element, shape, normalized age, seed
+	grain = vec2(texels(length(MODEL_MATRIX[0].xyz)),texels(length(MODEL_MATRIX[1].xyz)));
 }
 void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
+	float threshold = bayer(FRAGCOORD.xy);
+	vec2 uv = chunk(UV,grain);
+	vec2 p = uv * 2.0 - 1.0;
 	float r = length(p);
 	float t = style.z;
 	int shape = int(style.y + 0.5);
@@ -16,7 +20,7 @@ void fragment() {
 	float value = mask;
 	float hot = 0.0;
 	if (shape == 0) { // pepper flame
-		float n = swirl(UV * vec2(0.38, 0.56) + style.w);
+		float n = swirl(uv * vec2(0.38, 0.56) + style.w);
 		p.x += (n - 0.5) * (1.0 - p.y) * 0.76;
 		p.x *= 1.6 - 0.75 * p.y;
 		mask = 0.88 - length(p) + (n - 0.52) * 0.84 - 0.45 * t;
@@ -51,7 +55,6 @@ void fragment() {
 		value = 0.37 + 0.46 * n;
 		hot = step(0.96, r);
 	}
-	float aa = max(0.01, fwidth(mask));
-	ALBEDO = mix(paint(style.x,value,0.0), paint(style.x,0.85,1.0), hot);
-	ALPHA = (shape == 7 ? mask : smoothstep(0.0,aa,mask)) * (1.0 - t*t);
+	ALBEDO = hot > 0.5 ? paint(style.x,0.85,1.0,0.5) : paint(style.x,value,0.0,threshold);
+	ALPHA = fade_steps((shape == 7 ? mask : step(0.0,mask)) * (1.0 - t*t), threshold);
 }
