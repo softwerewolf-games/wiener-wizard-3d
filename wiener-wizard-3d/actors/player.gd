@@ -8,10 +8,14 @@ extends CharacterBody3D
 
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
-const SPEED := 11.5
+const SPEED := 9.0
+const DASH_SPEED := 22.0
+const SLIDE_ENTRY := 1.32 # Also the most momentum a dash can grant.
+const BODY_RADIUS := 0.44
+const BODY_HEIGHT := 1.95
 const SLIDE_SPEED_LIMIT := 62.0
 const SLIDE_DRAG := 0.85
-const SLIDE_DOWNHILL := 1.65 # share of gravity a slope adds to a slide
+const SLIDE_DOWNHILL := 1.75 # share of gravity a slope adds to a slide
 const SLIDE_UPHILL := 0.9 # and takes from it, so hills pay back more than they cost
 const SLIDE_TURN_RATE := 1.9 # radians per second
 const STEEP := 0.72 # floor normal height below which nobody can stand still
@@ -21,7 +25,7 @@ const JUMP_BUFFER := 0.135
 const DASH_COOLDOWN := 0.85
 const WALL_GRACE := 0.18 # seconds after a hit to jump with the speed you brought
 const WALL_AHEAD := 0.1 # an early press this close to a wall waits for it
-const WALL_FAST := 13.0 # hitting a wall harder than this also kicks from the ground
+const WALL_FAST := 11.0 # A dash or slide can kick from the ground, a run cannot.
 const Grounds = preload("res://arena/grounds.gd")
 const RIM := Grounds.RIM
 
@@ -91,6 +95,7 @@ var _kick := Vector3.ZERO # facing and place of the last wall jump
 var _kick_at := Vector3.INF
 var _kick_time := 0.0
 var _dash_time := 0.0
+var _dash_carry := 0.0
 var dash_cooldown := 0.0
 var _slide_cooldown := 0.0
 var _costume
@@ -112,8 +117,8 @@ func setup(owner_game, id: int, color_index: int, is_local: bool) -> void:
 	floor_stop_on_slope = true
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.height = 1.95
-	shape.radius = 0.44
+	shape.height = BODY_HEIGHT
+	shape.radius = BODY_RADIUS
 	collider.shape = shape
 	collider.position.y = shape.height * 0.5
 	add_child(collider)
@@ -237,8 +242,12 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	var run := SPEED * speed_mult
 	# A pad or impact may have launched us after the last physics step.
 	var grounded := is_on_floor() and velocity.y <= 0.1
-	var slick:bool = grounded and "combat" in game and game.combat and game.combat.ground.slick(position)
+	var combat = game.get("combat")
+	var slick:bool = grounded and combat and combat.ground.slick(position)
 	dash_cooldown = maxf(0, dash_cooldown - delta)
+	# Hopping or holding slide cannot bank the burst. Keep incoming ramp speed.
+	if _dash_time > 0 and _dash_time <= delta:
+		flat = flat.limit_length(_dash_carry)
 	_dash_time = maxf(0, _dash_time - delta)
 	_slide_cooldown = maxf(0, _slide_cooldown - delta)
 	_coyote = COYOTE if grounded else maxf(0, _coyote - delta)
@@ -273,7 +282,8 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		dash_cooldown = DASH_COOLDOWN
 		_dash_time = 0.155
 		var direction := wish.normalized() if wish else Vector3.FORWARD.rotated(Vector3.UP, yaw)
-		flat = direction * maxf(flat.length(), 22 + run * 0.58)
+		_dash_carry = maxf(flat.length(), run * SLIDE_ENTRY)
+		flat = direction * maxf(_dash_carry, DASH_SPEED + run - SPEED)
 		if not grounded:
 			velocity.y = maxf(velocity.y, 1.0)
 		_sound("dash")
@@ -283,7 +293,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 	# Holding slide in the air readies a grip on faces too steep to walk.
 	_set_floor_contact(alive and cmd.slide and _dash_time <= 0)
 	if sliding and not was_sliding and _slide_cooldown <= 0:
-		flat = flat.normalized() * maxf(flat.length(), run * 1.32)
+		flat = flat.normalized() * maxf(flat.length(), run * SLIDE_ENTRY)
 		_slide_cooldown = 0.75
 	if _dash_time <= 0:
 		if sliding:
@@ -309,6 +319,8 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		else:
 			flat = _air_accel(flat, wish, run, delta)
 	_ground_age = _ground_age + delta if grounded else 0.0
+	if alive and combat:
+		flat = combat.clip_motion(position, flat, delta)
 	velocity.x = flat.x
 	velocity.z = flat.z
 	velocity.y = -0.3 if grounded else maxf(-42, velocity.y - GRAVITY * delta)
@@ -340,6 +352,7 @@ func _touch_wall(normal: Vector3, before: Vector3) -> void:
 	_wall = Vector3(normal.x, 0, normal.z).normalized()
 	_wall_time = WALL_GRACE
 	var level := Vector3(before.x, 0, before.z)
+	if _dash_time > 0: level = level.limit_length(_dash_carry)
 	if _wall_keep <= 0 or level.length() >= _wall_speed.length():
 		_wall_speed = level
 		_wall_keep = WALL_GRACE
@@ -379,13 +392,13 @@ static func _along(flat: Vector3, normal: Vector3) -> Vector3:
 	return (flat + Vector3.UP * climb).normalized() * flat.length()
 
 # Accelerate only along the input axis. Steering across existing velocity
-# builds speed while a held forward input keeps dash / launch momentum.
+# builds modest speed while a held forward input keeps launch momentum.
 func _air_accel(flat: Vector3, wish: Vector3, run: float, delta: float) -> Vector3:
 	var direction := wish.normalized()
 	var room := run * wish.length() - flat.dot(direction)
 	if room <= 0:
 		return flat
-	var limit := maxf(flat.length(), run * 1.85)
+	var limit := maxf(flat.length(), run * 1.4)
 	return (flat + direction * minf(room, 29 * delta)).limit_length(limit)
 
 func _recover() -> void:

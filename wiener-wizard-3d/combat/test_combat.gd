@@ -93,6 +93,7 @@ func _run():
 	_test_depth()
 	_test_fusion()
 	_test_bosses()
+	_test_contact()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
@@ -1050,6 +1051,37 @@ func _test_bosses():
 	_settle([],3.5)
 	_check(players[1].ail==0 and not _ground(R.ACID).is_empty(),"friendly acid cannot prolong enemy corrosion")
 
+func _test_contact():
+	const DT = 1.0/60
+	_reset()
+	var body = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var edge := Vector3.BACK
+	var fast := Vector3.FORWARD*Director.Player.SLIDE_SPEED_LIMIT
+	var glance := Vector3(8,0,-20)
+	_check(combat.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"glancing contact keeps lateral speed")
+	_check(combat.clip_motion(Vector3(1.01,0,1),fast,DT)==fast,"a narrow miss at slide speed stays clear")
+	_check(combat.clip_motion(edge*0.8,-fast,DT)==-fast,"overlap never blocks an escape")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	var packet = combat.snapshot()
+	host = false
+	replica.apply_snapshot(packet)
+	_check(replica.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"client predicts the same contact from a snapshot")
+	replica.free()
+	host = true
+	body.hp = 0
+	_check(combat.clip_motion(edge,fast,DT)==fast,"defeated enemies leave the path clear")
+	var cook = combat._spawn(R.COOK,Vector3.ZERO)
+	_check(combat.clip_motion(Vector3(0,2,2),fast,DT).length()<2,"a boss blocks a low jump")
+	cook.hop = 0.5
+	_check(combat.clip_motion(edge,fast,DT)==fast,"a wizard can run under the airborne Cook")
+	_reset()
+	var brute = combat._spawn(R.BRUTE,Vector3.RIGHT*1.36)
+	brute.wait = 5.0
+	for i in 10: combat._enemy_step(brute,DT)
+	_check(combat.clip_motion(Vector3.ZERO,Vector3.ZERO,DT).length()<0.001,"walking into reach does not shove an idle wizard")
+
 func _test_cheese():
 	_reset()
 	players[2].position = Vector3.RIGHT*2.2
@@ -1307,6 +1339,18 @@ func _test_discharge():
 	combat.parade.draw_frame(0.016)
 	_check(v.bursts.is_empty() and v.free_bursts.size()==v.MAX_BURSTS,"lightning recycles on expiry")
 	_check(combat.rng.state==rng_before,"lightning uses no gameplay RNG")
+	# The near end is on screen, the impact and death sparks are behind us.
+	v.view_extent = Vector2.ONE
+	v.burst("arc",Vector3.FORWARD*4,R.SHOCK,1,Vector3.BACK*12)
+	v._arc(v.bursts[0])
+	_check(v.bolts.count==1 and v.accents.count==2,"keep the crossing bolt and glows, skip offscreen sparks")
+	var parade = combat.parade
+	parade.burst(["pop",Vector3.BACK*12,R.HEART,1.0])
+	parade._particles(0.1)
+	_check(parade.counts[parade.LIGHT]==0 and parade.sparks[0][1]>0,"offscreen death particles age without drawing")
+	v.view = Basis(Vector3.UP,PI)
+	parade._particles(0.1)
+	_check(parade.counts[parade.LIGHT]==9,"turning back reveals a live burst")
 
 func _test_spell_fx():
 	const DT = 1.0/60
@@ -1342,6 +1386,19 @@ func _test_spell_fx():
 	_check(remote.bursts.is_empty() and remote.grounds.active[id].type==R.INFERNO,"late join directly into fire")
 	replica.free()
 	host = true
+	_reset()
+	var patches = combat.parade.spell_fx.grounds
+	var first = combat.ground.pour(R.WATER,Vector3.ZERO,1,1,10)
+	var second = combat.ground.pour(R.WATER,Vector3.RIGHT*6,1,1,10)
+	for i in 2: combat.parade.draw_frame(0.25)
+	var pair = patches.active[second.id]
+	_check(pair.slot==2 and not pair.live and patches.multimesh.visible_instance_count==4,"settled puddles retain both instances")
+	combat.ground.electrify(second.pos,0.1,1,1)
+	combat.parade.draw_frame(DT)
+	_check(pair.live,"a charge updates a settled puddle")
+	combat.ground.remove(first)
+	combat.parade.draw_frame(DT)
+	_check(pair.slot==0 and patches.multimesh.visible_instance_count==2,"puddle instances move up when an earlier pool dries")
 	_reset()
 	fx_view = combat.parade.spell_fx
 	_check(fx_view.bursts.is_empty() and fx_view.grounds.active.is_empty(),"session cleanup")

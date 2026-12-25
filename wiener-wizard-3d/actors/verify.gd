@@ -21,6 +21,7 @@ class Rink:
 	var ground = self
 	var frozen := false
 	func slick(_pos): return frozen
+	func clip_motion(_pos,flat,_dt): return flat
 var combat := Rink.new()
 
 func sound(cue: String) -> void:
@@ -177,14 +178,15 @@ func _physics_process(dt: float) -> bool:
 		paused = false
 	if tick in range(6,31):
 		cmd.move = Vector2.UP
-	if tick == 29: _test(absf(player.velocity.z + 11.5)<0.02,"run speed")
+	if tick == 29: _test(absf(player.velocity.z + 9)<0.02,"run speed is 9 m/s")
 	if tick == 31:
 		cmd.jump = true
 		cmd.dash = true
 	if tick in range(32,50):
 		cmd.move = Vector2.RIGHT
+	if tick == 32: _test(absf(player.velocity.z + 22)<0.02,"dash still gives a short burst")
 	if tick == 50:
-		_test(player.velocity.x > 2 and player.velocity.z < -22,"dash and air strafe")
+		_test(player.velocity.x > 2 and player.velocity.z < -11 and player.velocity.length()<14,"dash fades in the air while strafing")
 		cmd.jump = true
 	if tick == 51:
 		_test(player.velocity.y > 9,"double jump")
@@ -200,7 +202,7 @@ func _physics_process(dt: float) -> bool:
 			cmd.jump = true
 		elif first > 0 and second == 0:
 			second = Vector2(player.velocity.x,player.velocity.z).length()
-			_test(second > 23 and second >= first-0.1 and player.velocity.y>9,"bunny hop preserves momentum")
+			_test(second > 11 and second < 13 and second >= first-0.1 and player.velocity.y>9,"hop keeps only the momentum left after a dash")
 	if tick == 130:
 		_test(second > 0 and peak > 3,"reached apex and landed")
 		_test(player._boom > 0.99,"camera returns to full follow distance")
@@ -244,7 +246,7 @@ func _physics_process(dt: float) -> bool:
 	if tick in range(216,250): cmd.move = Vector2.UP
 	if tick == 249: combat.frozen = true
 	if tick in range(250,262): cmd.move = Vector2.DOWN
-	if tick == 262: _test(player.velocity.z < -7,"ice keeps you moving the way you were going")
+	if tick == 262: _test(absf(player.velocity.z + PLAYER.SPEED - 12*dt*12)<0.05,"ice keeps you moving with reduced grip")
 	if tick in range(262,275): cmd.slide = true
 	if tick == 264: glide = player.velocity.length()
 	if tick == 275:
@@ -270,12 +272,27 @@ func _physics_process(dt: float) -> bool:
 	if tick == 342:
 		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
 		_wall_jumps(dt)
+		_dash_checks(dt)
 		_leaning(dt)
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
 	player.simulate(dt, cmd)
 	return false
+
+func _dash_checks(dt:float):
+	for incoming in [0.0,18.0,40.0]:
+		_throw(dt,Vector3(8,0.01,0),Vector3.FORWARD*incoming,[],0)
+		player.dash_cooldown = 0
+		for i in 15:
+			player.simulate(dt,{"move":Vector2.UP,"aim":Vector3.FORWARD,"jump":false,"dash":i==0,"slide":true})
+		var carried:float = -player.velocity.z
+		_test(player.sliding and absf(carried-maxf(incoming,11.88))<0.15,"dash into slide carries %.2f m/s from %.0f" % [carried,incoming])
+	_throw(dt,Vector3(0,0.01,48),Vector3.ZERO,[],0)
+	player.dash_cooldown = 0
+	for i in 8:
+		player.simulate(dt,{"move":Vector2.UP,"aim":Vector3.BACK,"jump":i==5,"dash":i==0,"slide":false})
+	_test(player.velocity.z < -11 and player.velocity.z > -13 and player.velocity.y>8,"a wall kick cannot bank dash speed")
 
 # Throw the wizard at a wall whose face is at z = 49.5 and jump at one tick.
 func _throw(dt: float, from: Vector3, speed: Vector3, press: Array, ticks: int, stick := Vector2.ZERO, slide := false) -> void:

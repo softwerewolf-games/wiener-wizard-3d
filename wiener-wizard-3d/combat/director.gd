@@ -7,6 +7,8 @@ const Arsenal = preload("arsenal.gd")
 const Ground = preload("ground.gd")
 const Fusion = preload("fusion.gd")
 const Grounds = preload("res://arena/grounds.gd")
+const Player = preload("res://actors/player.gd")
+const MOB_RADIUS := 0.56 # At grunt scale, matching the crowd's spacing.
 const MAX_MOBS = 384
 const MAX_SHOTS = 96
 const MAX_FIELDS = 96
@@ -322,6 +324,40 @@ func _index_enemies(mobs:Array):
 		if not cells.has(tile): cells[tile] = []
 		cells[tile].append(e)
 
+# Both host movement and client prediction use the same upright bodies.
+# Clip the step against the near edge of each body before moving against
+# terrain. A glancing hit keeps the tangent, even at full slide speed.
+func clip_motion(pos:Vector3,flat:Vector3,dt:float) -> Vector3:
+	if enemies.is_empty(): return flat
+	var travel := flat.length()*dt
+	var reach:float = Player.BODY_RADIUS + Rules.SIZE[Rules.COOK]*MOB_RADIUS + travel
+	# The host still has last tick's buckets. Clients have interpolated poses.
+	var nearby := _in_cells(pos,reach) if game.host and enemies.size()>=45 and not cells.is_empty() else enemies.values()
+	for e in nearby:
+		var away:Vector3 = pos-e.pos
+		var dy:float = away.y
+		away.y = 0
+		var size:float = Rules.SIZE[e.type]
+		var contact := Player.BODY_RADIUS + MOB_RADIUS*size
+		if away.length_squared() > (contact+travel)*(contact+travel): continue
+		if e.get("hp",1.0)<=0: continue
+		dy -= Rules.LEAP_HEIGHT*4*e.hop*(1-e.hop)
+		if dy >= size*1.65 or dy <= -Player.BODY_HEIGHT: continue
+		var distance := away.length()
+		var normal := away/distance if distance>0.001 else flat.normalized()
+		if normal==Vector3.ZERO: normal = Vector3.RIGHT
+		# Resolve existing overlaps gently, without multiplying crowd knockback.
+		var closing := flat.dot(normal)
+		var minimum := minf(3.0,(contact-distance)/dt)
+		if closing >= minimum: continue
+		# At slide speeds a step can cross the tangent plane beside the
+		# enemy without actually hitting it. Leave those near misses alone.
+		if distance>contact:
+			var closest := away + flat*minf(dt,-away.dot(flat)/flat.length_squared())
+			if closest.length_squared()>=contact*contact: continue
+		flat += normal*(minimum-closing)
+	return flat
+
 func _separate(e,forward:Vector3) -> Vector3:
 	e.blocked = false
 	var push := Vector3.ZERO
@@ -438,7 +474,12 @@ func _enemy_step(e,dt:float):
 	if e.ice>0: speed *= 0.55 if boss else 0.3
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif e.type==Rules.COOK and dist<11: speed *= -0.6
-	elif dist<1 or (boss and dist<2.3): speed = 0
+	elif boss and dist<2.3: speed = 0
+	else:
+		# Walking enemies stop at contact instead of pushing an idle wizard
+		# backwards every tick. Rush attacks use their own movement above.
+		var gap:float = dist-Player.BODY_RADIUS-MOB_RADIUS*Rules.SIZE[e.type]
+		if gap < speed*dt: speed = maxf(0.0,gap/dt)
 	var forward = delta.normalized()
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
@@ -631,6 +672,9 @@ func _center(e) -> Vector3:
 # Only query buckets between the movement pass and death cleanup.
 func _near(origin:Vector3,radius:float) -> Array:
 	if not indexed or enemies.size()<45 or radius>10: return enemies.values()
+	return _in_cells(origin,radius)
+
+func _in_cells(origin:Vector3,radius:float) -> Array:
 	var extent = Vector3.ONE*radius
 	var lo = _cell(origin-extent)
 	var hi = _cell(origin+extent)

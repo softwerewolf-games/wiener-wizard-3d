@@ -78,7 +78,7 @@ The minimap uses an overhead view of the current fairground. It turns with your 
 
 When any living wizard gets within 42 metres of the **Last Call Bell**, everyone sees a skull and their own distance to the bell. When the bell is off the map, a gold pointer on the rim shows which way to go. Wizards who join later see it too. When The Cook arrives, follow the boss marker instead.
 
-Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
+Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Use a dash to dodge, then slide downhill to build speed. Hop as you land to carry that speed along the next stretch. Enemies block your path even during a dash. Skirt the crowd, jump over grunts or clear a lane with spells before you hit the front row. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
 | Cast | Result |
 |---|---|

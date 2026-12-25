@@ -231,7 +231,7 @@ func draw_frame(director, dt:float):
 		var b := bursts[i]
 		if b.age==0 and b.kind in ["blast","shard","ignite"]: _place_impact(director,b)
 		# Keep aging offscreen contacts. Beams can cross the entire view.
-		if b.age>=0 and (b.kind!="blast" or _in_view(b.pos,b.radius*1.5+2.0)):
+		if b.age>=0 and (b.kind not in ["blast","ignite","shard"] or _in_view(b.pos,b.radius*1.5+2.0)):
 			_impact(b)
 		b.age += dt
 		if b.age>=b.life:
@@ -392,6 +392,8 @@ func _arc(b:Burst):
 	_sprite(b.target,b.type,Kit.GLOW,size,size,t)
 	if b.radius>0.99:
 		_sprite(b.pos,b.type,Kit.GLOW,size*0.42,size*0.42,t)
+	# The bolt can cross the screen even when every spark is out of view.
+	if not _in_view(b.target,4.0): return
 	for i in 11:
 		var angle := b.phase+i*2.4
 		var direction := Vector3(cos(angle),sin(b.phase*3+i*1.8)+0.25,sin(angle)).normalized()

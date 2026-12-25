@@ -207,6 +207,7 @@ func _check_run():
 	await physics_frame
 	check(not game.prizes.bell_discovered,"new run hides the bell")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
+	_crowd_contact(game)
 	game.leave()
 	game.profile.totals = profile.totals.duplicate()
 	for index in profile.HEROES.size():
@@ -219,3 +220,34 @@ func _check_run():
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _crowd_contact(game):
+	const DT = 1.0/60
+	var p = game.players[1]
+	var d = game.combat
+	var cmd = game._idle(p)
+	cmd.aim = Vector3.FORWARD
+	cmd.move = Vector2.UP
+	var line := Vector3(0,0,3)
+	var front = d._spawn(d.Rules.GRUNT,line)
+	for side in [-1,1]: d._spawn(d.Rules.GRUNT,line+Vector3.RIGHT*side*1.1)
+	for i in 50: d._spawn(d.Rules.GRUNT,Vector3(i-25,0,-30))
+	d._index_enemies(d.enemies.values())
+	game.invulnerable.clear()
+	var hp:float = p.hp
+	for speed in [0.0,62.0]:
+		p.position = line+Vector3(0,0.01,2.25)
+		p.velocity = Vector3.FORWARD*speed
+		cmd.slide = speed>0
+		for i in 14:
+			cmd.dash = speed==0 and i==0
+			p.simulate(DT,cmd)
+		check(absf(p.position.z-line.z-1.0)<0.02 and absf(p.velocity.z)<0.1,"front row stops a %s" % ("dash" if speed==0 else "full-speed slide"))
+	check(p.hp==hp,"body contact alone cannot deal damage")
+	front.action = d.Rules.BITE
+	d._attack(front)
+	check(p.hp<hp,"a blocked wizard is in bite range")
+	p.position = line+Vector3(0,2.2,1.5)
+	p.velocity = Vector3.FORWARD*40
+	for i in 5: p.simulate(DT,cmd)
+	check(p.position.z<line.z-1,"a jump clears the front row")

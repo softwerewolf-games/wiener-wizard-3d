@@ -85,8 +85,8 @@ func setup(source):
 	add_child(caption_node)
 
 func _part(kind:int,loc:Vector3,size:Vector3,color:Color,rot:=Basis.IDENTITY):
-	var index = counts[kind]
-	var batch = batches[kind]
+	var index := counts[kind]
+	var batch := batches[kind]
 	if index>=batch.instance_count: return
 	batch.set_instance_transform(index,frame*Transform3D(rot.scaled_local(size),loc))
 	batch.set_instance_color(index,color)
@@ -144,8 +144,10 @@ func draw_frame(dt:float):
 	for e in enemies:
 		var at:Vector3 = e.pos
 		e.pos.y = _climb(e,dt)
-		crowd.draw_enemy(e,dt)
+		var status := spell_fx.mask(e)
+		crowd.draw_enemy(e,dt,status)
 		_enemy(e)
+		if status or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 		e.pos = at
 	if levels.size()>enemies.size():
 		for id in levels.keys():
@@ -195,19 +197,16 @@ func _climb(e,dt:float) -> float:
 	return y
 
 func _enemy(e):
-	var t:int = e.type
-	var pivot := Basis(Vector3.UP,e.face)
-	frame = Transform3D(pivot,e.pos)
-	if e.wind>0: _warning(e)
-	frame.basis = pivot.scaled_local(Vector3.ONE*R.SIZE[t])
-	_status(e,e.cube>0)
-
-func _status(e,frozen:bool):
-	if frozen:
+	# Only warnings and ice spikes need a local frame. Long attacks can
+	# still reach into view when their caster is behind the camera.
+	if e.wind>0:
+		frame = Transform3D(Basis(Vector3.UP,e.face),e.pos)
+		_warning(e)
+	if e.cube:
+		frame = Transform3D(Basis(Vector3.UP,e.face).scaled_local(Vector3.ONE*R.SIZE[e.type]),e.pos)
 		for i in 4:
 			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
 			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
-	if spell_fx.mask(e) or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 
 func _ground_point(point:Vector3) -> Vector3:
 	var world := frame*point
@@ -243,7 +242,8 @@ func _warning(e):
 				var tip:Vector3 = back+Vector3(side,0,-3-5*progress)
 				_path(back+Vector3.RIGHT*side,tip,0.12,SUN)
 		R.SLAM,R.BITE:
-			var radius = R.reach(e.type,e.action)
+			var radius := R.reach(e.type,e.action)
+			if not spell_fx._in_view(e.pos,radius*2.5): return # Allow for tilted rings.
 			frame.basis = director.Grounds.tilt(e.pos,director._height)
 			_ring(ground,radius,c)
 			_ring(ground,radius*maxf(0.05,progress),SUN)
@@ -279,8 +279,9 @@ func _missile(s):
 	_line(p-d*1.45,p-d*2.2,0.063,WHITE)
 
 func _loot(item):
-	var angle = clock*3.5+item.id
-	var p = item.pos+Vector3.UP*0.13*sin(angle)
+	if not spell_fx._in_view(item.pos,0.6): return
+	var angle:float = clock*3.5+item.id
+	var p:Vector3 = item.pos+Vector3.UP*0.13*sin(angle)
 	if item.type==R.HEART:
 		_part(BALL,p,Vector3.ONE*0.68,RED)
 		for v in [Vector3(0.44,0.14,0.69),Vector3(0.14,0.44,0.69)]:
@@ -315,23 +316,25 @@ func _particles(dt:float):
 		caption_age -= dt
 		caption_node.visible = caption_age>0
 	for index in range(sparks.size()-1,-1,-1):
-		var pair = sparks[index]
-		var data = pair[0]
-		var kind = data[0]
+		var pair:Array = sparks[index]
+		var data:Array = pair[0]
+		var kind:String = data[0]
 		pair[1] += dt*(1.8 if kind=="pop" else 3.3)
 		var t:float = pair[1]
 		if t>=1:
 			sparks.remove_at(index)
 			continue
 		var p:Vector3 = data[1]
-		var c:Color = R.HUE[data[2]]
 		var radius:float = data[3]
+		# Age every burst, but skip all nine pieces if the entire arc is out of view.
+		if not spell_fx._in_view(p,radius+3.0): continue
+		var c:Color = R.HUE[data[2]]
 		if kind=="blast": _ring(p,radius*sqrt(t),c)
+		var shape := Vector3(0.12,0.31,0.12)*(1-t)
 		for j in 9:
-			var tint = c
+			var tint := c
 			if j%3==0: tint = WHITE
-			elif kind=="pop": tint = [SUN,RED,MINT][j%3]
-			var delta = Vector3(cos(j*2.4),0,sin(j*2.4))*radius*t
+			elif kind=="pop": tint = RED if j%3==1 else MINT
+			var delta := Vector3(cos(j*2.4),0,sin(j*2.4))*radius*t
 			delta.y = t*(2.0+j%4)-t*t*4.7
-			var shape = Vector3(0.12,0.31,0.12)*(1-t)
 			_part(LIGHT,p+delta,shape,tint,Basis(Vector3.BACK,j*3+t*6))
