@@ -12,6 +12,8 @@ Rides, launchers and stations have not moved. Piles are the one new kind of obst
 
 `tests/park_preview.gd` photographs every landmark, station and model.
 
+The sky's vertical seam, where the bearing wraps, is gone. The hills fade into the haze in checked steps, because their flat base showed as a line from high up. The medallion samples inside its tile's edge, which removes a line across its middle.
+
 Median 1080p frame p95 of three runs per side on an Apple M5 Ultra: movement 2.697 → 2.939 ms, horde 4.647 → 4.708 ms, squad 6.061 → 6.184 ms. All budgets and time gates pass. The draw call and primitive gates fail because the park has more in it: squad 282 → 328 draws and 245k → 350k primitives, movement 149 → 215 and 123k → 297k. Tracked baselines are unchanged. Handheld and Windows hardware are untested, and a handheld run should come before a release.
 
 ## Routes round the whole park, December 25

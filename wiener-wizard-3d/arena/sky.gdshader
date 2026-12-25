@@ -35,14 +35,17 @@ float ridge(float x, float seed) {
 }
 
 vec3 paint(vec2 cell) {
+	cell.x = mod(cell.x+360.0,720.0)-360.0; // A sample past the wrap reads the far side's cell.
 	if (cell.y<0.0) return haze; // Between the park's edge and the hills, from high up.
+	// The hills sink into that haze in checked steps, so no line marks the horizon.
+	float mist = clamp(floor((cell.y+2.0*mod(cell.x+cell.y,2.0))*0.5)/6.0,0.0,1.0);
 	float back = ridge(cell.x,1.0)+5.0;
 	float front = ridge(cell.x,4.2);
-	if (cell.y<front) return mix(haze,vec3(0.74,0.47,0.42),0.50)*(cell.y>front-2.0 ? 1.10 : 1.0);
+	if (cell.y<front) return mix(haze,mix(haze,vec3(0.74,0.47,0.42),0.50)*(cell.y>front-2.0 ? 1.10 : 1.0),mist);
 	if (cell.y<back) {
 		// Layers of rock, two cells deep.
 		float strata = step(0.5,fract(cell.y*0.25+hash(vec2(floor(cell.x*0.2),3.0))*0.2));
-		return mix(haze,vec3(0.72,0.50,0.52),0.28+0.08*strata);
+		return mix(haze,vec3(0.72,0.50,0.52),(0.28+0.08*strata)*mist);
 	}
 	float lift = clamp(cell.y/170.0,0.0,1.0);
 	float band = floor(lift*7.0)/7.0;

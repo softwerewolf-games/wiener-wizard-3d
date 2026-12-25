@@ -65,7 +65,9 @@ void fragment() {
 		vec2 round_uv = vec2(atan(ground.x,ground.y)*12.0/PI,r/8.0);
 		// The angle jumps by a turn behind the plaza, so take its slope from both sides.
 		vec4 course = textureGrad(tiles,vec3(round_uv,29.0),dFdx(uv),dFdy(uv));
-		vec4 centre = tile(abs(ground)/8.0,25.0);
+		// Mirrored quarters: stay off the tile's edge, or its far side shows as a line down the middle.
+		vec2 inset = clamp(fwidth(uv)*0.5,vec2(0.5/128.0),vec2(0.25));
+		vec4 centre = textureGrad(tiles,vec3(max(abs(uv),inset),25.0),dFdx(uv),dFdy(uv));
 		vec3 floor_paint = mix(tile(uv,3.0).rgb,course.rgb,cover(plaza-4.5-r,w));
 		floor_paint = mix(floor_paint,ink*1.3,cover(abs(r-plaza+4.5)-0.10,w));
 		if (r<8.0) floor_paint = mix(floor_paint,centre.rgb,1.0-centre.a);
