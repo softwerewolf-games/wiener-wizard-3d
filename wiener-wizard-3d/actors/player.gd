@@ -76,6 +76,7 @@ var _lean := Vector3.UP
 var _pitch := -0.17
 var _jump_pressed := false
 var _dash_pressed := false
+var _interact_pressed := false
 var _cast_pressed := 0
 var _coyote := 0.0
 var _ground_age := 0.0
@@ -164,6 +165,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match key:
 			KEY_SPACE: _jump_pressed = true
 			KEY_SHIFT: _dash_pressed = true
+			KEY_E, KEY_F: _interact_pressed = true
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT: _cast_pressed |= 1
@@ -172,6 +174,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.button_index:
 			JOY_BUTTON_A: _jump_pressed = true
 			JOY_BUTTON_B: _dash_pressed = true
+			JOY_BUTTON_X: _interact_pressed = true
 			JOY_BUTTON_RIGHT_SHOULDER: _cast_pressed |= 2
 
 func _stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
@@ -184,11 +187,12 @@ func _view_basis() -> Basis:
 func _clear_edges() -> void:
 	_jump_pressed = false
 	_dash_pressed = false
+	_interact_pressed = false
 	_cast_pressed = 0
 
 func read_input(delta: float) -> Dictionary:
 	var cmd := {"move": Vector2.ZERO, "aim": aim, "jump": false, "dash": false,
-		"slide": false, "cast": 0}
+		"slide": false, "cast": 0, "interact": false}
 	if local and game.controls_enabled():
 		var move := Vector2(
 			int(Input.is_physical_key_pressed(KEY_D)) - int(Input.is_physical_key_pressed(KEY_A)),
@@ -210,6 +214,7 @@ func read_input(delta: float) -> Dictionary:
 		cmd.aim = -_view_basis().z
 		cmd.jump = _jump_pressed
 		cmd.dash = _dash_pressed
+		cmd.interact = _interact_pressed
 	_clear_edges()
 	return cmd
 

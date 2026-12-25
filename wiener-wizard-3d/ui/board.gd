@@ -46,10 +46,13 @@ func spell(id:int) -> Texture2D:
 func layout_overlay():
 	actions.clear()
 	c = size/2
-	if ui.page=="upgrade" and game.choices:
-		var width:float = 920.0/game.choices.size()
-		for i in game.choices.size():
-			actions.append({"rect":Rect2(c.x-602+i*width,c.y-280,width-12,536),"action":"pick"+str(i)})
+	if ui.page=="upgrade" and game.choices and game.get("waiting_level") != true:
+		var count:int = game.choices.size()
+		var width:float = minf(300.0, 920.0 / maxi(1, count))
+		var total_w:float = count * width
+		var start_x:float = c.x - 142.0 - total_w * 0.5
+		for i in count:
+			actions.append({"rect":Rect2(start_x + i * width, c.y - 280, width - 12, 536),"action":"pick"+str(i)})
 	elif ui.page=="pause":
 		var x := c.x-590
 		for pair in [["resume","Resume"],["guide","How to play"],["leave","Exit to menu"]]:
@@ -213,7 +216,7 @@ func _dialog():
 
 func _guide():
 	var p := _panel(1110,682,"How to play")
-	_note("Survive 20 waves. Defeat the bosses on waves 10 and 20. Hunt gold chests for team powers.",p.y+115,1010)
+	_note("Zoom the fairground for Prize Chests, Shrines & Sizzle Presses. Ring the Last Call Bell to summon The Cook!",p.y+115,1010)
 	var x := p.x+54
 	var y := p.y+179
 	words("CONTROLS",x,y,21,teal)
@@ -221,8 +224,9 @@ func _guide():
 	words("PAD",x+388,y,16,accent)
 	var binds := [
 		["Move","WASD","Left stick"],["Look","Mouse","Right stick"],["Jump twice","Space","A"],
-		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Aimed spells","Hold L / R mouse","RT / RB"],
-		["Level up","1 – 4","D-pad + A"],["Shop","Between waves","Between waves"],["Select","Enter","A"],["Pause","Esc","Start"]]
+		["Dash","Shift","B"],["Slide","Ctrl / C","LT"],["Interact","E / F","X"],
+		["Aimed spells","Hold L / R mouse","RT / RB"],["Level up","Click / 1 – 3","D-pad + A"],
+		["Select","Enter","A"],["Pause (Team)","Esc","Start"]]
 	for bind in binds:
 		y += 35
 		words(bind[0],x,y,19,ink)
@@ -275,21 +279,33 @@ func _marker(cam:Camera3D,point:Vector3,label:String,col:Color):
 func _hud():
 	var p = game.players[game.me]
 	var director = game.combat
+	var has_prizes = "prizes" in game and game.prizes != null
 	if ui.page=="playing" and p is CharacterBody3D and p.camera:
 		for id in game.order:
 			if id==game.me: continue
 			var ally = game.players[id]
 			var index:int = game.slot(id)
 			_marker(p.camera,ally.position+Vector3.UP*3.3,"+" if ally.hp<=0 else "P%d"%(index+1),Color("ff7272") if ally.hp<=0 else game.colors[index])
-		var nearest = null
-		var distance := INF
-		for chest in game.prizes.boxes:
-			if not chest.visible: continue
-			var d = chest.position.distance_squared_to(p.position)
-			if d<distance:
-				distance = d
-				nearest = chest
-		if nearest: _marker(p.camera,nearest.position+Vector3.UP*2,"Loot",Color("55d7b5"))
+		if has_prizes:
+			var nearest = null
+			var distance := INF
+			var boss_bell = null
+			var st_list:Array = game.park.grounds.stations
+			for i in mini(game.prizes.nodes.size(), st_list.size()):
+				var node = game.prizes.nodes[i]
+				if not node.visible: continue
+				var st:Dictionary = st_list[i]
+				if st.kind == game.park.Grounds.STATION_BOSS_BELL:
+					boss_bell = node
+					continue
+				if st.kind in [game.park.Grounds.STATION_RELIC, game.park.Grounds.STATION_CHEST]:
+					var d = node.position.distance_squared_to(p.position)
+					if d < distance:
+						distance = d
+						nearest = node
+			if nearest: _marker(p.camera,nearest.position+Vector3.UP*2.4,"Loot",Color("55d7b5"))
+			if boss_bell and not director.enemies.has(director.boss_id):
+				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,"Bell",Color("ffc243"))
 		if director.enemies.has(director.boss_id):
 			_marker(p.camera,director.enemies[director.boss_id].pos+Vector3.UP*6.4,"!",Color("ffce6e"))
 	if last_hp>p.hp: hurt = t+0.32
@@ -301,20 +317,27 @@ func _hud():
 	draw_line(Vector2(123,29),Vector2(123,51),ink,2)
 	centered("LV %02d"%p.level,171,40,17)
 	_meter(Rect2(44,57,160,11),float(p.xp)/game.need(p.level,p),accent)
-	box(Rect2(c.x-126,18,252,44),paper)
-	heading("Wave %02d / 20"%director.wave if not game.endless else "Endless %d"%director.wave,c.x-39,40,17,149)
-	centered("0:%02d"%ceili(director.wave_ticks/60.0),c.x+80,40,18)
+	var last_call:bool = director.get("last_call") == true
+	box(Rect2(c.x-136,18,272,44),Color("ffdfa2") if last_call else paper)
+	if last_call:
+		heading("LAST CALL!",c.x-42,40,17,150,accent)
+		centered(_clock(),c.x+82,40,18,NIGHT)
+	else:
+		var remain := maxf(0.0, 720.0 - game.elapsed)
+		heading("Rush %02d"%director.wave if not game.endless else "Overtime %d"%director.wave,c.x-42,40,17,156)
+		centered("%02d:%02d"%[floori(remain/60.0), int(remain)%60],c.x+82,40,18)
 	box(Rect2(size.x-212,18,126,44),paper)
 	picture(TICKET,size.x-190,40,28)
 	centered(str(p.build.tickets),size.x-132,40,19,ink,78)
-	if p.build.tray>=100:
-		centered("TRAY   +%d"%(p.build.tray/100),size.x-149,80,15,WHITE,126,4)
 	box(Rect2(size.x-76,18,48,44),accent)
 	for x in [size.x-58,size.x-46]: draw_line(Vector2(x,30),Vector2(x,50),WHITE,4)
 	if director.boss_name:
 		box(Rect2(c.x-210,74,420,54),paper)
 		heading(director.boss_name,c.x,91,20,390)
 		_meter(Rect2(c.x-194,106,388,13),director.boss_ratio,accent)
+	elif has_prizes and game.prizes.boss_countdown > 0.0:
+		box(Rect2(c.x-210,74,420,44),Color("ffdfa2"))
+		heading("THE COOK ARRIVES IN %d..." % ceili(game.prizes.boss_countdown),c.x,96,20,390,NIGHT)
 	var y := 104
 	for id in game.order:
 		if id==game.me: continue
@@ -326,6 +349,15 @@ func _hud():
 	if p.hp<=0:
 		centered("Down! A teammate can revive you.",c.x,c.y+100,22,WHITE,470,5)
 		_meter(Rect2(c.x-190,c.y+125,380,15),p.revive,teal)
+	elif has_prizes and p is CharacterBody3D:
+		var prompt:Dictionary = game.prizes.nearby_prompt(p.position)
+		if not prompt.is_empty():
+			var pw := minf(620.0, 56.0 + BODY.get_string_size(prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)
+			var py := size.y - 134.0
+			box(Rect2(c.x - pw * 0.5, py - 22, pw, 44 if not prompt.has("ratio") else 56), NIGHT, 10, 2, prompt.color)
+			centered(prompt.text, c.x, py, 19, WHITE if prompt.get("affordable", true) else Color("ff8791"), pw - 24)
+			if prompt.has("ratio") and prompt.ratio > 0.0:
+				_meter(Rect2(c.x - pw * 0.42, py + 16, pw * 0.84, 10), prompt.ratio, prompt.color)
 	for i in p.build.held.size():
 		var spot := Vector2(48+(i%3)*48,size.y-78-48*floori(i/3.0))
 		_slot(p.build.held[i],spot.x,spot.y,38)
@@ -349,6 +381,11 @@ func _hud():
 	if p is CharacterBody3D:
 		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
 		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
+	var cd := float(game.get("resume_countdown") if game.get("resume_countdown") != null else 0.0)
+	if cd > 0.0:
+		box(Rect2(c.x - 160, c.y - 84, 320, 168), NIGHT, 14, 3, Color("ffc243"))
+		heading("RESUMING IN", c.x, c.y - 42, 22, 280, WHITE)
+		heading(str(ceili(cd)), c.x, c.y + 24, 72, 200, Color("ffc243"))
 
 const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")],["CORRODED",Color("b9f04a")]]
 
@@ -423,90 +460,72 @@ func _copy(s:String,x:float,y:float,width:int):
 
 const RARITY = ["Standard","Deluxe","Premium","Signature"]
 func _counter():
-	var m = game.market
-	if m.has("waiting"):
+	if game.get("waiting_level") == true:
 		_panel(640,290,"Ready!")
-		_note("Waiting for the other wizards",c.y)
-		_button("leave","Leave session",Rect2(c.x-140,c.y+52,280,52))
+		var secs := ceili(float(game.get("level_timer") if game.get("level_timer") != null else 0.0))
+		_note("Waiting for the other wizards (%ds)" % secs if secs > 0 else "Waiting for the other wizards", c.y)
 		return
-	var shop = ui.page=="shop"
-	var kit = m if shop else game.players[game.me].build
+	var kit = game.players[game.me].build
 	var o = c-Vector2(616,358)
 	box(Rect2(o,Vector2(946,620)),paper,10,0,edge,true)
 	box(Rect2(o+Vector2(962,0),Vector2(270,716)),paper,10,0,edge,true)
-	heading("Wave %03d"%game.combat.wave,o.x+116,o.y+38,22,184)
-	heading("Upgrades!" if shop else "Level Up!",o.x+473,o.y+37,34,400)
-	for i in 4:
-		var r = Rect2(o.x+14+i*230,o.y+78,218,536)
+	heading("Rush %02d"%game.combat.wave,o.x+116,o.y+38,22,184)
+	heading("Level Up!",o.x+473,o.y+37,34,400)
+	var lt := float(game.get("level_timer") if game.get("level_timer") != null else 0.0)
+	if lt > 0.0:
+		centered("%ds" % ceili(lt), o.x + 870, o.y + 38, 22, accent if lt < 5.0 else teal, 90)
+	var count:int = game.choices.size()
+	for i in count:
+		var r:Rect2 = actions[i].rect if i < actions.size() else Rect2(o.x+14+i*304,o.y+78,292,536)
 		var x = r.get_center().x
 		var y = r.position.y
-		var data = m.stock[i] if shop else game.choices[i]
-		box(r,paper,10,2,accent if not shop and ui.focus==i else edge)
-		if data.get("sold",false):
-			heading("Sold",x,y+260,28,189,muted)
-			continue
-		var item = data.get("item",false)
-		var name_text:String
-		var detail:String
-		var tex:Texture2D
-		var rarity:int
-		if shop:
-			var code = data.code
-			if not item:
-				for k in Book.SPELLS[code].schools.size(): school_badge(Book.SPELLS[code].schools[k],x-87+k*33,y+29)
-			name_text = Build.ITEMS[code][0] if item else Book.SPELLS[code].title
-			detail = Build.ITEMS[code][1] if item else Book.hint(code)[1]
-			tex = art("items/"+ITEM_ART[code]) if item else spell(code)
-			var cost = Build.ITEMS[code][2] if item else 0
-			rarity = int(cost>8)+int(cost>10)+int(cost>12) if item else data.tier-1
+		var data:Dictionary = game.choices[i]
+		box(r,paper,10,2,accent if ui.focus==i else edge)
+		var ckind:String = data.get("kind", "stat")
+		var name_text:String = data.title
+		var detail:String = data.description
+		var rarity:int = clampi(int(data.get("rarity", 0)), 0, 3)
+		var badge_text:String = "%d  ·  TOME" % (i + 1)
+		if ckind == "fusion":
+			badge_text = "%d  ·  MASTER FUSION" % (i + 1)
+			var pair = Build.RECIPES[data.recipe].slice(1)
+			for k in 2:
+				picture(spell(pair[k]), x + (k - 0.5) * 64, y + 113, 86)
+		elif ckind == "spell":
+			var code:int = data.code
+			for k in Book.SPELLS[code].schools.size():
+				school_badge(Book.SPELLS[code].schools[k], x - r.size.x * 0.36 + k * 33, y + 29)
+			badge_text = ("%d  ·  TIER %d" % [i + 1, data.tier]) if data.get("upgrade", false) else ("%d  ·  NEW SPELL" % (i + 1))
+			picture(spell(code), x, y + 113, 126)
 		else:
-			name_text = data.title
-			detail = data.description
-			tex = art("perks/"+data.key.to_snake_case())
-			rarity = data.rarity
-		centered(("ITEM" if item else "TIER %d"%data.tier) if shop else "%d    UPGRADE"%(i+1),x,y+32,15,muted)
-		picture(tex,x,y+113,126)
-		heading(name_text,x,y+210,23,202)
-		_copy(detail,x,y+308,194)
+			picture(art("perks/"+data.key.to_snake_case()), x, y + 113, 126)
+		centered(badge_text, x, y + 32, 15, muted)
+		heading(name_text, x, y + 210, 23, r.size.x - 24)
+		_copy(detail, x, y + 308, int(r.size.x - 28))
 		box(Rect2(x-76,y+424,152,32),[background,Color("dcecb8"),Color("cce5eb"),Color("ffdfa2")][rarity])
 		heading(RARITY[rarity],x,y+440,15,136,NIGHT if rarity else muted)
 		var take = Rect2(x-98,y+467,196,57)
-		if shop:
-			var merge = not item and Vector2i(data.code,data.tier) in m.held
-			var full = not item and not merge and m.held.size()==6
-			picture(TICKET,x-28,y+399,30)
-			centered(str(data.price),x+15,y+399,20,accent if data.price>m.bank else ink)
-			take.size.x = 127
-			_button("shop_buy_"+str(i),"Full" if full else ("Merge" if merge else "Buy"),take,"",false,not full and data.price<=m.bank)
-			_button("shop_lock_"+str(i),"",Rect2(x+36,y+467,62,57),"",true,data.locked)
-			picture(LOCK,x+67,y+495,29)
-		else:
-			surface(take,i,true)
-			heading("Take",x,y+496,22,160,WHITE)
-	_inventory(o+Vector2(978,35),kit,shop,shop)
+		surface(take,i,true)
+		heading("Take" if ui.choice_lock <= 0.0 else "...",x,y+496,22,160,WHITE)
+	_inventory(o+Vector2(978,35),kit,false,false)
 	if kit.loot.size()<=10: _sets(o+Vector2(978,545),kit)
 	box(Rect2(o.x,o.y+635,946,81),paper)
 	heading("Tickets",o.x+86,o.y+675,23,132)
-	centered(str(m.bank if shop else kit.tickets),o.x+206,o.y+675,36,accent,113)
-	if shop:
-		for i in m.recipes.size():
-			var id = m.recipes[i]
-			_button("shop_fuse_"+str(id),"Fuse "+Build.RECIPES[id][0],Rect2(o.x+265,o.y+640+i*24,185,24),"",true)
-		_button("shop_roll_0","Reroll  "+str(m.roll),Rect2(o.x+462,o.y+646,174,58))
-		_button("shop_close_0","Next wave",Rect2(o.x+650,o.y+646,282,58),"",false,true)
+	centered(str(kit.tickets),o.x+206,o.y+675,36,accent,113)
+	words("Click a card or press 1 – %d  ·  Momentum preserved on resume" % maxi(1, count), o.x + 280, o.y + 675, 18, muted, 0, 640)
 
 func _pause():
 	var o := c-Vector2(590,340)
 	var p = game.players[game.me]
-	heading("Paused" if game.kind=="solo" else "Run in progress",o.x+150,o.y+34,34,310)
-	centered("HP   %d / %d"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,17)
+	heading("Paused" if game.kind=="solo" else "Team Paused",o.x+150,o.y+34,34,310)
+	centered("HP   %d / %d  ·  3s countdown on resume"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,15)
 	_portrait(o.x+150,o.y+236,277)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+150,o.y+396,28,285)
 	for i in actions.size():
 		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
 	_inventory(o+Vector2(402,34),p.build,false,true)
 	heading("Run stats",o.x+836,o.y+34,30,280)
-	var rows = [["Wave",game.combat.wave],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
+	var rows = [["Rush",game.combat.wave],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
 	if game.steam.active: rows.append(["Code",game.steam.code])
 	elif game.kind=="host": rows.append(["LAN",ui.lan])
 	for stat in p.build.stats: rows.append([stat.capitalize(),"+%d"%p.build.stats[stat]])

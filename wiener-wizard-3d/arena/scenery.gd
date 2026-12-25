@@ -31,10 +31,10 @@ var clock := 0.0
 func build(owner_park):
 	park = owner_park
 	art.material = park.paint
-	_big_top(Grounds.stand(Grounds.BIG_TOP).origin)
-	_helter_skelter(Grounds.stand(Grounds.HELTER).origin)
+	_big_top(park.grounds.stand_transform(Grounds.BIG_TOP).origin)
+	_helter_skelter(park.grounds.stand_transform(Grounds.HELTER).origin)
 	art.flush(self,"Tents")
-	_big_wheel(Grounds.stand(Grounds.BIG_WHEEL).origin)
+	_big_wheel(park.grounds.stand_transform(Grounds.BIG_WHEEL).origin)
 	_coaster()
 	_midway()
 	_trees()
@@ -65,8 +65,9 @@ func _post(p:Vector3, radius:float, height:float):
 
 # Open sides: ride straight through and out onto any of the four routes.
 func _big_top(at:Vector3):
+	var yaw := atan2(-at.x,-at.z)
 	at = _ground(at)
-	art.place(at)
+	art.place(at,yaw)
 	const EDGE := 19.0
 	const EAVE := 10.0
 	for i in 24:
@@ -79,11 +80,12 @@ func _big_top(at:Vector3):
 	art.pipe(U*23,U*30,0.18,INK,5)
 	art.tri(U*30,U*27,Vector3(5,28.5,0),MUSTARD)
 	for i in 8:
-		# Halfway between the compass points, clear of the route mouths.
-		var p:Vector3 = park._rad(TAU*(i+0.5)/8)*EDGE
-		p.y = park.ground_height(at+p)-at.y
-		art.pipe(p-U,Vector3(p.x,EAVE,p.z),0.4,CREAM if i%2 else BRICK,6)
-		_post(at+p-U,0.4,EAVE+1-p.y)
+		# Halfway between the stand's route mouths, rotated with the stand.
+		var local_p:Vector3 = park._rad(TAU*(i+0.5)/8)*EDGE
+		var world_p:Vector3 = art.frame*local_p
+		local_p.y = park.ground_height(world_p)-at.y
+		art.pipe(local_p-U,Vector3(local_p.x,EAVE,local_p.z),0.4,CREAM if i%2 else BRICK,6)
+		_post(Vector3(world_p.x,at.y+local_p.y-1.0,world_p.z),0.4,EAVE+1-local_p.y)
 
 func _helter_skelter(at:Vector3):
 	at = _ground(at)
@@ -152,10 +154,18 @@ func _batch(label:String, batch:MultiMesh) -> MultiMeshInstance3D:
 	return node
 
 func _coaster():
-	var count := TRACK.size()
+	var default_coaster := Grounds.stand(Grounds.COASTER).affine_inverse()
+	var current_coaster:Transform3D = park.grounds.stand_transform(Grounds.COASTER)
+	var track_pts := []
+	for pt in TRACK:
+		var local_pt:Vector3 = default_coaster * pt
+		var world_pt:Vector3 = current_coaster * Vector3(local_pt.x, 0.0, local_pt.z)
+		world_pt.y = pt.y
+		track_pts.append(world_pt)
+	var count := track_pts.size()
 	for i in count+1:
-		var tangent:Vector3 = (TRACK[(i+1)%count]-TRACK[(i+count-1)%count])/6.0
-		rail.add_point(TRACK[i%count],-tangent,tangent)
+		var tangent:Vector3 = (track_pts[(i+1)%count]-track_pts[(i+count-1)%count])/6.0
+		rail.add_point(track_pts[i%count],-tangent,tangent)
 	var length := rail.get_baked_length()
 	var steps := int(length/4.5)
 	var spots := []
@@ -170,7 +180,7 @@ func _coaster():
 		if i%3: continue
 		# Timber trestles never stand on a ramp.
 		var foot := _ground(a)
-		if _on_ramp(a): continue
+		if _on_ramp(a) or not _clear_of_interactables(foot, 3.0): continue
 		for s in [-1,1]:
 			art.pipe(foot+side*s*2.4-U,a+side*s*0.9-U*0.2,0.24,WOOD,4)
 			_post(foot+side*s*2.2-U,0.3,5)
@@ -194,12 +204,18 @@ func _on_ramp(at:Vector3) -> bool:
 		if absf(p.x)<piece.half.x+3.5 and absf(p.y)<piece.half.y+9: return true
 	return false
 
-# Open floor: clear of pieces, launchers, paths and jump run-ups.
-func _open(p:Vector3, margin:float) -> bool:
+# Open floor: clear of pieces, launchers, stations, paths and jump run-ups.
+func _clear_of_interactables(p:Vector3, margin:float) -> bool:
 	for pad in park.pads:
 		if Vector2(p.x-pad.x,p.z-pad.z).length()<margin+2: return false
-	for striker in park.STRIKERS:
-		if p.distance_to(striker[0])<margin+6: return false
+	for striker in park.strikers:
+		if Vector2(p.x-striker[0].x,p.z-striker[0].z).length()<margin+6: return false
+	for st in park.grounds.stations:
+		if Vector2(p.x-st.pos.x,p.z-st.pos.z).length()<margin+7: return false
+	return true
+
+func _open(p:Vector3, margin:float) -> bool:
+	if not _clear_of_interactables(p, margin): return false
 	for frame in park.jump_frames:
 		var local:Vector3 = frame.affine_inverse()*p
 		if absf(local.x)<8+margin and local.z<16 and local.z>-70: return false
@@ -287,7 +303,7 @@ func _trees():
 			batch.set_instance_transform(i,Transform3D(Basis(U,rng.randf()*TAU).scaled(Vector3(size,size*rng.randf_range(0.9,1.2),size)),spots[i]))
 			# Autumn: pull the leaves toward the nearest stand's grass.
 			var tint:Color = Color("8c9f38")
-			for stand in Grounds.STANDS:
+			for stand in park.grounds.stands:
 				if spots[i].distance_to(stand.at)<stand.spread: tint = stand.grass
 			batch.set_instance_color(i,tint.lerp([SAGE,MUSTARD,BRICK][rng.randi_range(0,2)],0.45))
 		_batch("Trees",batch)

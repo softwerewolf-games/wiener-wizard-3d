@@ -163,20 +163,30 @@ func _exercise():
 	await _frame("guide",1)
 	_press(KEY_ESCAPE)
 	paused = false
-	var pool = preload("res://combat/build.gd").new().levels()
+	var pool = preload("res://combat/build.gd").new().level_choices(null)
 	_mouse(center,true)
 	choices = pool
+	ui.arm_choice_lock()
 	_mouse(center,false)
 	assert(chosen==-1) # Releasing a held cast must not buy an upgrade.
-	_mouse(center,true)
-	assert(ui.pressed==2)
-	await _frame("upgrade",4)
-	_mouse(center,false)
-	assert(chosen==2)
+	_press(KEY_1)
+	_press(KEY_SPACE)
+	assert(chosen==-1) # Input lock prevents accidental keyboard picks right on level up.
+	ui.choice_lock = 0.0
+	_press(KEY_SPACE)
+	assert(chosen==-1) # Space never confirms a level-up card.
+	await _frame("upgrade",3)
+	var mid_card:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
+	_mouse(mid_card,true)
+	assert(ui.pressed==1)
+	_mouse(mid_card,false)
+	assert(chosen==1)
 	choices = pool
+	ui.choice_lock = 0.0
 	_pad(JOY_BUTTON_A)
 	assert(chosen==0)
 	choices = pool
+	ui.choice_lock = 0.0
 	_press(KEY_3)
 	assert(chosen==2)
 	players[1].hp = 0
@@ -224,6 +234,7 @@ func _exercise():
 
 func _scene_check():
 	var scene = load("res://main.tscn").instantiate()
+	scene.fixed_seed = 0
 	root.add_child(scene)
 	ui = scene.ui
 	await _frame("menu",8)
@@ -232,27 +243,23 @@ func _scene_check():
 	_mouse(start,false)
 	await _frame("playing",0)
 	scene.award(12)
-	scene.combat.wave_ticks = 1
-	await _frame("upgrade",4)
+	await _frame("upgrade",3)
+	ui.choice_lock = 0.0
 	_press(KEY_1)
+	await _frame("playing",0)
 	var build = scene.players[1].build
-	await _frame("shop",11)
-	ui._activate("shop_aim_0")
-	assert(build.aimed==[0,-1])
 	build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,1)]
 	build.aimed = [0,3]
-	scene._show_build(1)
-	await _frame("shop",21) # Master spells have no sell button.
-	scene.trade("close")
-	await _frame("playing",0)
-	scene.paused = true
+	scene.request_pause(true)
 	await _frame("pause",9)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
-	scene.paused = false
+	scene.resume()
+	assert(not scene.paused and scene.resume_countdown > 2.5)
+	scene.resume_countdown = 0.0
 	ui._sync()
 	build.held[1] = Vector2i(6,2)
-	scene.paused = true
+	scene.request_pause(true)
 	await _frame("pause",8) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)

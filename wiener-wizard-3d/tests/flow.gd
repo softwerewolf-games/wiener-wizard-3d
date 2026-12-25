@@ -272,7 +272,7 @@ func _report(loop:Dictionary):
 	var cover := _cover(loop)
 	# A launcher in the way throws a slide off its line.
 	var caught := 0
-	for at in scene.pads+Park.STRIKERS.map(func(s): return s[0]):
+	for at in scene.pads+scene.strikers.map(func(s): return s[0]):
 		var hits := 0
 		var all := _loop_trails(loop)
 		for trail in all: hits += int(trail.any(func(step): return step[0].distance_to(at+Vector3.UP*0.5)<3))

@@ -22,6 +22,11 @@ var lan := ""
 var host_password := ""
 var toast := ""
 var lifetime := 0.0
+var choice_lock := 0.0
+
+func arm_choice_lock():
+	choice_lock = 0.45
+	pressed = -1
 
 func setup(owner_game):
 	game = owner_game
@@ -60,6 +65,7 @@ func play_sound(cue: String):
 func _process(dt):
 	if not game: return
 	lifetime = maxf(0,lifetime-dt)
+	choice_lock = maxf(0,choice_lock-dt)
 	_sync()
 	board.t += dt
 	board.queue_redraw()
@@ -76,9 +82,8 @@ func _sync():
 	var state: String = game.mode
 	if game.mode=="playing":
 		if not game.players.has(game.me): state = "connecting"
-		elif game.market: state = "shop"
-		elif game.paused: state = "pause"
-		elif not game.choices.is_empty(): state = "upgrade"
+		elif game.paused or game.get("team_paused") == true: state = "pause"
+		elif not game.choices.is_empty() or game.get("waiting_level") == true: state = "upgrade"
 	if section == state: return
 	# Command-line hosts skip the host screen. Avoid network queries on pause.
 	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
@@ -266,6 +271,12 @@ func _input(event):
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
 	if page=="playing": return
+	if page=="upgrade" and choice_lock > 0.0:
+		# Ignore combat inputs held as the level-up menu appears.
+		if event is InputEventMouseMotion:
+			var hover:int = board.action_at(event.position/board.scale)
+			if not pad or event.relative.length_squared()>0: _highlight(hover)
+		return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		var hit:int = board.action_at(event.position/board.scale)
 		if event is InputEventMouseMotion:
@@ -299,6 +310,15 @@ func _input(event):
 		elif page=="pause": _activate("resume")
 		else: return
 	elif board.actions.is_empty(): return
+	elif page=="upgrade":
+		# Never let combat WASD/Space keys accidentally pick a level-up card.
+		if key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+			_step(-1 if key in [KEY_UP,KEY_LEFT] else 1, key in [KEY_UP,KEY_DOWN])
+		elif key in [KEY_ENTER,KEY_KP_ENTER] and focus<board.actions.size():
+			_activate(board.actions[focus].action)
+		elif key>=KEY_1 and key<KEY_1+game.choices.size():
+			_activate("pick"+str(key-KEY_1))
+		else: return
 	elif key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_TAB]:
 		if address.has_focus(): address.release_focus()
 		elif address.visible and key==KEY_UP and focus==0 and not pad:
@@ -307,7 +327,5 @@ func _input(event):
 		else: _step(-1 if key in [KEY_UP,KEY_LEFT,KEY_W,KEY_A] else 1,key in [KEY_UP,KEY_DOWN,KEY_W,KEY_S,KEY_TAB])
 	elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and focus<board.actions.size():
 		_activate(board.actions[focus].action)
-	elif page=="upgrade" and key>=KEY_1 and key<=KEY_4:
-		_activate("pick"+str(key-KEY_1))
 	else: return
 	get_viewport().set_input_as_handled()
