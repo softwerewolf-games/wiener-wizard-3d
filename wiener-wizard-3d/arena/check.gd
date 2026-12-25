@@ -68,6 +68,7 @@ func _surface():
 			if hit.is_empty():
 				error = INF
 				continue
+			if hit.collider!=scene.solid: continue # a pile
 			var node := scene.solid.shape_owner_get_owner(scene.solid.shape_find_owner(hit.shape))
 			if node.get_index()>=land: continue
 			hits += 1
