@@ -100,6 +100,25 @@ func _check_run():
 	# Spawn a teammate and test all 5 fairground station types!
 	game._spawn(23,1)
 	var mate = game.players[23]
+	# A remote player can reveal the bell for the entire run, even to late joiners.
+	var bell:Vector3
+	for station in game.park.grounds.stations:
+		if station.kind == game.park.Grounds.STATION_BOSS_BELL: bell = station.pos
+	var spawn:Vector3 = mate.position
+	mate.position = bell
+	mate.hp = 0
+	game.prizes.step()
+	check(not game.prizes.bell_discovered,"downed players do not reveal the bell")
+	mate.hp = mate.max_hp
+	game.prizes.step()
+	mate.position = spawn
+	game.prizes.step()
+	check(game.prizes.bell_discovered,"teammate reveals the bell even after moving away")
+	var packet:PackedByteArray = game._snapshot_packet({},[])
+	var snapshot:Array = bytes_to_var(packet.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE))
+	game.prizes.bell_discovered = false
+	game.prizes.apply_state(snapshot[4])
+	check(game.prizes.bell_discovered,"full snapshot restores squad bell discovery")
 	# 1. Relic chests (3 hilltop powers shared).
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
@@ -186,6 +205,7 @@ func _check_run():
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame
+	check(not game.prizes.bell_discovered,"new run hides the bell")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
 	game.leave()
 	game.profile.totals = profile.totals.duplicate()

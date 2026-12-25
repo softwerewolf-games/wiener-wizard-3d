@@ -28,6 +28,8 @@ var chests_opened := 0
 var presses_used := 0
 var active_shrine := -1
 var shrine_progress := 0.0
+const BELL_DISCOVERY_RANGE := 42.0
+var bell_discovered := false
 var boss_countdown := 0.0
 var boss_summoned_pos := Vector3.ZERO
 var _chest_hold := {} # peer_id -> {idx, time}
@@ -35,6 +37,7 @@ var _beacon_time := 0.0
 
 func setup(session):
 	game = session
+	bell_discovered = false
 	boxes.clear()
 	nodes.clear()
 	for child in get_children():
@@ -86,7 +89,7 @@ func update(mask:int):
 		game.combat.twin = bool(mask & 1)
 
 func state() -> Array:
-	return [collected, used_mask, chests_opened, presses_used, active_shrine, shrine_progress, boss_countdown]
+	return [collected, used_mask, chests_opened, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered]
 
 func apply_state(data:Array):
 	if data.size() < 7: return
@@ -98,6 +101,7 @@ func apply_state(data:Array):
 	active_shrine = data[4]
 	shrine_progress = data[5]
 	boss_countdown = data[6]
+	bell_discovered = data.size() >= 8 and data[7]
 	_refresh_visibility()
 
 func _refresh_visibility():
@@ -138,7 +142,13 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 	var best_shrine_chargers := 0
 	for i in st_list.size():
 		var st:Dictionary = st_list[i]
-		if st.kind == Grounds.STATION_RELIC:
+		if st.kind == Grounds.STATION_BOSS_BELL and not bell_discovered:
+			for p in game.players.values():
+				if p.hp > 0 and p.position.distance_squared_to(st.pos) <= BELL_DISCOVERY_RANGE * BELL_DISCOVERY_RANGE:
+					bell_discovered = true
+					game._announce("Last Call Bell found! Follow the skull.")
+					break
+		elif st.kind == Grounds.STATION_RELIC:
 			if collected & (1 << st.meta): continue
 			for p in game.players.values():
 				if p.hp <= 0: continue
@@ -260,6 +270,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			if game.combat.enemies.has(game.combat.boss_id) and game.combat.enemies[game.combat.boss_id].final:
 				game._notify_peer(peer_id, "The Cook is already here!")
 				return false
+			bell_discovered = true
 			boss_countdown = 3.0
 			boss_summoned_pos = st.pos
 			game._announce("Last Call Bell rung! The Cook arrives in 3...")

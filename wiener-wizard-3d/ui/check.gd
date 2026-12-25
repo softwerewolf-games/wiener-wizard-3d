@@ -88,6 +88,25 @@ func _check_icon(id: String, side := 128):
 	assert(icon.detect_alpha() != Image.ALPHA_NONE and icon.get_used_rect().has_area(), path)
 
 func _exercise():
+	# Facing west puts west straight ahead and north to the right.
+	var player := Vector3(40,10,50)
+	var frame := UI.Board.map_frame(Vector3.FORWARD,Vector2.ZERO,player)
+	var here := Vector2(player.x,player.z)
+	assert((frame * here).is_zero_approx())
+	assert((frame * (here+Vector2.LEFT*UI.Board.MAP_RANGE)).is_equal_approx(Vector2.UP * UI.Board.MAP_RADIUS))
+	assert((frame * (here+Vector2.UP*UI.Board.MAP_RANGE)).is_equal_approx(Vector2.RIGHT * UI.Board.MAP_RADIUS))
+	var distant := Vector2(180,-240)
+	var pip := UI.Board.bell_offset(distant)
+	assert(pip.is_equal_approx(distant.normalized()*(UI.Board.MAP_RADIUS-UI.Board.SKULL_RADIUS)))
+	assert(UI.Board.bell_offset(Vector2(3,4))==Vector2(3,4))
+	# The rotated map samples the same world coordinates as the station icons.
+	var uv := UI.Board.map_uv(frame,PackedVector2Array([frame*here,frame*Vector2.ZERO]))
+	assert(uv[0].is_equal_approx(Vector2(0.5,0.5)+here/UI.Board.Park.MAP_WIDTH))
+	assert(uv[1].is_equal_approx(Vector2(0.5,0.5)))
+	var rim := UI.Board.map_frame(Vector3.RIGHT,Vector2.ZERO,Vector3(240,0,0))
+	var lens := UI.Board.map_lens(rim,Vector2.ZERO)
+	assert(Geometry2D.is_point_in_polygon(Vector2.ZERO,lens))
+	assert(not Geometry2D.is_point_in_polygon(Vector2(20,0),lens))
 	for spell in UI.Board.Book.SPELLS:
 		_check_icon("spells/" + spell.id)
 	for item in UI.Board.ITEM_ART:

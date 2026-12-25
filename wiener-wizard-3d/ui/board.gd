@@ -284,6 +284,12 @@ func _guide():
 func _clock() -> String:
 	return "%02d:%02d" % [floori(game.elapsed/60),int(game.elapsed)%60]
 
+# Keep projected labels below the map and co-op health bars.
+func _marker_position(at:Vector2) -> Vector2:
+	if at.x > size.x-260: at.y = maxf(at.y,350)
+	if at.x < 252 and game.order.size()>1: at.y = maxf(at.y,246)
+	return at
+
 func _marker(cam:Camera3D,point:Vector3,label:String,col:Color):
 	var local := cam.to_local(point)
 	var dest := cam.unproject_position(point)/scale
@@ -292,11 +298,129 @@ func _marker(cam:Camera3D,point:Vector3,label:String,col:Color):
 		var dir := Vector2(local.x,-local.y) if local.z<0 else Vector2(local.x,local.z+1)
 		dir = dir.normalized()
 		dest = c+dir/maxf(0.001,maxf(absf(dir.x)/edge.x,absf(dir.y)/edge.y))
+		dest = _marker_position(dest)
 		var tip := dest+dir*44
 		line([tip-dir*10+dir.orthogonal()*7,tip,tip-dir*10-dir.orthogonal()*7],NIGHT,8)
 		line([tip-dir*10+dir.orthogonal()*7,tip,tip-dir*10-dir.orthogonal()*7],col,4)
+	else:
+		dest = _marker_position(dest)
 	plate(Rect2(dest-Vector2(24,14),Vector2(48,28)),col,PLUM,0)
 	centered(label,dest.x,dest.y,16,col,41)
+
+const Grounds = preload("res://arena/grounds.gd")
+const MAP_RADIUS := 96.0
+const MAP_RANGE := 140.0 # metres from the local wizard to the rim
+const SKULL_RADIUS := 12.0
+const Park = preload("res://arena/park.gd")
+
+# Project world X/Z into the camera's horizontal frame. Pitch never tilts the map.
+static func map_frame(right:Vector3, origin:Vector2, player:Vector3) -> Transform2D:
+	var angle := -Vector2(right.x,right.z).angle()
+	return Transform2D(angle,origin).scaled_local(Vector2.ONE * MAP_RADIUS / MAP_RANGE).translated_local(-Vector2(player.x,player.z))
+
+# Share a single disk texture so adjacent map dots batch in the canvas renderer.
+var _disk:ImageTexture
+
+func _dot(at:Vector2, radius:float, tint:Color):
+	if not _disk:
+		var disk := Image.create(128,128,false,Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var distance := Vector2(x-63.5,y-63.5).length()
+				disk.set_pixel(x,y,Color(1,1,1,clampf(64-distance,0,1)))
+		disk.generate_mipmaps()
+		_disk = ImageTexture.create_from_image(disk)
+	draw_texture_rect(_disk,Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2),false,tint)
+
+# Intersect the moving lens with the fence so scenery outside the playable
+# park stays dark. The same transform positions both the ground and markers.
+static func map_lens(frame:Transform2D, center:Vector2) -> PackedVector2Array:
+	var lens := PackedVector2Array()
+	var fence := PackedVector2Array()
+	var radius := MAP_RADIUS*Grounds.RADIUS/MAP_RANGE
+	var near_edge := center.distance_to(frame.origin) > radius-MAP_RADIUS
+	for i in 64:
+		var dir := Vector2.from_angle(i*TAU/64)
+		lens.append(center+dir*MAP_RADIUS)
+		if near_edge: fence.append(frame.origin+dir*radius)
+	if not near_edge: return lens
+	var overlap := Geometry2D.intersect_polygons(lens,fence)
+	return overlap[0] if not overlap.is_empty() else PackedVector2Array()
+
+static func map_uv(frame:Transform2D, lens:PackedVector2Array) -> PackedVector2Array:
+	var world := frame.affine_inverse() * lens
+	for i in world.size(): world[i] = world[i]/Park.MAP_WIDTH + Vector2(0.5,0.5)
+	return world
+
+static func bell_offset(delta:Vector2) -> Vector2:
+	return delta.limit_length(MAP_RADIUS-SKULL_RADIUS)
+
+func _bell_icon(center:Vector2, delta:Vector2, at:Vector2):
+	if delta.length()>MAP_RADIUS:
+		var dir := delta.normalized()
+		var side := dir.orthogonal()
+		var rim := center+dir*MAP_RADIUS
+		for r in [12,9]:
+			draw_colored_polygon([rim+dir*r,rim+side*r-dir*5,rim-side*r-dir*5],PLUM if r==12 else MUSTARD)
+	_dot(at,SKULL_RADIUS,PLUM)
+	_dot(at,SKULL_RADIUS-2,RED)
+	# Pixel skull with square eye sockets and three teeth.
+	draw_rect(Rect2(at-Vector2(7,5),Vector2(14,9)),CREAM)
+	draw_rect(Rect2(at-Vector2(5,7),Vector2(10,14)),CREAM)
+	for side in [-1,1]:
+		draw_rect(Rect2(at+Vector2(side*3-2,-3),Vector2(4,4)),PLUM)
+		draw_rect(Rect2(at+Vector2(side*2-1,5),Vector2(2,2)),PLUM)
+	draw_rect(Rect2(at+Vector2(-1,1),Vector2(2,2)),PLUM)
+
+func _minimap(p, bell, boss):
+	var grounds = game.park.grounds
+	var center := Vector2(size.x-128,190)
+	var frame := map_frame(p.camera.global_basis.x,center,p.position)
+	_dot(center,MAP_RADIUS+6,PLUM)
+	_dot(center,MAP_RADIUS+3,CREAM)
+	_dot(center,MAP_RADIUS,Color("233644"))
+	if game.park.map_texture:
+		var lens := map_lens(frame,center)
+		if lens.size()>=3:
+			draw_colored_polygon(lens,Color.WHITE,map_uv(frame,lens),game.park.map_texture)
+	var chests := PackedVector2Array()
+	for i in grounds.stations.size():
+		var st:Dictionary = grounds.stations[i]
+		if st.kind == Grounds.STATION_BOSS_BELL or not game.prizes.nodes[i].visible: continue
+		var at:Vector2 = frame * Vector2(st.pos.x,st.pos.z)
+		if at.distance_to(center)>MAP_RADIUS-5: continue
+		_dot(at,5,PLUM)
+		match st.kind:
+			Grounds.STATION_RELIC, Grounds.STATION_CHEST:
+				chests.append(at)
+			Grounds.STATION_RUSH_BELL: _dot(at,3,HEALTH)
+			Grounds.STATION_SHRINE: _dot(at,3,Color("d1a4ff"))
+			Grounds.STATION_SIZZLE_PRESS: _dot(at,3,Color("ff914f"))
+	for id in game.order:
+		if id == game.me: continue
+		var ally = game.players[id]
+		var at:Vector2 = frame * Vector2(ally.position.x,ally.position.z)
+		at = center+(at-center).limit_length(MAP_RADIUS-6)
+		_dot(at,6,PLUM)
+		if ally.hp>0: _dot(at,4,game.colors[game.slot(id)])
+		else: centered("+",at.x,at.y,16,HEALTH,14)
+	for chest in chests: draw_rect(Rect2(chest-Vector2(3,3),Vector2(6,6)),MINT)
+	if boss:
+		var at:Vector2 = frame * Vector2(boss.pos.x,boss.pos.z)
+		at = center+(at-center).limit_length(MAP_RADIUS-8)
+		_dot(at,8,RED)
+		centered("!",at.x,at.y,15,CREAM,14)
+	if bell:
+		var delta:Vector2 = frame * Vector2(bell.position.x,bell.position.z)-center
+		var label := center+Vector2(0,126)
+		plate(Rect2(label-Vector2(76,16),Vector2(152,32)),MUSTARD)
+		# Move the skull into the distance plate when it would cover the wizard.
+		var close := delta.length()<SKULL_RADIUS+10
+		_bell_icon(center,delta,label-Vector2(57,0) if close else center+bell_offset(delta))
+		if close: label.x += 12
+		centered("Bell  %d m" % roundi(p.position.distance_to(bell.position)),label.x,label.y,18,MUSTARD,120)
+	for r in [11,8]:
+		draw_colored_polygon([center+Vector2(0,-r),center+Vector2(r*0.8,r*0.8),center,center+Vector2(-r*0.8,r*0.8)],PLUM if r==11 else CREAM)
 
 func _hud():
 	var p = game.players[game.me]
@@ -318,7 +442,7 @@ func _hud():
 				if not node.visible: continue
 				var st:Dictionary = st_list[i]
 				if st.kind == game.park.Grounds.STATION_BOSS_BELL:
-					boss_bell = node
+					if game.prizes.bell_discovered: boss_bell = node
 					continue
 				if st.kind in [game.park.Grounds.STATION_RELIC, game.park.Grounds.STATION_CHEST]:
 					var d = node.position.distance_squared_to(p.position)
@@ -326,7 +450,10 @@ func _hud():
 						distance = d
 						nearest = node
 			if nearest: _marker(p.camera,nearest.position+Vector3.UP*2.4,"Loot",Color("55d7b5"))
-			if boss_bell and not director.enemies.has(director.boss_id):
+			var boss = director.enemies.get(director.boss_id)
+			if boss and boss.type == director.Rules.COOK: boss_bell = null
+			_minimap(p,boss_bell,boss)
+			if boss_bell:
 				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,"Bell",Color("ffc243"))
 		if director.enemies.has(director.boss_id):
 			_marker(p.camera,director.enemies[director.boss_id].pos+Vector3.UP*6.4,"!",Color("ffce6e"))
