@@ -687,7 +687,8 @@ func _fly(s,dt:float):
 		if impact:
 			_vfx("blast",s.pos,s.type,1.0)
 			# Spit leaves a small pool of acid, as long as spells have room.
-			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3: self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0)
+			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3:
+				self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0,true)
 	else:
 		var victim = null
 		var special:bool = s.has("spell")
@@ -960,7 +961,7 @@ func _field_step(f,dt:float):
 			for puddle in ground.around(f.pos,Rules.WALL):
 				var away := _flat(puddle.pos-f.pos)
 				if absf(away.dot(ahead))>puddle.radius or not Ground.FUEL.has(puddle.type): continue
-				if not Rules.gap(away.dot(across),f.radius): ground.ignite(puddle,1.0)
+				if not Rules.gap(away.dot(across),f.radius): ground.ignite(puddle,1.0,true)
 		for id in game.players:
 			var diff = game.players[id].position-f.pos
 			var delta = _flat(diff)

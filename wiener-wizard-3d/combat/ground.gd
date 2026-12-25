@@ -187,12 +187,15 @@ func pour(type:int,pos:Vector3,radius:float,power:float,life:float):
 		turn += 1.1
 	return center
 
-func _drop(type:int,pos:Vector3,radius:float,power:float,life:float):
+# Only the host needs to distinguish enemy hazards from squad spells.
+func _drop(type:int,pos:Vector3,radius:float,power:float,life:float,hostile:=false):
 	# Coarse coordinates cost the eye nothing and pack smaller.
 	pos = d._flat(pos).limit_length(Grounds.RIM).snapped(Vector3.ONE*0.25)
 	for f in around(pos,0):
 		if d._flat(f.pos-pos).length()>0.62*maxf(radius,f.full): continue
 		if f.type==type:
+			# Friendly spells must never widen or prolong an enemy hazard.
+			if f.get("hostile",false)!=hostile: continue
 			# Topping up a puddle deepens it instead of stacking a second one.
 			f.life = maxf(f.life,minf(f.life+life*0.35,life*2))
 			f.power = maxf(f.power,power)
@@ -244,7 +247,9 @@ func _drop(type:int,pos:Vector3,radius:float,power:float,life:float):
 		life -= f.life
 		remove(f)
 		if life<=0.1: return null
-	return d._make_field(type,pos,power,0.0,radius,life)
+	var field = d._make_field(type,pos,power,0.0,radius,life)
+	if field and hostile: field.hostile = true
+	return field
 
 func remove(f):
 	d.fields.erase(f.id)
@@ -257,10 +262,11 @@ func remove(f):
 	bucket.erase(f)
 
 # Frosted fuel refuses to burn until it warms up again.
-func ignite(f,power:float) -> bool:
+func ignite(f,power:float,hostile:=false) -> bool:
 	if f.cold>d.game.elapsed: return false
 	var fuel = FUEL[f.type]
 	f.type = R.INFERNO
+	if hostile: f.hostile = true
 	f.power = maxf(f.power,power)
 	f.hot = fuel.hot
 	f.life = clampf(f.life,fuel.life*0.6,fuel.life)
@@ -335,7 +341,7 @@ func _creep(f,dt:float):
 	for next in touching(f):
 		if FUEL.has(next.type):
 			next.warm += PULSE
-			if next.warm>=FUEL[next.type].catch: ignite(next,f.power)
+			if next.warm>=FUEL[next.type].catch: ignite(next,f.power,f.get("hostile",false))
 		elif next.type in WET: boil(next,PULSE)
 		elif next.type==R.ICE:
 			next.warm += PULSE
@@ -365,7 +371,7 @@ func _corrode(f,dt:float):
 	f.warm += 2.0 if f.charge>0 else 0.5
 	if f.warm<2.5: return
 	f.warm = 0.0
-	_drop(R.GAS,f.pos,1.5,f.power,2.2)
+	_drop(R.GAS,f.pos,1.5,f.power,2.2,f.get("hostile",false))
 
 # Flood a charge outward through connected puddles. Keep the strongest path
 # into each one. A puddle that is already live ignores weaker charges.
@@ -456,15 +462,16 @@ func _touch(f,e):
 			d.scorch(e,f.power*1.3*f.hot)
 
 func _ail(id:int) -> Dictionary:
-	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"oil":0.0,"toxic":0.0}
+	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"toxic":0.0}
 	return ails[id]
 
-# Enemy attacks can leave a wizard burning or corroded too.
+# Direct enemy hits and ground exposure share the same damage timers.
 func afflict(id:int,key:String,time:float):
 	var ail := _ail(id)
 	ail[key] = maxf(ail[key],time)
 
-# Ground hurts every wizard alike, whoever poured it. Jumping clears it.
+# Keep water, ice and carried ignitions interactive for every wizard.
+# Only enemy hazards inflict ailments. All electrical charges come from spells.
 func expose(id:int,p):
 	if p.hp<=0:
 		ails.erase(id)
@@ -472,34 +479,24 @@ func expose(id:int,p):
 		return
 	var ail := _ail(id)
 	for key in ail: ail[key] = maxf(0,ail[key]-PULSE)
-	var volt := 0.0
 	var icy := false
-	var molten := false
 	if d._clearance(id)<=0.6:
 		for f in around(p.position,0):
-			if f.charge>0 and f.fuse<=0: volt = maxf(volt,f.volt)
+			if ail.burn>0 and FUEL.has(f.type): ignite(f,1.0)
+			if f.type==R.ICE: icy = true
+			if f.type==R.WATER:
+				ail.wet = 3.5+p.build.stats.get("SoakDuration",0)/60.0
+				ail.burn = 0.0
+			if not f.get("hostile",false): continue
 			match f.type:
-				R.WATER:
-					ail.wet = 3.5+p.build.stats.get("SoakDuration",0)/60.0
-					ail.burn = 0.0
-					ail.oil = 0.0
-				R.GREASE: ail.oil = 5.0
-				R.ICE: icy = true
 				R.GAS: ail.toxic = maxf(ail.toxic,0.5)
 				R.ACID:
 					ail.toxic = 2.3
 					ail.wet = maxf(ail.wet,1.3)
-				R.LAVA:
-					molten = true
-					ail.wet = 0.0
-					ail.burn = 6.0
 				R.INFERNO:
 					# A soaking dries off before the fire can take hold.
 					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
-					else: ail.burn = maxf(ail.burn,5.0 if ail.oil>0 else 2.2)
-			if ail.burn>0 and FUEL.has(f.type): ignite(f,1.0)
-	if volt>0: d.game.scald(id,4.0*volt)
-	if ail.burn>0: d.game.scald(id,PULSE*(18.0 if ail.oil>0 else 9.0))
+					else: ail.burn = maxf(ail.burn,2.2)
+	if ail.burn>0: d.game.scald(id,PULSE*9.0)
 	if ail.toxic>0: d.game.scald(id,PULSE*8.0)
-	if molten: d.game.scald(id,PULSE*20.0)
-	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(ail.oil>0)<<2|int(volt>0)<<3|int(icy)<<4|int(ail.toxic>0)<<5
+	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(icy)<<4|int(ail.toxic>0)<<5

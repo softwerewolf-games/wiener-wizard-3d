@@ -124,9 +124,9 @@ Splashes land as several small puddles. Puddles that touch are linked, and a cha
 
 Burning enemies light any fuel they walk through and pass the fire on when they die. Bill's sheet of flame lights fuel everywhere except its gaps.
 
-Live and burning ground hurts wizards too, whoever poured it, at half damage less any fire resistance. Grease on your shoes makes fire burn hotter and water puts you out. Icons above your health bar show what you are covered in. Jump to clear the ground.
+You and your squad can run through your own spell combinations unharmed. Friendly grease won't oil you, and friendly fire, lightning, acid, fumes and molten cheese won't hurt you. Watch for enemy spit, its acid and fumes, and fires started by Bill's flame wall. Jump over those hazards or use water to put yourself out. Icons above your health bar show active effects.
 
-You can see the same things on every body, wizard or enemy: flames, blue running water, amber grease, yellow lightning and green acid blisters. Pink gum climbs an enemy's legs. Frost whitens a chilled enemy, and a frozen one stands in a block of ice that breaks into pieces when you shatter it.
+Flames, blue running water and green acid blisters show who's burning, soaked or corroded. Look for amber grease, yellow lightning and pink gum on enemies. Frost whitens a chilled enemy, and a frozen one stands in a block of ice that breaks into pieces when you shatter it.
 
 Bodies leave blood. It conducts poorly, burns briefly, dissolves in other liquids and feeds Blood Sausage. Corroded enemies pass their corrosion on when they die. Blood and fumes give up their space first when the ground is crowded.
 
