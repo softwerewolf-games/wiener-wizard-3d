@@ -1,10 +1,10 @@
 extends RefCounted
 
 # Turns the park's pieces into one mesh of crisp, pixel-textured faces.
-# UV is in tile units, UV2.x the tile layer and COLOR the stand's paint.
+# UV is in tile units, UV2 the tile layer and wall height, and COLOR the stand's
+# paint. block.gdshader draws the trim, so a wall stays one face per station.
 const Grounds = preload("res://arena/grounds.gd")
 const Tiles = preload("res://arena/tiles.gd")
-const BAND := 1.2
 const EDGE := 1.0
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -32,7 +32,7 @@ func build(pieces:Array) -> ArrayMesh:
 	return mesh
 
 # Corners run anticlockwise seen from outside.
-func _face(corners:Array, uv:Array, layer:int, hue:Color):
+func _face(corners:Array, uv:Array, layer:int, hue:Color, tops := [0,0,0,0]):
 	var n:Vector3 = (corners[1]-corners[0]).cross(corners[2]-corners[0])
 	if n.length()<0.001: n = (corners[2]-corners[0]).cross(corners[3]-corners[0])
 	n = (frame.basis*n).normalized()
@@ -42,7 +42,7 @@ func _face(corners:Array, uv:Array, layer:int, hue:Color):
 		normals.append(n)
 		colors.append(hue)
 		uvs.append(uv[i]/8.0)
-		layers.append(Vector2(layer,0))
+		layers.append(Vector2(layer,tops[i]))
 	indices.append_array(PackedInt32Array([first,first+2,first+1,first,first+3,first+2]))
 
 func _patch(piece, x0:float, x1:float, z0:float, z1:float, layer:int, turn:=false):
@@ -112,6 +112,5 @@ func _wall(piece, a:Vector2, b:Vector2):
 	if a.y==b.y:
 		u = 0
 		v = a.distance_to(b)
-	for part in [[0.0,0.0,maxf(0,high_a-BAND),maxf(0,high_b-BAND),Tiles.BOARD],[maxf(0,high_a-BAND),maxf(0,high_b-BAND),high_a,high_b,Tiles.STRIPE]]:
-		_face([piece.spot(a.x,a.y,part[0]),piece.spot(b.x,b.y,part[1]),piece.spot(b.x,b.y,part[3]),piece.spot(a.x,a.y,part[2])],
-			[Vector2(u,part[0]),Vector2(v,part[1]),Vector2(v,part[3]),Vector2(u,part[2])],part[4],piece.hue)
+	_face([piece.spot(a.x,a.y,0),piece.spot(b.x,b.y,0),piece.spot(b.x,b.y,high_b),piece.spot(a.x,a.y,high_a)],
+		[Vector2(u,0),Vector2(v,0),Vector2(v,high_b),Vector2(u,high_a)],Tiles.WALL,piece.hue,[high_a,high_b,high_b,high_a])

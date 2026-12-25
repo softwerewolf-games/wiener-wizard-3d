@@ -1,5 +1,21 @@
 # Wiener Wizard 3D
 
+## Park detail pass, December 25
+
+The park keeps its cel shading, ink and chunky pixels, with much more drawn into them. `tools/build_tiles.py` bakes `arena/tiles.png`, 32 tiles of 128 px that Godot imports as a texture array. It has turf, dirt, planks, cut stone, cloth, bark, leaves, metal, shingles, playbills and lettered signs. Ground and stands now use 16 texels to the metre instead of 8, and props are textured at 32 where they used to be flat paint.
+
+`arena/paint.gd` lays tiles on every part it builds and has smooth pipes, turned shapes, hoops, pictures and glowing bulbs. `arena/props.gd` holds the models: six food stands, three kinds of tree, bushes, piles of hay and crates, lanterns, bunting, the high striker and all the stations. The tents, Big Wheel, coaster, Helter Skelter, fence and skyline are rebuilt with it. Walls carry a stone foot, a frieze, a row of lamps, playbills and timber ribs. Grass and flowers grow along walls and in drifts. The plaza has a medallion, a cobbled border and a kerb. The sky gained the sun, mesas and dithered bands.
+
+Light falls in three tones instead of two. Grass draws after the ink without writing depth, so it has no outlines and spells and warnings cover it.
+
+Rides, launchers and stations have not moved. Piles are the one new kind of obstacle. They lean on stand walls, on a physics body of their own: on the shared one their extra shapes were enough to change how `tests/flow.gd` replays its tour. Stands of food are two metres wider, for the barrels and crates beside them.
+
+`tests/park_preview.gd` photographs every landmark, station and model.
+
+The sky's vertical seam, where the bearing wraps, is gone. The hills fade into the haze in checked steps, because their flat base showed as a line from high up. The medallion samples inside its tile's edge, which removes a line across its middle.
+
+Median 1080p frame p95 of three runs per side on an Apple M5 Ultra: movement 2.697 → 2.939 ms, horde 4.647 → 4.708 ms, squad 6.061 → 6.184 ms. All budgets and time gates pass. The draw call and primitive gates fail because the park has more in it: squad 282 → 328 draws and 245k → 350k primitives, movement 149 → 215 and 123k → 297k. Tracked baselines are unchanged. Handheld and Windows hardware are untested, and a handheld run should come before a release.
+
 ## Routes round the whole park, December 25
 
 `tests/flow.gd` measures flow. Production wizards hold slide, never jump or dash, and ride from the end of every run into each run nearby, at every speed they arrive with. It reports the runs you can keep leaving and coming back to, how much of the park they pass, and where each failed hand-off broke. It then finds one long ride and repeats it without a pause. Scored the same way, the old layout linked 2 of 78 runs and passed 4% of the park. This one links 77 of 77 and passes 87%, and one unbroken ride of 428 seconds takes in 73 of them at 38 m/s on average.

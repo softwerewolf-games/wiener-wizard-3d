@@ -5,6 +5,7 @@ const Paint = preload("res://arena/paint.gd")
 const Tiles = preload("res://arena/tiles.gd")
 const Blocks = preload("res://arena/blocks.gd")
 const Scenery = preload("res://arena/scenery.gd")
+const Props = preload("res://arena/props.gd")
 const UP := Vector3.UP
 const WALLS := 128
 const HAZE := Color("e3b57c")
@@ -17,7 +18,9 @@ var current_seed := -1
 var art := Paint.new()
 var solid: StaticBody3D
 var paint := ShaderMaterial.new()
-var tiles: Texture2DArray
+var foliage := ShaderMaterial.new()
+var models := {} # meshes that do not depend on the layout, for scenery.gd
+var paths:Array[Vector4] = [] # trodden ways, as x and z of both ends
 var lights: MultiMeshInstance3D
 var pads: Array[Vector3] = []
 var scenery: Node3D
@@ -27,8 +30,11 @@ var jump_frames: Array[Transform3D] = []
 var strikers: Array = []
 
 func _ready():
-	tiles = Tiles.build()
 	paint.shader = preload("res://arena/prop.gdshader")
+	foliage.shader = preload("res://arena/foliage.gdshader")
+	for material in [paint,foliage]: material.set_shader_parameter("tiles",Tiles.SHEET)
+	paint.render_priority = 1 # Drawn after the wizards, for the ink.
+	foliage.render_priority = Material.RENDER_PRIORITY_MIN+1 # Just after the ink.
 	art.material = paint
 	_dusk()
 	_ink()
@@ -58,7 +64,7 @@ func rebuild(seed_value: int):
 
 	art = Paint.new()
 	art.material = paint
-	_land(tiles)
+	_land()
 	_fence()
 	_kickers()
 	_strikers()
@@ -134,16 +140,16 @@ func _collider(owner_node: Node3D, shape: Shape3D, pos := Vector3.ZERO, angle :=
 	c.rotation.y = angle
 	owner_node.add_child(c)
 
-func _land(tile_set:Texture2DArray):
+func _land():
 	var floor_paint := ShaderMaterial.new()
 	floor_paint.shader = preload("res://arena/ground.gdshader")
 	var spots:Array[Vector4] = []
 	var grass:Array[Color] = []
-	var paths:Array[Vector4] = []
 	for i in grounds.stands.size():
 		var stand:Dictionary = grounds.stands[i]
 		spots.append(Vector4(stand.at.x,stand.at.z,stand.spread,0))
 		grass.append(stand.grass)
+	paths.clear()
 	# Trodden paths: plaza to the four stands, then out to the ring road.
 	for i in 4: paths.append(Vector4(0,0,spots[i].x,spots[i].y))
 	for angle in grounds.path_angles:
@@ -175,9 +181,9 @@ func _land(tile_set:Texture2DArray):
 		blocks.mesh = Blocks.new().build(group)
 		blocks.material_override = wood
 		layout_root.add_child(blocks)
-	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tile_set)
+	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",Tiles.SHEET)
 	# Drawn after the wizards, so only visible arena pixels are marked for ink.
-	for material in [floor_paint,wood,paint]: material.render_priority = 1
+	for material in [floor_paint,wood]: material.render_priority = 1
 	for entry in grounds.colliders():
 		var node := CollisionShape3D.new()
 		node.shape = entry[0]
@@ -192,11 +198,29 @@ func _fence():
 	for i in WALLS:
 		var a := TAU*i/WALLS
 		_collider(solid,guard,_rad(a)*fence+UP*32,a)
+		var board:Color = [Props.BRICK,Props.CREAM,Props.TEAL,Props.CREAM][i%4]
+		# Local +z faces out, so the show side is at -z.
 		art.place(_rad(a)*fence,a)
-		var board:Color = [Color("d8432f"),Color("f2d79a"),Color("139aa6"),Color("f2d79a")][i%4]
-		art.box(UP*0.7,Vector3(width,3.4,0.5),board)
-		art.box(UP*2.5,Vector3(width,0.3,0.8),Color("2b1a2e"))
-	art.flush(layout_root,"Boundary",false)
+		var x := width/2
+		art.use(Tiles.GRAIN)
+		art.box(UP*0.9,Vector3(width,3.0,0.3),board)
+		art.box(Vector3(0,2.5,-0.05),Vector3(width,0.26,0.55),Props.INK)
+		art.box(Vector3(0,0.35,-0.2),Vector3(width,0.30,0.14),board.darkened(0.35))
+		for k in 3: art.tri(Vector3(x-width*(k+1)/3.0,2.6,-0.05),Vector3(x-width*(k+0.5)/3.0,3.35,-0.05),Vector3(x-width*k/3.0,2.6,-0.05),board)
+		art.box(Vector3(x,1.6,-0.15),Vector3(0.6,3.8,0.6),Props.TIMBER)
+		art.use(Tiles.STONE)
+		art.box(Vector3(x,0.2,-0.15),Vector3(0.95,0.8,0.8),Color("a98a96"))
+		art.use(Tiles.PAINTED)
+		if i%2: art.oval(Vector3(x,3.8,-0.15),Vector3.ONE*0.42,Props.GOLD,6,4)
+		else: Props.lantern(art,Vector3(x,3.4,-0.15),1.0)
+		if i%4==1: art.sign(Vector3(0,1.55,-0.18),6.2,(i/4)%8,Basis(UP,PI))
+		elif i%4==3:
+			for side in [-1,1]:
+				var c := Vector3(side*3.0,1.5,-0.17)
+				art.picture(c+Vector3(0.7,-0.93,0),c+Vector3(-0.7,-0.93,0),c+Vector3(-0.7,0.93,0),c+Vector3(0.7,0.93,0),Tiles.POSTER_DOG+(i/4+side)%4)
+		else: art.disc(Vector3(0,1.5,-0.18),0.85,Tiles.GAUGE,Props.TARGET,12,Basis(Vector3.RIGHT,-PI/2))
+		# In lengths, so those out of view are skipped.
+		if i%16==15: art.flush(layout_root,"Boundary",false)
 
 # Surface height for systems that move on XZ without a physics body.
 func ground_height(pos: Vector3) -> float:
@@ -223,6 +247,13 @@ func _kickers():
 				var d := _on_kick(0,along+4.1)
 				if side<0: art.quad(a,d,c,b,Color("ffd02b"))
 				else: art.quad(a,b,c,d,Color("ffd02b"))
+		# Lamps up both edges and a flag either side of the lip.
+		for side in [-1,1]:
+			for k in 7: art.bulb(_on_kick(side*(Grounds.KICK_HALF-0.2),1.5+k*2.6)+UP*0.08,0.16)
+			var post := _on_kick(side*(Grounds.KICK_HALF+0.15),Grounds.KICK_LENGTH-0.3)
+			art.frame = Transform3D(Basis.IDENTITY,frame*post)
+			Props.flag(art,-UP,4.2,Props.BRICK if side<0 else Props.TEAL,1.7)
+			art.frame = frame
 	art.flush(layout_root,"Jump ramps",false)
 
 func _on_kick(side:float, along:float) -> Vector3:
@@ -273,15 +304,8 @@ func _strikers():
 		# The tower stands behind the plate, facing the hill it aims for.
 		var hue:Color = grounds.stands[strikers[i][1]].hue
 		art.place(from,atan2(from.x-to.x,from.z-to.z))
-		art.pipe(-UP*0.5,UP*0.16,STRIKER_REACH+0.4,Color("2b1a2e"),12)
-		art.pipe(UP*0.1,UP*0.3,STRIKER_REACH,hue,12)
-		art.pipe(UP*0.25,UP*0.36,1.1,Color("ffe9a8"),12)
 		var post := Vector3(0,0,4.2)
-		art.box(post+UP*6.5,Vector3(1.7,14,0.7),hue)
-		for rung in 9:
-			art.box(post+Vector3(0,1.6+rung*1.25,-0.4),Vector3(1.1,0.55,0.15),Color("ffe9a8") if rung%2 else Color("34203a"))
-		art.box(post+UP*13.6,Vector3(3.2,0.8,1.1),Color("34203a"))
-		art.oval(post+UP*14.9,Vector3.ONE*1.15,Color("ffd02b"),8,5)
+		Props.striker(art,post,hue,STRIKER_REACH)
 		var tower := BoxShape3D.new()
 		tower.size = Vector3(1.8,14,1)
 		var spot := art.frame*post
@@ -306,12 +330,13 @@ func _springs():
 		_collider(area,shape,UP*0.22)
 		area.body_entered.connect(_launch)
 		layout_root.add_child(area)
-	art.pipe(-UP*0.3,UP*0.1,2.05,Color("2b1a2e"),12)
-	art.pipe(-UP*0.04,UP*0.16,1.75,Color("19c9bd"),12)
+	art.use(Tiles.METAL)
+	art.lathe(Vector3.ZERO,[Vector2(2.2,-0.3),Vector2(2.2,0.02),Vector2(2.05,0.12),Vector2(1.72,0.12),Vector2(1.72,0.04)],Props.INK,16)
+	for i in 8: art.box(_rad(TAU*(i+0.5)/8)*2.13+UP*0.02,Vector3(0.34,0.2,0.16),Props.GOLD,Basis(UP,TAU*(i+0.5)/8))
+	art.disc(UP*0.16,1.74,Tiles.GAUGE,Props.TARGET,16)
 	_repeat("Springs")
-	for i in 8:
-		var d := _rad(TAU*i/8)
-		art.oval(d*1.85+UP*(0.3 if i%2 else 0.0),Vector3(0.12,0.19,0.12),Color("ffe04a"),4,2)
+	for i in 8: art.bulb(_rad(TAU*i/8)*1.88+UP*(0.3 if i%2 else 0.0),0.17)
+	for i in 3: art.hoop(UP*(0.9+i*0.45),1.05-i*0.28,0.05,[Props.GOLD,Props.CREAM,Color("7ff0e6")][i],12,3,Basis(Vector3.RIGHT,PI/2))
 	lights = _repeat("Sparks")
 
 func _repeat(label:String) -> MultiMeshInstance3D:

@@ -2,6 +2,7 @@ extends Node3D
 
 const Grounds = preload("res://arena/grounds.gd")
 const Paint = preload("res://arena/paint.gd")
+const Props = preload("res://arena/props.gd")
 const Build = preload("res://combat/build.gd")
 
 const LABELS := ["Twin Twists  ·  Split projectiles", "Soda Pop  ·  Third jump", "Flash Fry  ·  Burning dashes"]
@@ -14,11 +15,9 @@ const SHRINE_BUFFS := [
 	["FluidDepth", 25, "Flood Shrine  ·  +25% Puddle Depth for all!"],
 ]
 const GOLD = Color("ffc243")
-const DARK = Color("321c41")
 const TEAL = Color("19c9bd")
 const CRIMSON = Color("e03c2f")
 const COPPER = Color("d9762b")
-const CREAM = Color("f4dfb0")
 
 var boxes := [] # Backwards-compatible array of relic visual nodes (first 3).
 var nodes := [] # Visual MeshInstance3D for every station in grounds.stations.
@@ -41,12 +40,12 @@ func setup(session):
 	for child in get_children():
 		child.queue_free()
 	var meshes := {
-		Grounds.STATION_RELIC: _mesh_chest(Color("b64819"), GOLD),
-		Grounds.STATION_CHEST: _mesh_chest(Color("167a8a"), GOLD),
-		Grounds.STATION_SHRINE: _mesh_shrine(),
-		Grounds.STATION_RUSH_BELL: _mesh_bell(CRIMSON, GOLD),
-		Grounds.STATION_SIZZLE_PRESS: _mesh_press(),
-		Grounds.STATION_BOSS_BELL: _mesh_bell(GOLD, CRIMSON, 1.35),
+		Grounds.STATION_RELIC: _model(Props.chest.bind(Color("b64819"),GOLD)),
+		Grounds.STATION_CHEST: _model(Props.chest.bind(Color("167a8a"),GOLD)),
+		Grounds.STATION_SHRINE: _model(Props.shrine),
+		Grounds.STATION_RUSH_BELL: _model(Props.bell.bind(CRIMSON,GOLD)),
+		Grounds.STATION_SIZZLE_PRESS: _model(Props.press.bind(COPPER)),
+		Grounds.STATION_BOSS_BELL: _model(Props.bell.bind(GOLD,CRIMSON,1.35,true)),
 	}
 	var st_list:Array = game.park.grounds.stations
 	for i in st_list.size():
@@ -61,43 +60,10 @@ func setup(session):
 			boxes.append(node)
 	update(collected)
 
-func _mesh_chest(body_col:Color, trim_col:Color) -> Mesh:
+func _model(draw:Callable) -> Mesh:
 	var art := Paint.new()
-	art.box(Vector3(0, 0.78, 0), Vector3(1.9, 1.4, 1.4), body_col)
-	art.box(Vector3(0, 0.98, 0), Vector3(2.0, 0.13, 1.5), DARK)
-	for side in [-1, 1]:
-		art.box(Vector3(side*0.69, 0.78, 0), Vector3(0.18, 1.52, 1.51), trim_col)
-		art.box(Vector3(0, 0.88, side*0.74), Vector3(0.42, 0.47, 0.12), trim_col)
-		art.box(Vector3(0, 0.88, side*0.81), Vector3(0.12, 0.23, 0.05), DARK)
-	return art.bake()
-
-func _mesh_shrine() -> Mesh:
-	var art := Paint.new()
-	art.pipe(Vector3.ZERO, Vector3.UP * 0.35, 2.2, DARK, 12)
-	art.pipe(Vector3.UP * 0.3, Vector3.UP * 0.48, 1.9, TEAL, 12)
-	art.box(Vector3(0, 2.8, 0), Vector3(0.9, 5.2, 0.9), CREAM)
-	art.box(Vector3(0, 2.8, 0), Vector3(1.05, 1.2, 1.05), TEAL)
-	art.oval(Vector3(0, 5.8, 0), Vector3(0.9, 0.9, 0.9), GOLD, 8, 5)
-	return art.bake()
-
-func _mesh_bell(frame_col:Color, bell_col:Color, sc:float = 1.0) -> Mesh:
-	var art := Paint.new()
-	art.pipe(Vector3.ZERO, Vector3.UP * 0.35 * sc, 2.4 * sc, DARK, 12)
-	for side in [-1, 1]:
-		art.box(Vector3(side * 1.45 * sc, 2.4 * sc, 0), Vector3(0.42 * sc, 4.8 * sc, 0.42 * sc), frame_col)
-	art.box(Vector3(0, 4.7 * sc, 0), Vector3(3.6 * sc, 0.52 * sc, 0.65 * sc), frame_col)
-	art.pipe(Vector3(0, 3.0 * sc, 0), Vector3(0, 4.35 * sc, 0), 1.05 * sc, bell_col, 10, 0.45 * sc)
-	art.oval(Vector3(0, 2.85 * sc, 0), Vector3.ONE * 0.35 * sc, DARK, 6, 4)
-	return art.bake()
-
-func _mesh_press() -> Mesh:
-	var art := Paint.new()
-	art.box(Vector3(0, 0.9, 0), Vector3(2.2, 1.8, 1.6), DARK)
-	art.box(Vector3(0, 1.9, 0), Vector3(2.4, 0.25, 1.8), COPPER)
-	art.box(Vector3(0, 2.25, 0), Vector3(1.8, 0.32, 1.25), GOLD)
-	for side in [-1, 1]:
-		art.box(Vector3(side * 0.95, 2.6, -0.55), Vector3(0.24, 1.2, 0.24), COPPER)
-	art.box(Vector3(0, 3.15, -0.55), Vector3(2.1, 0.28, 0.3), CRIMSON)
+	art.material = game.park.paint
+	draw.call(art)
 	return art.bake()
 
 func chest_cost() -> int:
