@@ -70,6 +70,7 @@ func _run():
 	_reset()
 	_test_spell_fx()
 	_test_impact_layers()
+	_test_spell_looks()
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
@@ -1342,7 +1343,10 @@ func _test_spell_fx():
 	combat.parade.draw_frame(DT)
 	for shot in combat.shots.values(): shot.pos.x += 0.6
 	combat.parade.draw_frame(DT)
-	_check(fx_view.heads.peak==Director.MAX_SHOTS and fx_view.strips.peak>=Director.MAX_SHOTS,"shot heads and trails survive saturation")
+	var solid := 0
+	for style in [R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS]:
+		solid += fx_view.props.drawn(fx_view.plates.SHOTS[style][0])
+	_check(solid==Director.MAX_SHOTS and fx_view.props.dropped==0 and fx_view.strips.peak>=Director.MAX_SHOTS,"shot heads and trails survive saturation")
 	combat.shots.clear()
 	combat.parade.draw_frame(DT)
 	_check(fx_view.trails.size()==Director.MAX_SHOTS,"trails drain after shots leave")
@@ -1370,6 +1374,37 @@ func _test_impact_layers():
 	combat.parade.draw_frame(0.65)
 	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
+
+# Two spells must never share a missile, and every prop they name must exist.
+func _test_spell_looks():
+	const Plates = preload("fx/plates.gd")
+	_reset()
+	var fx_view = combat.parade.spell_fx
+	var props = fx_view.props
+	var missing := []
+	var seen := {}
+	for spell in Plates.SHOTS:
+		var kind:String = Plates.SHOTS[spell][0]
+		if not props.batches.has(kind): missing.append(kind)
+		_check(not seen.has(kind),"own missile for spell %d (%s)" % [spell,kind])
+		seen[kind] = spell
+	for table in [Plates.HITS,Plates.DEBRIS,Plates.STANDS]:
+		for row in table.values():
+			if row[0]!="" and not props.batches.has(row[0]): missing.append(row[0])
+	for kind in Plates.SWORDS.values():
+		if not props.batches.has(kind): missing.append(kind)
+	_check(missing.is_empty(),"spell props exist "+str(missing))
+	for spell in Plates.SHOTS:
+		_reset()
+		fx_view = combat.parade.spell_fx
+		combat._shoot(R.FIRE,Vector3.UP,Vector3.RIGHT*36,1,1)["spell"] = spell
+		combat.parade.draw_frame(1.0/60)
+		_check(fx_view.props.drawn(Plates.SHOTS[spell][0])>0,"missile drawn for spell %d" % spell)
+		combat.shots.clear()
+		combat.parade.draw_frame(2.0)
+		combat.parade.draw_frame(1.0/60)
+		_check(fx_view.props.total()==0,"props clear after spell %d" % spell)
 	_reset()
 
 func _test_status_looks():
