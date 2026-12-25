@@ -18,6 +18,7 @@ SCENARIOS = ("movement", "horde", "squad")
 CHECKS = {
     "actors/verify": "errors 0",
     "arena/check": "Pad peak",
+    "tests/flow": "Flow errors 0",
     "combat/test_combat": "COMBAT_TEST PASS",
     "ui/check": "UI_CHECK 38 states",
     "tests/integration": "PASS new run resets powerups",

@@ -14,13 +14,19 @@
 
 Spells target enemies automatically. Select **Auto** under a spell in the shop or pause menu to aim it yourself, up to two at a time. The first takes the left button and the second the right. Aimed spells go where the crosshair points, including empty ground. Melee, auras, allies, traps and other spells centred on you stay automatic. Between waves everyone picks upgrades and shops. Select Next Wave to ready up. In co-op the pause menu leaves combat running.
 
-A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Hold slide downhill and steer to carve without losing speed in the turn. Release slide to brake or jump off the ramp to carry your speed. The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
+A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Hold slide downhill and steer to carve without losing speed in the turn. Release slide to brake or jump off the ramp to carry your speed.
+
+Painted ridges are too steep to walk. Hold slide to surf them: steer up the face to stay on, down it to gain speed. Let go of the stick and you slip off the bottom. Holding slide as you land on a slope turns the fall into speed, and leaving a curved wall throws you the way it points. Jump as you hit a wall, just before or just after, to kick off it at the speed you came in with. Steer along the wall to bend the kick. Each spot works once until you land, so chain between walls. It does not use your double jump.
+
+Wooden chutes with painted sides carry a slide round the bend by themselves.
+
+ The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
 
 ## Wizard rigs
 
 The `actors/dogs/*_rigged.glb` models are generated from the originals beside them. Edit the poses or shapes in `tools/build_wizards.py`, run it, then reimport. All five share one skeleton and one set of clips. Wyatt's bun is built from the `VEST` and `PAD` tables. The others keep their supplied buns, shortened by `SHORT` and hung from `HEM`.
 
-`actors/rig.gd` blends the idle, walk, slide, air and down clips and layers `cast` over them. The bun has its own bones, so it bounces apart from the body.
+`actors/rig.gd` blends the idle, walk, slide, air and down clips. The models also contain a `cast` clip that the game no longer plays. The bun has its own bones, so it bounces apart from the body.
 
 `tests/rig_preview.gd` renders contact sheets to `artifacts/`. Add `-- --all` for every wizard side by side, `--hero=0..4` to pick one, or `--back` for larger chase camera views. After changing a model, run `tests/lineup.gd` to refresh the menu portraits in `ui/dogs.png`.
 

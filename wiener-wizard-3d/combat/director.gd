@@ -164,8 +164,6 @@ func effect(data:Array):
 			game.sound("boss")
 		elif kind == "cast":
 			if event[1] == game.me: game.sound("cast")
-			var caster = game.players.get(event[1])
-			if caster is Node3D: caster.cast()
 		elif kind == "combo":
 			if game.elapsed >= combo_time:
 				combo_time = game.elapsed + 1.4
