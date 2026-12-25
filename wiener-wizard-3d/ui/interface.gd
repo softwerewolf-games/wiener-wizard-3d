@@ -35,7 +35,6 @@ func setup(owner_game):
 	board = Board.new()
 	config.load("user://display.cfg")
 	dark = config.get_value("display","dark",false)
-	board.scheme(dark)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -45,8 +44,6 @@ func setup(owner_game):
 	address.placeholder_text = "XXXX-XXXX-XXXXX"
 	address.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	address.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-	address.add_theme_color_override("font_color",board.ink)
-	address.add_theme_color_override("caret_color",board.ink)
 	address.add_theme_color_override("font_placeholder_color",Color("897c92"))
 	address.add_theme_font_override("font",board.BODY)
 	address.add_theme_font_size_override("font_size",23)
@@ -89,9 +86,15 @@ func _sync():
 	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
 		lan = _local_address()
 	section = state
+	_apply_scheme()
 	if state=="victory": play_sound("victory")
 	if state=="defeat": play_sound("down")
 	_open(state)
+
+func _apply_scheme():
+	board.scheme(dark)
+	address.add_theme_color_override("font_color",board.ink)
+	address.add_theme_color_override("caret_color",board.ink)
 
 func _open(next: String, initial := 0):
 	page = next
@@ -162,9 +165,7 @@ func _activate(action: String):
 		"settings": _open("settings")
 		"dark":
 			dark = not dark
-			board.scheme(dark)
-			address.add_theme_color_override("font_color",board.ink)
-			address.add_theme_color_override("caret_color",board.ink)
+			_apply_scheme()
 			config.set_value("display","dark",dark)
 			config.save("user://display.cfg")
 		"fullscreen":
@@ -179,10 +180,11 @@ func _activate(action: String):
 					if profile.count(profile.available())<=12: break
 					if profile.available() & (1<<i): profile.disabled |= 1<<i
 			profile.save()
-		"host","join","guide","quit","host_password": _open(action)
+		"coop","host","join","guide","quit","host_password": _open(action)
 		"back":
-			var home = {"roster":1,"grimoire":2,"records":2,"counter":3,"settings":4,"host":5,"join":6,"quit":7}
+			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
 			if page in home: _open("menu",home[page])
+			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
 			elif page=="guide": _open("settings" if section=="menu" else section,3 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
@@ -305,7 +307,7 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
+		if page in ["coop","roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return

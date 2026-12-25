@@ -103,7 +103,7 @@ func _exercise():
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(ui)
 	ui.setup(self)
-	await _frame("menu",8)
+	await _frame("menu",7)
 	ui._activate("settings")
 	await _frame("settings",5)
 	ui._activate("roster")
@@ -116,13 +116,16 @@ func _exercise():
 	ui._activate("counter")
 	await _frame("counter",9)
 	ui._activate("back")
-	await _frame("menu",8)
-	ui.focus = 4
-	_press(KEY_DOWN)
+	await _frame("menu",7)
+	assert(ui.focus==4)
+	_press(KEY_UP)
+	_press(KEY_UP)
+	_press(KEY_ENTER)
+	await _frame("coop",3)
 	_press(KEY_ENTER)
 	await _frame("host",4)
 	_press(KEY_ESCAPE)
-	await _frame("menu",8)
+	await _frame("coop",3)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
 	await _frame("join",37)
@@ -136,9 +139,24 @@ func _exercise():
 	_pad(JOY_BUTTON_A)
 	await _frame("connecting",1)
 	_press(KEY_ESCAPE)
-	await _frame("menu",8)
+	await _frame("menu",7)
+	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
+	# Stress the HUD with all status effects, a downed ally, boss and full loadout.
+	root.size = Vector2i(1024,768)
+	players[1].ail = 63
+	players[1].build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,5)]
+	players[1].build.aimed = [0,3]
+	combat.last_call = true
+	ui.pad = true
+	await _frame("playing",0)
+	assert(ui.board.size.x>=1280 and ui.board.size.y>=810)
+	ui.pad = false
+	players[1].ail = 0
+	players[1].build.aimed = [0,-1]
+	combat.last_call = false
+	root.size = Vector2i(1280,720)
 	for page in preload("res://combat/spellbook.gd").PAGES:
 		players[1].build.held = [Vector2i(page.start+page.count-1,3)]
 		await _frame("playing",0)
@@ -197,7 +215,7 @@ func _exercise():
 	await _frame("victory",3)
 	leave()
 	root.size = Vector2i(1024,768)
-	await _frame("menu",8)
+	await _frame("menu",7)
 	ui._activate("join")
 	await _frame("join",3)
 	ui._activate("back")
@@ -237,8 +255,14 @@ func _scene_check():
 	scene.fixed_seed = 0
 	root.add_child(scene)
 	ui = scene.ui
-	await _frame("menu",8)
-	var start:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
+	await _frame("menu",7)
+	assert(scene.preview.crew.size()==3 and scene.preview.camera.current)
+	_press(KEY_ENTER)
+	await _frame("roster",12)
+	_press(KEY_ESCAPE)
+	await _frame("menu",7)
+	assert(ui.focus==0)
+	var start:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
 	_mouse(start,true)
 	_mouse(start,false)
 	await _frame("playing",0)
@@ -250,7 +274,10 @@ func _scene_check():
 	var build = scene.players[1].build
 	build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,1)]
 	build.aimed = [0,3]
-	scene.request_pause(true)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	scene._input(escape)
 	await _frame("pause",9)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
@@ -259,12 +286,15 @@ func _scene_check():
 	scene.resume_countdown = 0.0
 	ui._sync()
 	build.held[1] = Vector2i(6,2)
-	scene.request_pause(true)
+	var start_button := InputEventJoypadButton.new()
+	start_button.button_index = JOY_BUTTON_START
+	start_button.pressed = true
+	scene._input(start_button)
 	await _frame("pause",8) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()
-	await _frame("menu",8)
+	await _frame("menu",7)
 	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame

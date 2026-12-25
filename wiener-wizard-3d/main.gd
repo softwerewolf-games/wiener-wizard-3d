@@ -50,7 +50,6 @@ var park = PARK.new()
 var prizes
 var ui
 var preview
-var menu_camera: Camera3D
 var inputs := {}
 var last_input := {}
 var targets := {}
@@ -93,11 +92,6 @@ func _ready():
 		profile.restore()
 	add_child(park)
 	multiplayer.server_relay = false
-	menu_camera = Camera3D.new()
-	add_child(menu_camera)
-	menu_camera.position = Vector3(10,6,17)
-	menu_camera.look_at(Vector3(1,3,-7))
-	menu_camera.fov = 48
 	_show_preview()
 	ui = UI.new()
 	add_child(ui)
@@ -122,14 +116,11 @@ func _exit_tree():
 		steam.stop()
 
 func _show_preview():
-	menu_camera.current = true
-	preview = PLAYER.new()
+	preview = preload("res://ui/preview.gd").new()
+	preview.position = Vector3(4,0,22)
+	preview.position.y = park.ground_height(preview.position)
 	add_child(preview)
-	preview.setup(self,1,0,false)
 	preview.hero = profile.hero
-	preview.position = Vector3(9,0,6)
-	preview.yaw = PI + 0.2
-	preview.aim = Vector3(0.2,0,1).normalized()
 
 func slot(id:int) -> int:
 	return slots.get(id,0)

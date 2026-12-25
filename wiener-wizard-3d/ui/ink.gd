@@ -1,6 +1,6 @@
 extends Control
 
-# Mobile MenuSkin, b9db8d3. Keep the palette and type roles together.
+# Low-level drawing primitives and cached artwork.
 const DISPLAY = preload("res://ui/mobile/fonts/Derailed.otf")
 const BODY = preload("res://ui/mobile/fonts/AtkinsonHyperlegible-Regular.ttf")
 const BOLD = preload("res://ui/mobile/fonts/AtkinsonHyperlegible-Bold.ttf")
@@ -20,15 +20,6 @@ var textures := {}
 func _init():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-
-func scheme(dark:bool):
-	background = Color("141b24") if dark else Color("ece8de")
-	paper = Color("1e2833") if dark else WHITE
-	ink = Color("e9eef4") if dark else NIGHT
-	muted = Color("94a3b2") if dark else Color("646b73")
-	edge = Color("31404f") if dark else Color("d8d4cb")
-	accent = Color("cf4a50") if dark else Color("bf3d43")
-	teal = Color("4fa9b0") if dark else Color("2f7378")
 
 func box(r:Rect2,fill:Color,radius:=10,border:=0,outline:=Color.TRANSPARENT,raised:=false):
 	var key = [fill,radius,border,outline,raised]
