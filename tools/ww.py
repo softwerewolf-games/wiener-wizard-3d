@@ -17,6 +17,7 @@ POLICY = json.loads((ROOT / "benchmarks/policy.json").read_text())
 SCENARIOS = ("movement", "horde", "squad")
 CHECKS = {
     "actors/verify": "errors 0",
+    "tests/roster": "ROSTER PASS",
     "arena/check": "Pad peak",
     "tests/flow": "Flow errors 0",
     "combat/test_combat": "COMBAT_TEST PASS",
