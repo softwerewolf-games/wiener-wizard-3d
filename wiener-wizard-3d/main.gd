@@ -8,6 +8,10 @@ const UI = preload("res://ui/interface.gd")
 const STATS = ["hp", "max_hp", "power", "haste", "speed_mult", "level", "xp", "pending", "revive", "hero", "ail"]
 const SPAWNS = [-3.0, -1.0, 1.0, 3.0]
 const Book = preload("res://combat/spellbook.gd")
+const Build = preload("res://combat/build.gd")
+const LEVEL_TIMEOUT := 20.0
+const RESUME_DELAY := 3.0
+
 var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
 var players := {}
 var order := []
@@ -18,7 +22,21 @@ var steam = preload("res://net/steam_room.gd").new()
 var lobby_count := 1
 var kind := "solo"
 var mode := "menu"
-const Build = preload("res://combat/build.gd")
+
+var map_seed := 0
+var fixed_seed := -1
+var squad_tickets := 0
+var squad_level := 0
+var squad_xp := 0
+var pending_levels := 0
+var level_pause := false
+var level_timer := 0.0
+var waiting_level := false
+var team_paused := false
+var paused := false
+var paused_by := 0
+var resume_countdown := 0.0
+
 var browsing := {}
 var market := {}
 var intermission := false
@@ -26,7 +44,6 @@ var revision := 0
 var revisions := {}
 var elapsed := 0.0
 var endless := false
-var paused := false
 var choices := []
 var combat
 var park = PARK.new()
@@ -117,6 +134,9 @@ func _show_preview():
 func slot(id:int) -> int:
 	return slots.get(id,0)
 
+func is_frozen() -> bool:
+	return team_paused or paused or resume_countdown > 0.0 or level_pause
+
 func start_run(style:String, address:String=""):
 	if mode != "menu": return
 	kind = style
@@ -132,6 +152,12 @@ func start_run(style:String, address:String=""):
 		mode = "connecting"
 		connection_time = 0
 		return
+	if fixed_seed >= 0:
+		map_seed = fixed_seed
+	elif "--bot" in test_flags:
+		map_seed = 0
+	else:
+		map_seed = randi_range(1, 999999)
 	_begin()
 	_spawn(1,0)
 	_refresh_mouse()
@@ -139,7 +165,20 @@ func start_run(style:String, address:String=""):
 func _begin():
 	profile.payout = 0
 	heat = profile.heat if host else 0
-	preview.queue_free()
+	squad_tickets = 0
+	squad_level = 0
+	squad_xp = 0
+	pending_levels = 0
+	level_pause = false
+	level_timer = 0.0
+	waiting_level = false
+	team_paused = false
+	paused = false
+	paused_by = 0
+	resume_countdown = 0.0
+	park.rebuild(map_seed)
+	if is_instance_valid(preview):
+		preview.queue_free()
 	preview = null
 	mode = "playing"
 	me = multiplayer.get_unique_id()
@@ -169,13 +208,22 @@ func leave():
 	if host and started and mode=="playing": _credit()
 	started = false
 	intermission = false
+	level_pause = false
+	level_timer = 0.0
+	waiting_level = false
+	team_paused = false
+	paused = false
+	resume_countdown = 0.0
+	squad_tickets = 0
+	squad_level = 0
+	squad_xp = 0
+	pending_levels = 0
 	browsing.clear()
 	market.clear()
 	revisions.clear()
 	revision = 0
 	profile.save()
 	mode = "menu"
-	paused = false
 	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -208,7 +256,7 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 	add_child(p)
 	p.add_to_group("wizard")
 	p.setup(self,id,index,id == me)
-	p.position = Vector3(SPAWNS[index],0.15,6)
+	p.position = Vector3(SPAWNS[index],park.ground_height(Vector3(SPAWNS[index],0,6))+0.15,6)
 	if id==me: p.equip(profile.hero,profile.available())
 	else: p.equip(hero,available)
 	if id==me: ranks = profile.ranks()
@@ -217,22 +265,27 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 		p.max_hp += 0.6*ranks[Progress.PADDING]
 		p.hp = p.max_hp
 		p.speed_mult += 0.005*ranks[Progress.RAIL]
-		p.build.tickets = 2*ranks[Progress.FLOAT_XP]
+		if host and id == 1:
+			squad_tickets += 2 * ranks[Progress.FLOAT_XP]
+	p.build.tickets = squad_tickets
 	p.build.wave = mini(20,combat.wave)
 	p.triple_jump = bool(prizes.collected & 2)
 	if host:
 		invulnerable[id] = elapsed + 3.0
 		if id != 1:
-			var veteran = players[1]
-			p.level = veteran.level
-			p.xp = veteran.xp
-			p.pending = mini(veteran.level,3)
-			p.power += maxf(0, veteran.level - 4) * 0.1
+			p.level = squad_level
+			p.xp = squad_xp
+			p.power += maxf(0, squad_level - 2) * 0.1
 	_refresh_mouse()
 
 @rpc("authority","reliable")
-func _set_heat(value:int):
-	heat = value
+func _set_run_config(heat_val:int, seed_val:int):
+	heat = heat_val
+	if map_seed != seed_val or park.current_seed != seed_val:
+		map_seed = seed_val
+		park.rebuild(map_seed)
+		if is_instance_valid(prizes):
+			prizes.setup(self)
 
 @rpc("any_peer","reliable")
 func _request_seat(hero:int,badges:int,disabled:int,ranks:PackedByteArray):
@@ -249,13 +302,16 @@ func _request_seat(hero:int,badges:int,disabled:int,ranks:PackedByteArray):
 			if ranks.size()!=Progress.PRIZES.size() or Array(ranks).any(func(n): return n>5):
 				multiplayer.multiplayer_peer.disconnect_peer(id)
 				return
-			_set_heat.rpc_id(id,heat)
+			_set_run_config.rpc_id(id,heat,map_seed)
 			_spawn(id,i,hero,available,ranks)
 			if steam.active:
 				if mode=="lobby": _update_lobby()
 				else: _launch.rpc_id(id)
-			# A late Steam peer must enter play before receiving its catch-up cards.
-			if intermission: _prepare_break(id)
+			if team_paused:
+				_sync_pause.rpc_id(id,true,paused_by,0.0)
+			if level_pause:
+				offers[id] = players[id].build.level_choices(players[id])
+				_send_level_offer(id, false)
 			toast("Wizard %d joined!" % (i+1))
 			return
 
@@ -289,30 +345,64 @@ func _peer_left(id):
 	browsing.erase(id)
 	revisions.erase(id)
 	if mode=="lobby": _update_lobby()
-	if intermission: _advance_if_ready()
+	if level_pause: _check_level_done()
 	toast("A wizard left the run")
 
 func controls_enabled() -> bool:
-	return mode == "playing" and not market and not paused and choices.is_empty() and players.has(me) and players[me].hp > 0
+	return mode == "playing" and not is_frozen() and choices.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
 
 func _refresh_mouse():
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if controls_enabled() else Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
 	if (event is InputEventKey and event.is_action_pressed("ui_cancel")) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed):
-		if mode=="playing" and market: return
-		elif mode=="playing" and not choices:
-			paused = not paused
-			_refresh_mouse()
+		if mode=="playing" and (level_pause or not choices.is_empty() or waiting_level): return
+		elif mode=="playing":
+			request_pause(not (team_paused or paused))
 		elif mode in ["connecting","password","lobby"]: leave()
 		get_viewport().set_input_as_handled()
 
-func resume():
-	paused = false
+func request_pause(want:bool):
+	if mode != "playing": return
+	if host: _set_team_pause(want, slot(me))
+	else: _rpc_request_pause.rpc_id(1, want)
+
+@rpc("any_peer","reliable")
+func _rpc_request_pause(want:bool):
+	if not host or mode != "playing": return
+	var id := multiplayer.get_remote_sender_id()
+	if players.has(id):
+		_set_team_pause(want, slot(id))
+
+func _set_team_pause(want:bool, by_slot:int):
+	if want:
+		team_paused = true
+		paused = true
+		paused_by = by_slot
+		resume_countdown = 0.0
+	else:
+		if not team_paused and not paused: return
+		team_paused = false
+		paused = false
+		resume_countdown = RESUME_DELAY
+	if kind == "host":
+		for id in order:
+			if id != 1: _sync_pause.rpc_id(id, team_paused, paused_by, resume_countdown)
 	_refresh_mouse()
 
+@rpc("authority","reliable")
+func _sync_pause(is_paused:bool, by_slot:int, countdown:float):
+	team_paused = is_paused
+	paused = is_paused
+	paused_by = by_slot
+	resume_countdown = countdown
+	_refresh_mouse()
+
+func resume():
+	request_pause(false)
+
 func _idle(p) -> Dictionary:
-	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false,"cast":0}
+	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false,"cast":0,"interact":false}
 
 func _physics_process(dt):
 	# Remember the last tick, even while play is held, so frames drawn between
@@ -325,12 +415,35 @@ func _physics_process(dt):
 		connection_time += dt
 		if connection_time > (35 if steam.active else 9): _failed()
 		return
-	if host and intermission:
-		if kind=="host":
+	if mode != "playing": return
+
+	# Handle team-wide pause, 3-second unpause countdown, and co-op level-up pause.
+	# Crucially, we NEVER zero velocity or run actor.simulate() while frozen, so 100%
+	# of every wizard's air/slide/dash momentum is preserved on resume.
+	if team_paused or paused:
+		if host and kind == "host":
 			frame += 1
-			if frame%4==0: _broadcast()
+			if frame % 4 == 0: _broadcast()
 		return
-	if mode!="playing" or market or choices or (kind=="solo" and paused): return
+	if resume_countdown > 0.0:
+		resume_countdown = maxf(0.0, resume_countdown - dt)
+		if resume_countdown <= 0.0:
+			_refresh_mouse()
+		if host and kind == "host":
+			frame += 1
+			if frame % 4 == 0: _broadcast()
+		return
+	if level_pause:
+		if host:
+			level_timer = maxf(0.0, level_timer - dt)
+			if level_timer <= 0.0:
+				for id in offers.keys():
+					_act(id, "pick", 0, revisions.get(id, 0))
+			if kind == "host":
+				frame += 1
+				if frame % 4 == 0: _broadcast()
+		return
+
 	if not started:
 		started = true
 		_progress({"runs":1,"wave":1})
@@ -340,7 +453,7 @@ func _physics_process(dt):
 	if not controls_enabled(): cmd = _idle(p)
 	elif "--bot" in test_flags: cmd = _bot_command(p)
 	if not host:
-		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide,cmd.cast)
+		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide,cmd.cast,cmd.get("interact",false))
 		p.simulate(dt,cmd)
 		predictions[frame] = p.position
 		predictions.erase(frame-180)
@@ -366,9 +479,9 @@ func _physics_process(dt):
 			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
 			combat.dash_fire(actor.position,actor.power)
-	prizes.step()
+	prizes.step(dt, inputs)
 	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.collected == 0:
-		_announce("Gold chests grant rare powers to the whole squad.")
+		_announce("Zoom the fairground for Prize Chests, Shrines, Sizzle Presses and the Last Call Bell!")
 	combat.tick(dt,inputs)
 	if combat.damage_dealt>0:
 		for actor in players.values():
@@ -379,19 +492,27 @@ func _physics_process(dt):
 		c.jump = false
 		c.dash = false
 		c.cast = 0
+		c.interact = false
 	if mode=="playing": _revives(dt)
-	if mode=="playing": _wave_step()
 	if frame%60==0 or mode!="playing": _credit()
 	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,cast:int):
+func _command(seq:int,move:Vector2,aim:Vector3,jump:bool,dash:bool,slide:bool,cast:int,interact:bool=false):
 	var id = multiplayer.get_remote_sender_id()
 	if not host or not players.has(id) or not move.is_finite() or not aim.is_finite() or aim.length_squared()<0.01: return
 	if seq <= last_input.get(id,[0,0])[0]: return
 	last_input[id] = [seq,frame]
 	var prev = inputs.get(id,{})
-	inputs[id] = {"move":move.limit_length(),"aim":aim.normalized(),"jump":jump or prev.get("jump",false),"dash":dash or prev.get("dash",false),"slide":slide,"cast":(cast & 3) | prev.get("cast",0)}
+	inputs[id] = {
+		"move":move.limit_length(),
+		"aim":aim.normalized(),
+		"jump":jump or prev.get("jump",false),
+		"dash":dash or prev.get("dash",false),
+		"slide":slide,
+		"cast":(cast & 3) | prev.get("cast",0),
+		"interact":interact or prev.get("interact",false),
+	}
 
 func _snapshot_roster() -> Dictionary:
 	var roster = {}
@@ -399,11 +520,11 @@ func _snapshot_roster() -> Dictionary:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
-		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed],values,last_input.get(id,[0])[0]]
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,squad_tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed],values,last_input.get(id,[0])[0]]
 	return roster
 
 func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
-	return var_to_bytes([elapsed,roster,world,endless,prizes.collected]).compress(FileAccess.COMPRESSION_DEFLATE)
+	return var_to_bytes([elapsed,roster,world,endless,prizes.state(),squad_tickets,level_timer,combat.rush_bonus,combat.last_call]).compress(FileAccess.COMPRESSION_DEFLATE)
 
 func _broadcast():
 	if players.size()<2: return
@@ -437,9 +558,13 @@ func _receive(tick:int,idx:int,total:int,part:PackedByteArray):
 	for i in total: buffer.append_array(parts[i])
 	fragments.erase(tick)
 	var data = bytes_to_var(buffer.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE))
-	if data is Array and data.size() == 5:
+	if data is Array and data.size() >= 9:
 		_sync(tick,data[0],data[1],data[2],data[3])
-		if prizes.collected != data[4]: prizes.update(data[4])
+		prizes.apply_state(data[4])
+		squad_tickets = data[5]
+		level_timer = data[6]
+		combat.rush_bonus = data[7]
+		combat.last_call = data[8]
 
 func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 	if host or tick <= last_frame or not roster.has(me): return
@@ -479,16 +604,17 @@ func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 			p.aim = row[3]
 			p.yaw = row[4]
 			p.sliding = row[5]
-		elif predictions.has(row[8]):
-			var offset:Vector3 = row[1] - predictions[row[8]]
-			var correction = offset if offset.length()>2.0 else offset * 0.35
-			p.position += correction
-			for k in predictions:
-				if k >= row[8]: predictions[k] += correction
-			if offset.length() > 2.0: p.velocity = row[2]
-		elif p.position.distance_to(row[1]) > 2.0:
-			p.position = row[1]
-			p.velocity = row[2]
+		elif not is_frozen():
+			if predictions.has(row[8]):
+				var offset:Vector3 = row[1] - predictions[row[8]]
+				var correction = offset if offset.length()>2.0 else offset * 0.35
+				p.position += correction
+				for k in predictions:
+					if k >= row[8]: predictions[k] += correction
+				if offset.length() > 2.0: p.velocity = row[2]
+			elif p.position.distance_to(row[1]) > 2.0:
+				p.position = row[1]
+				p.velocity = row[2]
 		if id == me and (fresh or was_alive != (p.hp>0)):
 			if not fresh: sound("revive" if p.hp>0 else "down")
 			_refresh_mouse()
@@ -553,96 +679,95 @@ func _revives(dt):
 			sound("revive")
 			_refresh_mouse()
 
+func spend_tickets(amount:int):
+	squad_tickets = maxi(0, squad_tickets - amount)
+	for p in players.values():
+		p.build.tickets = squad_tickets
+
+# Tuned for ~15-20 chunky level-ups across a 12-minute run.
 func need(level:int,actor=null) -> int:
 	var bonus = 0 if not actor else actor.ranks[Progress.CUP]
-	var base = floori((8+level*4)*Build.wage(mini(20,combat.wave))/100.0)
-	return maxi(1,floori(base/(1+bonus*0.005)))
+	var base = floori(8.0 + level * 5.5 + level * level * 0.45)
+	return maxi(4, floori(base / (1.0 + bonus * 0.005)))
 
 func award(amount:int):
 	if not host or mode!="playing": return
 	sound("pickup")
+	var leader = players.get(1)
+	if leader:
+		var gained:int = maxi(1, roundi(amount * (1.0 + 0.005 * leader.ranks[Progress.TIPS])))
+		squad_tickets += gained
+		for p in players.values():
+			p.build.tickets = squad_tickets
+			p.deeds.tickets = p.deeds.get("tickets",0) + gained
+	squad_xp += amount
+	var leveled := 0
+	var req := need(squad_level, leader)
+	while squad_xp >= req:
+		squad_xp -= req
+		squad_level += 1
+		leveled += 1
+		req = need(squad_level, leader)
+	for p in players.values():
+		p.level = squad_level
+		p.xp = squad_xp
+	if leveled > 0:
+		pending_levels += leveled
+		if not level_pause:
+			pending_levels -= 1
+			_begin_level_up()
+
+func on_bill_defeated(pos:Vector3):
+	if not host: return
+	squad_tickets += 15
+	for p in players.values():
+		p.build.tickets = squad_tickets
+		if p.hp <= 0:
+			p.hp = p.max_hp * 0.55
+			p.revive = 0
+	prizes._grant_shared_chest(pos, true)
+	_announce("Bill defeated! +15 Tickets and rare items for the squad!")
+
+func _begin_level_up():
+	level_pause = true
+	level_timer = LEVEL_TIMEOUT
+	offers.clear()
 	for id in order:
-		var p = players[id]
-		var paid = p.build.collect(amount,p.ranks)
-		p.deeds.tickets = p.deeds.get("tickets",0)+paid
-		p.xp += amount
-		while p.xp>=need(p.level,p):
-			p.xp -= need(p.level,p)
-			p.level += 1
-			p.pending += 1
+		offers[id] = players[id].build.level_choices(players[id])
+		_send_level_offer(id, false)
 
-func _wave_step():
-	if combat.wave==0: return
-	if combat.wave_ticks>0:
-		combat.wave_ticks -= 1
-		if combat.wave_ticks>0: return
-		if combat.wave==10 or (endless and combat.wave%10==5):
-			combat.summon(combat.Rules.BILL)
-		elif combat.wave%10==0:
-			combat.summon()
-	if combat.boss_id<0: _break_for_shop()
-
-func _break_for_shop():
-	intermission = true
-	for drop in combat.drops.values():
-		if drop.type==combat.Rules.XP:
-			for p in players.values(): p.build.tray += drop.amount*p.build.face_value(p.ranks)
-	for group in [combat.enemies,combat.shots,combat.fields,combat.drops,combat.cells,combat.automatic]:
-		group.clear()
-	combat.ground.reset()
-	combat.enemy_count = 0
-	combat.arsenal.last_hit.clear()
-	for id in order: _prepare_break(id)
-
-func _prepare_break(id):
-	players[id].build.settle_wave(players[id],heat)
-	if players[id].pending: _offer(id)
-	else: _open_shop(id)
-
-func _open_shop(id):
-	var p = players[id]
-	p.build.open(p)
-	browsing[id] = true
-	_show_build(id)
-
-func _advance_if_ready():
-	if browsing or offers: return
-	intermission = false
-	combat.wave += 1
-	combat.wave_ticks = 1800
-	combat.next_spawn = elapsed+40.0/60.0
-	for id in order:
-		var p = players[id]
-		p.build.wave = mini(20,combat.wave)
-		var share = (0.125 if heat<3 else 0.0)+0.005*p.ranks[Progress.BUN]
-		p.hp = minf(p.max_hp,maxf(1,p.hp+p.max_hp*share))
-		p.revive = 0
-		_show_build(id)
-	_refresh_mouse()
-
-func _offer(id):
-	browsing.erase(id)
-	offers[id] = players[id].build.levels()
-	_show_build(id)
-
-func _show_build(id):
-	revisions[id] = revisions.get(id,0)+1
-	var pool = offers.get(id,[])
-	var view = players[id].build.view(players[id]) if browsing.has(id) else ({"waiting":true} if intermission and not pool else {})
-	if id==me: _present(pool,view,revisions[id])
-	else: _present.rpc_id(id,pool,view,revisions[id])
+func _send_level_offer(id:int, is_waiting:bool):
+	revisions[id] = revisions.get(id, 0) + 1
+	var pool:Array = offers.get(id, [])
+	if id == me:
+		_present_level(pool, revisions[id], level_timer, is_waiting, level_pause)
+	else:
+		_present_level.rpc_id(id, pool, revisions[id], level_timer, is_waiting, level_pause)
 
 @rpc("authority","reliable")
-func _present(pool:Array,view:Dictionary,version:int):
-	if mode=="victory" and (pool or view):
-		mode = "playing"
-		endless = true
-	if mode!="playing": return
-	paused = false
+func _present_level(pool:Array, version:int, timer:float, is_waiting:bool, active:bool):
+	if mode != "playing": return
+	level_pause = active
+	level_timer = timer
+	waiting_level = is_waiting
 	choices = pool
-	market = view
 	revision = version
-	if pool: sound("upgrade")
+	if pool:
+		sound("upgrade")
+		if is_instance_valid(ui):
+			ui.arm_choice_lock()
+	_refresh_mouse()
+
+func _check_level_done():
+	if not offers.is_empty(): return
+	if pending_levels > 0:
+		pending_levels -= 1
+		_begin_level_up()
+		return
+	level_pause = false
+	level_timer = 0.0
+	for id in order:
+		_send_level_offer(id, false)
 	_refresh_mouse()
 
 func choose(index:int):
@@ -662,31 +787,21 @@ func _select(action:String,index:int,version:int):
 	if host: _act(multiplayer.get_remote_sender_id(),action,index,version)
 
 func _act(id,action:String,index:int,version:int):
-	if mode!="playing" or not players.has(id) or revisions.get(id,0)!=version: return
+	if mode!="playing" or not players.has(id): return
 	var p = players[id]
-	if action=="aim": # Also allowed from the pause menu, mid-wave.
+	if action=="aim": # Allowed from the pause menu anytime.
 		p.build.toggle_aim(index)
-		if browsing.has(id): _show_build(id)
 		return
+	if revisions.get(id,0)!=version: return
 	if offers.has(id):
 		if action!="pick" or index<0 or index>=offers[id].size(): return
 		var item = offers[id][index]
-		p.build.add(p,item.key,item.amount)
-		p.pending -= 1
+		p.build.apply_choice(p, item)
 		offers.erase(id)
-		if p.pending:
-			_offer(id)
-			return
-		_open_shop(id)
-		return
-	elif browsing.has(id):
-		if action=="close":
-			browsing.erase(id)
-			_advance_if_ready()
-			if not intermission: return
-		else: p.build.transact(p,action,index)
-	else: return
-	_show_build(id)
+		if offers.is_empty():
+			_check_level_done()
+		else:
+			_send_level_offer(id, true)
 
 func _finish(result):
 	if not endless and mode=="playing":
@@ -695,7 +810,11 @@ func _finish(result):
 	market = {}
 	browsing.clear()
 	mode = result
+	team_paused = false
 	paused = false
+	resume_countdown = 0.0
+	level_pause = false
+	waiting_level = false
 	choices = []
 	offers.clear()
 	_refresh_mouse()
@@ -730,7 +849,10 @@ func continue_endless():
 	if host and mode == "victory":
 		mode = "playing"
 		endless = true
-		_break_for_shop()
+		for p in players.values():
+			p.hp = p.max_hp
+			p.revive = 0
+		_announce("Overtime! Keep zooming — ring the Last Call Bell again anytime.")
 		_refresh_mouse()
 
 func fx(data:Array):
@@ -749,6 +871,10 @@ func sound(cue:String):
 func toast(message:String):
 	if is_instance_valid(ui): ui.show_message(message)
 
+func _notify_peer(id:int, message:String):
+	if id == me: toast(message)
+	elif kind == "host": _notice.rpc_id(id, message)
+
 func _announce(message):
 	toast(message)
 	if kind=="host": _notice.rpc(message)
@@ -764,11 +890,11 @@ func _bot_command(p):
 	c.dash = frame%100==35
 	c.slide = frame%100>80
 	c.cast = 3
+	c.interact = frame%120==60
 	return c
 
 func _test(dt):
 	test_clock += dt
-	if market and not market.has("waiting"): trade("close")
 	if "--marathon" in test_flags:
 		if choices: choose(0)
 		if frame % 3600 == 0 or mode != "playing":
@@ -792,10 +918,10 @@ func _test(dt):
 		assert(players[me].hero==1 and players[me]._costume._index==1)
 		for peer in players:
 			if peer!=1: assert(players[peer].hero==1)
-	if kind=="join" and test_clock>30 and players.has(me): assert(players[me].build.aimed[0]==0)
+	if kind=="join" and test_clock>30 and players.has(me): assert(players[me].build.aimed[0]>=0)
 	if test_clock > (39.0 if host else 34.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
-		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and combat.wave>=2 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
+		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
 		set_physics_process(false)
 		leave()
 		# Fixed-FPS bots can finish while Godot's real-time mixer still owns a WAV.

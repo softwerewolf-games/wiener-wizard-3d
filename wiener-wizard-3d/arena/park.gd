@@ -9,42 +9,61 @@ const UP := Vector3.UP
 const WALLS := 128
 const HAZE := Color("e3b57c")
 const PAD_LIFT := 23.0
-# High strikers lob a wizard from the midway onto a hilltop.
-const STRIKERS := [
-	[Vector3(-44,0,-8),Grounds.BIG_TOP,Vector3(-14,0,8)],
-	[Vector3(26,0,-34),Grounds.BIG_WHEEL,Vector3(-14,0,6)],
-	[Vector3(12,0,40),Grounds.COASTER,Vector3(18,0,2)],
-	[Vector3(-36,0,28),Grounds.HELTER,Vector3(12,0,6)],
-]
 const STRIKER_REACH := 2.4
 
-var grounds := Grounds.new()
+var grounds := Grounds.new(0)
+var current_seed := -1
 var art := Paint.new()
-var solid := StaticBody3D.new()
+var solid: StaticBody3D
 var paint := ShaderMaterial.new()
+var tiles: Texture2DArray
 var lights: MultiMeshInstance3D
 var pads: Array[Vector3] = []
 var scenery: Node3D
+var layout_root: Node3D
 var timer := 0.0
-var jump_frames := Grounds.kicker_frames()
+var jump_frames: Array[Transform3D] = []
+var strikers: Array = []
 
 func _ready():
-	var tiles := Tiles.build()
+	tiles = Tiles.build()
 	paint.shader = preload("res://arena/prop.gdshader")
 	art.material = paint
 	_dusk()
+	_ink()
+	rebuild(0)
+
+func rebuild(seed_value: int):
+	if current_seed == seed_value and is_instance_valid(layout_root):
+		return
+	current_seed = seed_value
+	if is_instance_valid(layout_root):
+		remove_child(layout_root)
+		layout_root.queue_free()
+	layout_root = Node3D.new()
+	layout_root.name = "Layout"
+	add_child(layout_root)
+
+	grounds = Grounds.new(seed_value)
+	jump_frames = grounds.jump_frames
+	strikers = grounds.strikers
+	pads = grounds.pads.duplicate()
+
+	solid = StaticBody3D.new()
 	solid.name = "Midway"
 	solid.collision_layer = 1
 	solid.collision_mask = 2
-	add_child(solid)
+	layout_root.add_child(solid)
+
+	art = Paint.new()
+	art.material = paint
 	_land(tiles)
 	_fence()
 	_kickers()
 	_strikers()
 	_springs()
-	_ink()
 	scenery = Scenery.new()
-	add_child(scenery)
+	layout_root.add_child(scenery)
 	scenery.build(self)
 
 # A screen-filling quad, drawn first among transparent things so spells and
@@ -63,7 +82,8 @@ func _ink():
 
 func _process(dt: float):
 	timer += dt
-	lights.position.y = 0.24+0.16*sin(timer*4.6)
+	if is_instance_valid(lights):
+		lights.position.y = 0.24+0.16*sin(timer*4.6)
 
 func _dusk():
 	var world := WorldEnvironment.new()
@@ -113,19 +133,19 @@ func _collider(owner_node: Node3D, shape: Shape3D, pos := Vector3.ZERO, angle :=
 	c.rotation.y = angle
 	owner_node.add_child(c)
 
-func _land(tiles:Texture2DArray):
+func _land(tile_set:Texture2DArray):
 	var floor_paint := ShaderMaterial.new()
 	floor_paint.shader = preload("res://arena/ground.gdshader")
 	var spots:Array[Vector4] = []
 	var grass:Array[Color] = []
 	var paths:Array[Vector4] = []
-	for i in Grounds.STANDS.size():
-		var stand:Dictionary = Grounds.STANDS[i]
+	for i in grounds.stands.size():
+		var stand:Dictionary = grounds.stands[i]
 		spots.append(Vector4(stand.at.x,stand.at.z,stand.spread,0))
 		grass.append(stand.grass)
 	# Trodden paths: plaza to the four stands, then out to the ring road.
 	for i in 4: paths.append(Vector4(0,0,spots[i].x,spots[i].y))
-	for angle in [2.75,1.05,-0.45,-1.75]:
+	for angle in grounds.path_angles:
 		var out := _rad(angle)
 		paths.append(Vector4(out.x*30,out.z*30,out.x*Grounds.RING,out.z*Grounds.RING))
 	floor_paint.set_shader_parameter("stands",spots)
@@ -139,15 +159,15 @@ func _land(tiles:Texture2DArray):
 	ground.mesh = plane
 	ground.material_override = floor_paint
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ground)
+	layout_root.add_child(ground)
 	var wood := ShaderMaterial.new()
 	wood.shader = preload("res://arena/block.gdshader")
 	var blocks := MeshInstance3D.new()
 	blocks.name = "Stands"
 	blocks.mesh = Blocks.new().build(grounds.pieces)
 	blocks.material_override = wood
-	add_child(blocks)
-	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tiles)
+	layout_root.add_child(blocks)
+	for paint_job in [floor_paint,wood]: paint_job.set_shader_parameter("tiles",tile_set)
 	# Drawn after the wizards, so only visible arena pixels are marked for ink.
 	for material in [floor_paint,wood,paint]: material.render_priority = 1
 	for entry in grounds.colliders():
@@ -168,7 +188,7 @@ func _fence():
 		var board:Color = [Color("d8432f"),Color("f2d79a"),Color("139aa6"),Color("f2d79a")][i%4]
 		art.box(UP*0.7,Vector3(width,3.4,0.5),board)
 		art.box(UP*2.5,Vector3(width,0.3,0.8),Color("2b1a2e"))
-	art.flush(self,"Boundary",false)
+	art.flush(layout_root,"Boundary",false)
 
 # Surface height for systems that move on XZ without a physics body.
 func ground_height(pos: Vector3) -> float:
@@ -188,7 +208,7 @@ func _kickers():
 				var d := _on_kick(0,along+4.1)
 				if side<0: art.quad(a,d,c,b,Color("ffd02b"))
 				else: art.quad(a,b,c,d,Color("ffd02b"))
-	art.flush(self,"Jump ramps",false)
+	art.flush(layout_root,"Jump ramps",false)
 
 func _on_kick(side:float, along:float) -> Vector3:
 	return Vector3(side,along*Grounds.KICK_HEIGHT/Grounds.KICK_LENGTH+0.09,-along)
@@ -208,7 +228,7 @@ func _lip(frame:Transform3D):
 		if speed<5: return
 		body.velocity += forward*maxf(0,30-speed)
 		body.velocity.y = clampf(speed*0.6,17,26))
-	add_child(area)
+	layout_root.add_child(area)
 
 func _trigger() -> Area3D:
 	var area := Area3D.new()
@@ -220,9 +240,9 @@ func _is_wizard(body:Node3D) -> bool:
 	return body is CharacterBody3D and body.is_in_group("wizard")
 
 func _strikers():
-	for i in STRIKERS.size():
-		var from:Vector3 = STRIKERS[i][0]
-		var to:Vector3 = Grounds.stand(STRIKERS[i][1])*STRIKERS[i][2]
+	for i in strikers.size():
+		var from:Vector3 = strikers[i][0]
+		var to:Vector3 = strikers[i][3]
 		from.y = ground_height(from)
 		to.y = ground_height(to)
 		var area := _trigger()
@@ -233,9 +253,9 @@ func _strikers():
 		area.position = from
 		area.body_entered.connect(func(body):
 			if _is_wizard(body): body.velocity = lob(body.position,to))
-		add_child(area)
+		layout_root.add_child(area)
 		# The tower stands behind the plate, facing the hill it aims for.
-		var hue:Color = [Color("d8432f"),Color("139aa6"),Color("f0a41c"),Color("8b43b0")][i]
+		var hue:Color = grounds.stands[strikers[i][1]].hue
 		art.place(from,atan2(from.x-to.x,from.z-to.z))
 		art.pipe(-UP*0.5,UP*0.16,STRIKER_REACH+0.4,Color("2b1a2e"),12)
 		art.pipe(UP*0.1,UP*0.3,STRIKER_REACH,hue,12)
@@ -250,7 +270,7 @@ func _strikers():
 		tower.size = Vector3(1.8,14,1)
 		var spot := art.frame*post
 		_collider(solid,tower,spot+UP*6.5,atan2(from.x-to.x,from.z-to.z))
-	art.flush(self,"High strikers")
+	art.flush(layout_root,"High strikers")
 
 # Launch velocity that lands on the target under the controller's gravity.
 static func lob(from:Vector3, to:Vector3) -> Vector3:
@@ -260,12 +280,6 @@ static func lob(from:Vector3, to:Vector3) -> Vector3:
 	return flat/seconds+UP*((to.y-from.y+0.6)/seconds+GRAVITY*0.5*seconds)
 
 func _springs():
-	for i in 4: pads.append(_rad(PI/4+TAU*i/4+0.62)*20)
-	# Beside walls that a ramp does not serve, then between ring ramps.
-	for spot in [Vector3(10,0,-135),Vector3(38,0,-138),Vector3(64,0,-60),Vector3(74,0,18),Vector3(-90,0,-6),
-			Vector3(-62,0,84),Vector3(-34,0,150),Vector3(66,0,148),Vector3(92,0,68),Vector3(-190,0,22)]:
-		pads.append(spot)
-	for i in Grounds.KICKERS: pads.append(_rad(Grounds.KICKER_START+TAU*(i+0.55)/Grounds.KICKERS)*(Grounds.RING+13))
 	for i in pads.size():
 		pads[i].y = ground_height(pads[i])
 		var area := _trigger()
@@ -275,7 +289,7 @@ func _springs():
 		shape.height = 0.62
 		_collider(area,shape,UP*0.22)
 		area.body_entered.connect(_launch)
-		add_child(area)
+		layout_root.add_child(area)
 	art.pipe(-UP*0.3,UP*0.1,2.05,Color("2b1a2e"),12)
 	art.pipe(-UP*0.04,UP*0.16,1.75,Color("19c9bd"),12)
 	_repeat("Springs")
@@ -295,7 +309,7 @@ func _repeat(label:String) -> MultiMeshInstance3D:
 		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,pads[i]))
 	node.multimesh = batch
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	layout_root.add_child(node)
 	return node
 
 func _launch(body: Node3D):

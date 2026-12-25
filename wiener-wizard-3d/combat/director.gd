@@ -45,8 +45,14 @@ var rewarded_kills := 0
 var boss_name := ""
 var boss_ratio := 0.0
 const Build = preload("res://combat/build.gd")
+const RUN_DURATION := 720.0 # 12-minute run until Last Call swarm
+const BILL_TIME := 330.0 # Bill crashes the fairground at 5:30
+const COOK_TIME_FLOOR := 660.0 # Minimum scaling floor for The Cook so early summons stay hard
 var wave := 0
 var wave_ticks := 1800
+var rush_bonus := 0.0
+var last_call := false
+var next_bill_time := BILL_TIME
 var automatic := {}
 var enemies := {}
 var shots := {}
@@ -116,7 +122,8 @@ func tick(dt:float, commands:Dictionary):
 		events = []
 
 func _process(dt):
-	if not game or game.mode != "playing" or (game.paused and game.kind=="solo"): return
+	var frozen:bool = game.is_frozen() if game and game.has_method("is_frozen") else (game and game.paused and game.kind=="solo")
+	if not game or game.mode != "playing" or frozen: return
 	if not game.host:
 		for group in [enemies,shots,fields,drops]:
 			for item in group.values():
@@ -209,9 +216,30 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
 	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
+func effective_time() -> float:
+	return game.elapsed + rush_bonus
+
+func rush_tier() -> int:
+	return maxi(1, 1 + int(effective_time() / 36.0))
+
 func summon(type:=Rules.COOK):
 	if enemies.has(boss_id): return
 	_spawn_boss(type,_spawn_point(step,18))
+
+func summon_at(type:int, near:Vector3):
+	if enemies.has(boss_id): return
+	var offset := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(0.0, TAU)) * 12.0
+	var pos := _flat(near + offset).limit_length(Grounds.SPAWN_LIMIT)
+	_spawn_boss(type, pos)
+
+func trigger_rush_horde(pos:Vector3):
+	rush_bonus += 30.0
+	var types := [Rules.BRUTE, Rules.BRUTE, Rules.CHARGER, Rules.CHARGER, Rules.CHARGER, Rules.SPITTER, Rules.SPITTER, Rules.GRUNT, Rules.GRUNT, Rules.GRUNT, Rules.GRUNT]
+	for i in types.size():
+		if enemies.size() >= MAX_MOBS - 2: break
+		var angle := TAU * i / types.size() + rng.randf_range(-0.15, 0.15)
+		var at := _flat(pos + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(9.0, 15.0)).limit_length(Grounds.SPAWN_LIMIT)
+		_spawn(types[i], at)
 
 func _spawn_boss(type:int,pos:Vector3):
 	var boss = _spawn(type,pos)
@@ -222,7 +250,17 @@ func _spawn_boss(type:int,pos:Vector3):
 	round_number += 1
 
 func _direct():
-	if enemies.has(boss_id) or game.elapsed<next_spawn: return
+	if wave > 0:
+		wave = maxi(wave, rush_tier())
+		wave_ticks = maxi(0, roundi((RUN_DURATION - game.elapsed) * 60.0))
+		if not last_call and game.elapsed >= RUN_DURATION:
+			last_call = true
+			if game.has_method("_announce"):
+				game._announce("LAST CALL! The crowd surges — ring the Last Call Bell!")
+		if game.has_method("on_bill_defeated") and game.elapsed >= next_bill_time and not enemies.has(boss_id):
+			next_bill_time += 300.0
+			summon(Rules.BILL)
+	if game.elapsed < next_spawn: return
 	# A fast wizard can leave an entire capped wave several hills behind.
 	# Free distant slots only on spawn beats. Preserve bosses, ongoing
 	# damage and any pursuer still close to a living teammate.
@@ -231,10 +269,12 @@ func _direct():
 		var nearest = _nearest(e.pos)
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
 			enemies.erase(e.id)
-	var stage = clampi(wave,1,20)
-	var pack = 2+stage*4/5
-	var packs = (25+11*stage+pack/2)/pack
-	var interval = floori((1800/packs)*spawn_interval)+1
+	var stage = clampi(wave,1,24)
+	var pack = 2+mini(stage,20)*4/5
+	var packs = (25+11*mini(stage,20)+pack/2)/pack
+	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
+	var call_mult := 0.55 if last_call else 1.0
+	var interval = maxi(12, floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
 	next_spawn = game.elapsed+interval/60.0
 	# All grunts on this beat share the original pack's drops, in kill order.
 	var rewards := {"remaining":0}
@@ -242,25 +282,28 @@ func _direct():
 		if enemies.size()>=MAX_MOBS-1: break
 		var roll = rng.randi_range(0,99)
 		var type = Rules.GRUNT
-		if stage>=8 and roll<10: type = Rules.BRUTE
-		elif stage>=6 and roll<26: type = Rules.SPITTER
-		elif stage>=4 and roll<46: type = Rules.CHARGER
-		var enemy = _spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
+		if stage>=7 and roll<12: type = Rules.BRUTE
+		elif stage>=5 and roll<28: type = Rules.SPITTER
+		elif stage>=3 and roll<48: type = Rules.CHARGER
+		var enemy = _spawn(type,_spawn_point(serial,rng.randf_range(12,20)))
 		if type==Rules.GRUNT:
 			rewards.remaining += 1
 			enemy.rewards = rewards
-	# Leave space for the remaining scheduled packs and the boss even
-	# if the team kills nothing. Reuse freed slots on the next beat.
-	var reserve = maxi(0,wave_ticks-1)/interval*pack
-	for i in pack*2:
+	# Leave space for the boss and upcoming packs even if the team kills nothing.
+	var reserve = maxi(0,wave_ticks-1)/interval*pack if wave > 0 and wave_ticks < 1800 else pack
+	var reinforce = pack if enemies.has(boss_id) else pack * 2
+	for i in reinforce:
 		if enemies.size()>=MAX_MOBS-1-reserve: break
-		var distance = rng.randf_range(48,54) if i<pack else rng.randf_range(62,69)
+		var distance = rng.randf_range(44,54) if i<pack else rng.randf_range(58,68)
 		var grunt = _spawn(Rules.GRUNT,_spawn_point(serial,distance))
 		grunt.rewards = rewards
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
-	var t = game.elapsed
+	var t = maxf(effective_time(), COOK_TIME_FLOOR) if type == Rules.COOK else effective_time()
 	var hp = Rules.HP[type]*(1.0+t/230.0+pow(t/540.0,2))
+	if type == Rules.COOK:
+		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
+		hp *= 1.35 + 0.12 * h
 	if type>=Rules.BILL: hp *= 1+0.62*(game.players.size()-1)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
@@ -388,7 +431,8 @@ func _enemy_step(e,dt:float):
 				var mark = _make_field(Rules.MARK,e.target,1,0,0.3,3.0)
 				e.mark = mark.id if mark else -1
 			return
-	var speed = Rules.SPEED[e.type]+minf(3.6,game.elapsed/285.0)
+	var speed = Rules.SPEED[e.type]+minf(3.6,effective_time()/285.0)
+	if last_call and not boss: speed *= 1.2
 	if e.goo>0: speed *= 0.46
 	if e.oil>0: speed *= 0.75
 	if e.wet>0: speed *= 0.82
@@ -979,6 +1023,7 @@ func _die(e):
 		boss_ratio = 0
 		boss_id = -1
 		if e.final and not game.endless: game.win()
+		elif not e.final and game.has_method("on_bill_defeated"): game.on_bill_defeated(e.pos)
 
 # Leave a third of the ground budget free for spells.
 func _bleed(e):

@@ -35,6 +35,7 @@ func _run():
 	_surface()
 	_placement()
 	await _drive()
+	await _procedural_seeds()
 	print("Arena errors ",errors)
 	quit(1 if errors else 0)
 
@@ -95,11 +96,18 @@ func _blocked(p:Vector3) -> bool:
 	return not scene.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func _placement():
+	var report:Dictionary = scene.grounds.validate()
+	_test(report.ok,"grounds built-in flow validator (%s)" % [", ".join(report.issues) if not report.ok else "clean"])
 	var clear := true
-	for i in 3: clear = clear and not _blocked(Grounds.prize(i)) and scene.ground_height(Grounds.prize(i))>15
+	var relics := 0
+	for st in scene.grounds.stations:
+		if _blocked(st.pos): clear = false
+		if st.kind == Grounds.STATION_RELIC:
+			relics += 1
+			clear = clear and scene.ground_height(st.pos)>15
 	for p in scene.pads: clear = clear and not _blocked(p)
-	for p in Park.STRIKERS: clear = clear and not _blocked(p[0])
-	_test(clear,"chests on hilltops, launchers unobstructed")
+	for p in scene.strikers: clear = clear and not _blocked(p[0])
+	_test(clear and relics==3,"chests/stations on valid surfaces, launchers unobstructed (%d stations)" % scene.grounds.stations.size())
 	for p in scene.pads:
 		if scene.ground_height(p)==0 and scene.grounds.clearance(p)>2.5: continue
 		print("Pad crowded at ",p)
@@ -147,15 +155,15 @@ func _drive():
 		jumper.from = frame.origin
 		jumpers.append(jumper)
 	var lobbed := []
-	for striker in Park.STRIKERS:
+	for striker in scene.strikers:
 		var one := _wizard(striker[0])
-		one.to = Grounds.stand(striker[1])*striker[2]
+		one.to = striker[3]
 		lobbed.append(one)
 	var bounced := []
 	for pad in scene.pads: bounced.append(_wizard(pad))
 	var spawn := _wizard(Vector3(0,0,6))
 	# Between two ring ramps.
-	var outside := scene._rad(Grounds.KICKER_START+TAU*2.35/Grounds.KICKERS)
+	var outside := scene._rad(scene.grounds.kicker_start+TAU*2.35/Grounds.KICKERS)
 	var outward := _wizard(outside*200,outside*40)
 	var edge := 0.0
 	var began := Time.get_ticks_msec()
@@ -184,12 +192,29 @@ func _drive():
 	for j in jumpers: _test(j.done and j.peak-j.from.y>10 and j.distance>25,"jump ramp: %.0f m up, %.0f m out" % [j.peak-j.from.y,j.get("distance",0.0)])
 	for one in lobbed:
 		var miss := Vector2(one.p.position.x-one.to.x,one.p.position.z-one.to.z).length()
-		_test(one.done and miss<6 and one.p.position.y>one.to.y+scene.ground_height(one.to)-1,"high striker lands %.1f m from its hilltop mark" % miss)
+		_test(one.done and miss<6 and one.p.position.y>scene.ground_height(one.to)-1,"high striker lands %.1f m from its hilltop mark" % miss)
 	var lowest := INF
 	for i in bounced.size(): lowest = minf(lowest,bounced[i].peak-scene.pads[i].y)
 	_test(lowest>9,"Pad peak at least %.1f m" % lowest)
 	_test(edge>246 and edge<=Grounds.RADIUS,"fence holds at %.1f m" % edge)
 	print("Drive time (ms) ",Time.get_ticks_msec()-began)
+	for entry in riders + jumpers + lobbed + bounced + [spawn, outward]:
+		entry.p.queue_free()
+
+func _procedural_seeds():
+	var first_big_top:Vector3 = scene.grounds.stands[Grounds.BIG_TOP].at
+	var varied := false
+	for seed_val in [101, 202, 303, 404]:
+		scene.rebuild(seed_val)
+		for i in 3: await physics_frame
+		var report:Dictionary = scene.grounds.validate()
+		_test(report.ok,"procedural seed %d flow valid (%s)" % [seed_val, ", ".join(report.issues) if not report.ok else "ok"])
+		if scene.grounds.stands[Grounds.BIG_TOP].at.distance_to(first_big_top) > 20.0:
+			varied = true
+		_placement()
+		if seed_val == 101:
+			await _drive()
+	_test(varied,"procedural seeds vary stand layout")
 
 func _move(one:Dictionary, wish:Vector3, slide:bool):
 	var p = one.p

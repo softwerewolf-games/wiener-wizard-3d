@@ -56,6 +56,7 @@ func _check_run():
 	kit.held.pop_back()
 	kit.update_sets(null)
 	check(kit.stats.is_empty(),"selling removes set bonuses")
+	game.fixed_seed = 0
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame
@@ -65,73 +66,94 @@ func _check_run():
 	button.pressed = true
 	game._input(button)
 	check(not game.paused,"dash input does not pause")
+	# Verify momentum preservation during level-up pause & team pause + 3s countdown.
+	p.velocity = Vector3(18.0, 9.5, -12.0)
 	game.award(12)
-	check(p.pending==1 and not game.choices and p.build.tickets==9,"queue upgrades during combat")
-	game.trade("open")
-	check(not game.market,"no mid-wave shop")
-	game.combat._drop(Vector3.ZERO,game.combat.Rules.XP,5)
-	game.combat.wave_ticks = 1
-	game._wave_step()
-	check(p.build.tray==400,"missed tickets spill to tray")
-	check(game.choices.size()==4 and game.intermission,"wave ends before upgrade")
-	var keys = {}
-	for choice in game.choices: keys[choice.key] = true
-	check(keys.size()==4,"four distinct perks")
-	var perk = game.choices[1]
-	game.choose(1)
-	check(p.build.stats[perk.key]==perk.amount and p.pending==0,"level bonus")
-	check(game.market.stock.size()==4,"open shop after perks")
-	p.build.tickets = 100
-	game.trade("lock",1)
-	var locked = p.build.stock[1].duplicate()
-	game.trade("roll")
-	check(locked==p.build.stock[1] and p.build.tickets==96,"reroll price and lock")
-	p.build.stock[0] = {"code":game.Book.STONE_SHOT,"tier":1,"price":7,"locked":false}
-	p.build.held.append(Vector2i(game.Book.STONE_SHOT,2))
-	game.trade("buy",0)
-	game.trade("buy",0)
-	check(Vector2i(game.Book.STONE_SHOT,3) in p.build.held and p.build.tickets==89,"merge cascades and sold offers stay sold")
-	p.build.stock[2] = {"item":true,"code":7,"price":10,"locked":false}
-	var health = p.max_hp
-	game.trade("buy",2)
-	check(p.build.loot==[7] and p.max_hp==health+14 and p.build.tickets==79,"item purchase")
+	check(game.level_pause and game.choices.size()==3 and game.squad_tickets>=12,"immediate 1-of-3 co-op level-up pause")
+	await physics_frame
+	await physics_frame
+	check(p.velocity.distance_to(Vector3(18.0, 9.5, -12.0)) < 0.01,"momentum preserved while level-up menu is open")
+	game.choose(0)
+	check(not game.level_pause and game.choices.is_empty(),"picking 1 of 3 resumes play")
+	check(p.velocity.distance_to(Vector3(18.0, 9.5, -12.0)) < 0.5,"momentum preserved when returning from level-up")
+	# Team-wide pause + 3s countdown preserves momentum and allows aimed toggle.
 	p.build.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,1),Vector2i(3,1),Vector2i(4,1),Vector2i(5,1)]
+	game.request_pause(true)
+	check(game.team_paused and game.paused,"team pause active")
 	game.trade("aim",3)
 	game.trade("aim",1)
-	check(p.build.aimed==[3,1] and game.market.aimed==[3,1],"aim two spells from the shop")
-	game.trade("fuse",0)
+	check(p.build.aimed==[3,1],"aim two spells from pause menu")
+	game.resume()
+	check(not game.paused and game.resume_countdown > 2.5,"unpause starts 3s countdown")
+	game.resume_countdown = 0.0
+	# Master fusion offered in 1-of-3 level-up when holding two Tier 5 ingredients.
+	var fuse_choices:Array = p.build.level_choices(p)
+	check(fuse_choices.size()==3 and fuse_choices[0].kind=="fusion" and fuse_choices[0].recipe==0,"master fusion offered in 1-of-3")
+	p.build.apply_choice(p, fuse_choices[0])
 	check(p.build.held[p.build.aimed[0]]==Vector2i(3,1) and p.build.held[p.build.aimed[1]]==Vector2i(-1,5),"fusion keeps both aimed buttons")
 	check(p.build.held.size()==5 and p.build.held.has(Vector2i(-1,5)),"master recipe frees a slot")
-	game.trade("close")
-	check(game.combat.wave==2 and not game.market,"wave resumes")
-	game.paused = true
+	game.request_pause(true)
 	game.trade("aim",p.build.aimed[1])
-	check(p.build.aimed[1]==-1 and game.paused and not game.market,"switch to automatic from the pause menu")
-	game.paused = false
-	var tray = p.build.tray
-	var face = p.build.face_value(p.ranks)
-	p.build.collect(4,p.ranks)
-	check(p.build.tray==tray-face,"future pickups draw a 25 percent bonus")
-	game.combat.wave = 10
-	game.combat.wave_ticks = 1
-	game._wave_step()
-	check(game.combat.boss_id>=0 and not game.intermission,"Bill blocks the break")
-	game.combat._die(game.combat.enemies[game.combat.boss_id])
-	game._wave_step()
-	check(game.market.stock[1]==locked,"lock survives wave")
-	game.trade("close")
-	game.combat.wave = 20
-	game.combat.wave_ticks = 1
-	game._wave_step()
-	var boss = game.combat.boss_id
-	check(boss>=0 and game.combat.boss_name=="The Cook","automatic final boss")
-	p.level = 0
+	check(p.build.aimed[1]==-1 and game.paused,"switch to automatic from the pause menu")
+	game.resume()
+	game.resume_countdown = 0.0
+	# Spawn a teammate and test all 5 fairground station types!
 	game._spawn(23,1)
 	var mate = game.players[23]
+	# 1. Relic chests (3 hilltop powers shared).
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
-		game.prizes.step()
-	check(p.build.loot==[7] and not mate.build.loot and game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three chest powers shared")
+		game.prizes.step(1.0/60.0, {})
+	check(game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three relic chest powers shared")
+	# 2. Shared Prize Chest (costs shared Tickets, gives EVERYONE an item).
+	game.squad_tickets = 100
+	var st_list:Array = game.park.grounds.stations
+	var chest_idx := -1
+	var shrine_idx := -1
+	var rush_idx := -1
+	var press_idx := -1
+	var bell_idx := -1
+	for i in st_list.size():
+		match st_list[i].kind:
+			game.park.Grounds.STATION_CHEST: if chest_idx < 0: chest_idx = i
+			game.park.Grounds.STATION_SHRINE: if shrine_idx < 0: shrine_idx = i
+			game.park.Grounds.STATION_RUSH_BELL: if rush_idx < 0: rush_idx = i
+			game.park.Grounds.STATION_SIZZLE_PRESS: if press_idx < 0: press_idx = i
+			game.park.Grounds.STATION_BOSS_BELL: if bell_idx < 0: bell_idx = i
+	check(chest_idx>=0 and shrine_idx>=0 and rush_idx>=0 and press_idx>=0 and bell_idx>=0,"all 5 station types placed")
+	var before_p_loot:int = p.build.loot.size()
+	var before_m_loot:int = mate.build.loot.size()
+	check(game.prizes.interact_station(1, chest_idx),"prize chest opened")
+	check(p.build.loot.size()==before_p_loot+1 and mate.build.loot.size()==before_m_loot+1,"shared prize chest gives everyone an item")
+	# 3. High-Striker Shrine (free charge for squad buff).
+	p.position = st_list[shrine_idx].pos
+	mate.position = st_list[shrine_idx].pos
+	for _t in 100:
+		game.prizes.step(1.0/60.0, {})
+	check(game.prizes.is_used(shrine_idx),"high-striker shrine charged and granted buff")
+	# 4. Rush Bell (spawns elites + grants rare shared items).
+	var mobs_before:int = game.combat.enemies.size()
+	check(game.prizes.interact_station(1, rush_idx),"rush bell rung")
+	check(game.combat.enemies.size() > mobs_before and game.combat.rush_bonus >= 30.0,"rush bell spawns elite horde and bumps rush")
+	# 5. Sizzle Press (bumps spell tier).
+	mate.build.held = [Vector2i(game.Book.STONE_SHOT, 1)]
+	check(game.prizes.interact_station(1, press_idx),"sizzle press activated")
+	check(mate.build.held[0].y == 2,"sizzle press upgrades spell tier")
+	# Mid-run Bill spawn at 5:30 and rare reward on kill.
+	game.elapsed = game.combat.BILL_TIME + 1.0
+	game.combat._direct()
+	check(game.combat.boss_id >= 0 and game.combat.boss_name == "Bill the Grillmaster","Bill crashes fairground at 5:30")
+	var tickets_before_bill:int = game.squad_tickets
+	game.combat._die(game.combat.enemies[game.combat.boss_id])
+	check(game.squad_tickets >= tickets_before_bill + 15,"defeating Bill rewards squad")
+	# 6. Last Call Bell (open summon for The Cook anytime, with fixed high HP floor).
+	game.elapsed = 30.0
+	check(game.prizes.interact_station(1, bell_idx),"last call bell rung early")
+	check(game.prizes.boss_countdown > 2.5,"last call bell starts 3s arrival countdown")
+	game.prizes.step(3.1, {})
+	var boss = game.combat.boss_id
+	check(boss >= 0 and game.combat.boss_name == "The Cook","Last Call Bell summons The Cook")
+	check(game.combat.enemies[boss].full > 4000.0,"The Cook keeps high HP floor even when summoned early")
 	game.combat.dash_fire(p.position,1)
 	check(game.combat.fields.values().back().radius>0,"burning dash field")
 	game.invulnerable.clear()
@@ -152,10 +174,9 @@ func _check_run():
 	check(game.profile.totals.get("stone_shot")==stone+1 and game.profile.records.Frank.kills==before+1,"lethal spell credited once")
 	check(game.order==[1] and game.players.size()==1,"departing player removed")
 	game.combat._die(game.combat.enemies[boss])
-	check(game.mode=="victory","Cook ends wave 20")
+	check(game.mode=="victory","defeating The Cook wins the run")
 	game.continue_endless()
-	game.trade("close")
-	check(game.endless and game.mode=="playing","victory into endless")
+	check(game.endless and game.mode=="playing","victory into endless overtime")
 	game.invulnerable.clear()
 	p.build.stats.clear()
 	game.hurt(1,999)

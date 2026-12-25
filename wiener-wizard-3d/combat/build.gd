@@ -333,3 +333,181 @@ func update_sets(p):
 		if stats[key]==0: stats.erase(key)
 	for key in next: add(p,key,next[key])
 	bonuses = next
+
+# Pick-1-of-3 level-up cards for the continuous run loop:
+# combines Master Fusions, Spell unlocks / +1 Tier upgrades, and chunky stat tomes.
+func level_choices(p) -> Array:
+	var result := []
+	var seen_spells := {}
+	var seen_perks := {}
+	var avail_recipes := recipes()
+	if not avail_recipes.is_empty():
+		var rid:int = avail_recipes[0]
+		result.append({
+			"kind": "fusion",
+			"recipe": rid,
+			"rarity": 3,
+			"title": RECIPES[rid][0],
+			"description": "Fuse Tier 5 spells into a Master Spell!",
+		})
+	# Offer up to 2 spell cards (upgrade owned < T5 or unlock new spell if < 6 slots).
+	var spell_target := 2 if result.is_empty() else 1
+	for _s in spell_target:
+		var card := _roll_spell_card(p, seen_spells)
+		if not card.is_empty():
+			seen_spells[card.code] = true
+			result.append(card)
+	# Fill remaining slots (up to 3 total) with chunky stat tomes.
+	while result.size() < 3:
+		var roll = rng.randi_range(0, 99)
+		var rarity = 0 if roll < 45 else (1 if roll < 82 else 2)
+		var pool = POOLS[rarity]
+		var pick = pool[rng.randi_range(0, pool.size() - 1)]
+		if seen_perks.has(pick[0]): continue
+		seen_perks[pick[0]] = true
+		var perk = PERKS[pick[0]]
+		# Slightly chunkier stat rolls since runs have ~15-20 level-ups instead of 40.
+		var amt:int = maxi(pick[1], roundi(pick[1] * 1.4))
+		result.append({
+			"kind": "stat",
+			"key": pick[0],
+			"amount": amt,
+			"rarity": rarity,
+			"title": "+" + str(amt) + perk[2] + perk[0],
+			"description": perk[1],
+		})
+	return result
+
+func _roll_spell_card(p, seen_spells:Dictionary) -> Dictionary:
+	var depth := schools(held)
+	var upgradeable := []
+	for i in held.size():
+		var s:Vector2i = held[i]
+		if s.x >= 0 and s.y < 5 and not seen_spells.has(s.x):
+			upgradeable.append(i)
+	var can_add_new := held.size() < 6
+	var want_upgrade := not upgradeable.is_empty() and (not can_add_new or rng.randf() < (0.45 if held.size() < 4 else 0.72))
+	if want_upgrade:
+		var idx:int = upgradeable[rng.randi_range(0, upgradeable.size() - 1)]
+		var s:Vector2i = held[idx]
+		var next_tier := mini(5, s.y + 1)
+		return {
+			"kind": "spell",
+			"code": s.x,
+			"tier": next_tier,
+			"slot_index": idx,
+			"upgrade": true,
+			"rarity": clampi(next_tier - 1, 0, 3),
+			"title": B.SPELLS[s.x].title + "  T" + str(next_tier),
+			"description": B.hint(s.x)[1],
+		}
+	if not can_add_new:
+		return {}
+	var owned := {}
+	for s in held:
+		if s.x >= 0: owned[s.x] = true
+	var weights := PackedFloat32Array()
+	var any_valid := false
+	for code in B.SPELLS.size():
+		if seen_spells.has(code) or owned.has(code) or (p != null and not p.usable(code)):
+			weights.append(0.0)
+			continue
+		any_valid = true
+		var pull := 0
+		for school in B.SPELLS[code].schools:
+			pull += depth.get(school, 0)
+		weights.append(24.0 + 10.0 * mini(pull, 3))
+	if not any_valid:
+		return {}
+	var code:int = rng.rand_weighted(weights)
+	return {
+		"kind": "spell",
+		"code": code,
+		"tier": 1,
+		"slot_index": -1,
+		"upgrade": false,
+		"rarity": 0,
+		"title": B.SPELLS[code].title,
+		"description": B.hint(code)[1],
+	}
+
+func apply_choice(p, choice:Dictionary) -> String:
+	var kind:String = choice.get("kind", "stat")
+	match kind:
+		"fusion":
+			var rid:int = choice.recipe
+			if rid in recipes():
+				var hand := -1
+				for sp in RECIPES[rid].slice(1):
+					var freed = _drop(held.find(Vector2i(sp, 5)))
+					if hand < 0: hand = freed
+				_put(Vector2i(-1 - rid, 5), hand)
+				update_sets(p)
+				return "Fused " + RECIPES[rid][0] + "!"
+		"spell":
+			var code:int = choice.code
+			if choice.get("upgrade", false):
+				var idx := -1
+				for i in held.size():
+					if held[i].x == code and held[i].y < 5:
+						idx = i
+						break
+				if idx >= 0:
+					var next_slot := Vector2i(code, held[idx].y + 1)
+					var hand := _drop(idx)
+					while next_slot.y < 5 and next_slot in held:
+						var freed = _drop(held.find(next_slot))
+						if hand < 0: hand = freed
+						next_slot.y += 1
+					_put(next_slot, hand)
+					update_sets(p)
+					return B.SPELLS[code].title + " → T" + str(next_slot.y)
+			if held.size() < 6:
+				grant(Vector2i(code, choice.get("tier", 1)))
+				update_sets(p)
+				return B.SPELLS[code].title
+		_:
+			add(p, choice.key, choice.amount)
+			return choice.title
+	return ""
+
+func roll_item(p, rare_only:bool = false) -> int:
+	var depth := schools(held)
+	var owned := {}
+	for s in held:
+		for sp in components(s): owned[sp] = true
+	var weights := PackedFloat32Array()
+	for code in ITEMS.size():
+		if rare_only and ITEMS[code][2] < 12:
+			weights.append(0.0)
+			continue
+		var pull:int = depth.get(SCHOOL.get(code, ""), 0)
+		var divisor := 1.0
+		if KEYED.has(code):
+			if KEYED[code].any(func(k): return owned.has(k)): pull = 3
+			else: divisor = 4.0
+		weights.append(maxf(1.0, (24.0 + 8.0 * mini(pull, 3)) / divisor))
+	return rng.rand_weighted(weights)
+
+func upgrade_best_spell(p) -> String:
+	var avail := recipes()
+	if not avail.is_empty():
+		return apply_choice(p, {"kind": "fusion", "recipe": avail[0]})
+	var recipe_spells := {}
+	for r in RECIPES:
+		recipe_spells[r[1]] = true
+		recipe_spells[r[2]] = true
+	var best_idx := -1
+	var best_score := -1
+	for i in held.size():
+		var s:Vector2i = held[i]
+		if s.x < 0 or s.y >= 5: continue
+		var score := s.y * 10 + (5 if recipe_spells.has(s.x) else 0)
+		if score > best_score:
+			best_score = score
+			best_idx = i
+	if best_idx >= 0:
+		var s:Vector2i = held[best_idx]
+		return apply_choice(p, {"kind": "spell", "code": s.x, "tier": s.y + 1, "upgrade": true})
+	add(p, "Damage", 15)
+	return "+15% Spell Damage"
