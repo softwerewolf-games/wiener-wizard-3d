@@ -25,6 +25,9 @@ var lights: MultiMeshInstance3D
 var pads: Array[Vector3] = []
 var scenery: Node3D
 var layout_root: Node3D
+const MAP_LAYER := 20
+const MAP_WIDTH := 512.0 # orthographic width in world metres
+var map_texture:ViewportTexture
 var timer := 0.0
 var jump_frames: Array[Transform3D] = []
 var strikers: Array = []
@@ -72,6 +75,29 @@ func rebuild(seed_value: int):
 	scenery = Scenery.new()
 	layout_root.add_child(scenery)
 	scenery.build(self)
+	if DisplayServer.get_name() != "headless": _capture_map()
+
+# One north-up render per layout. Only the park is on this camera layer,
+# so the texture never bakes in players, combat effects or hidden stations.
+func _capture_map():
+	for visual in layout_root.find_children("*","VisualInstance3D",true,false):
+		visual.set_layer_mask_value(MAP_LAYER,true)
+	var view := SubViewport.new()
+	view.size = Vector2i(512,512)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	layout_root.add_child(view)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = MAP_WIDTH
+	camera.cull_mask = 1 << (MAP_LAYER-1)
+	camera.position = UP*120
+	camera.rotation.x = -PI/2
+	camera.environment = get_world_3d().environment.duplicate()
+	camera.environment.fog_enabled = false
+	camera.environment.ambient_light_color = Color("fff1de")
+	camera.environment.ambient_light_energy = 0.92
+	view.add_child(camera)
+	map_texture = view.get_texture()
 
 # A screen-filling quad, drawn first among transparent things so spells and
 # warnings stay clear of it.

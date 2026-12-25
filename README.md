@@ -74,6 +74,10 @@ The shop opens after all your level picks. Spend tickets on spells and passive i
 
 Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
 
+The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, and orange dots mark Sizzle Presses. A plus marks a downed teammate.
+
+When any living wizard gets within 42 metres of the **Last Call Bell**, everyone sees a skull and their own distance to the bell. When the bell is off the map, a gold pointer on the rim shows which way to go. Wizards who join later see it too. When The Cook arrives, follow the boss marker instead.
+
 Dash with **Shift**, tap **Space** twice for a double jump, and hold **C** or **Ctrl** to slide. Dash into a jump and hop again just as you land to carry your speed. Slide down the banked ramps and look for launch pads. See [full controls including gamepad](wiener-wizard-3d/actors/CONTROLS.md).
 
 | Cast | Result |
