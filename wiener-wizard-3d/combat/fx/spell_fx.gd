@@ -90,8 +90,8 @@ func setup(shot_limit:int, field_limit:int):
 	for i in MAX_BURSTS: free_bursts.append(Burst.new())
 	kit = Kit.new()
 	var ball := SphereMesh.new()
-	ball.radial_segments = 12
-	ball.rings = 6
+	ball.radial_segments = 7
+	ball.rings = 3
 	heads = Batch.new(ball,kit.material(preload("head.gdshader")),shot_limit)
 	strips = Batch.new(QuadMesh.new(),kit.material(preload("ribbon.gdshader")),shot_limit*2)
 	bolts = Batch.new(Discharge.new(),kit.material(preload("discharge.gdshader")),MAX_BURSTS)
@@ -178,6 +178,8 @@ func _finish_post():
 	var camera := get_viewport().get_camera_3d()
 	post.visible = camera!=null
 	if not post.visible: return
+	# Work on the chunky pixels of the 3D view, not on window pixels.
+	post.material.set_shader_parameter("cell",maxf(1.0,roundf(1.0/get_viewport().scaling_3d_scale)))
 	if pulse<=0 or camera.is_position_behind(pulse_pos):
 		post.material.set_shader_parameter("strength",0.0)
 		return

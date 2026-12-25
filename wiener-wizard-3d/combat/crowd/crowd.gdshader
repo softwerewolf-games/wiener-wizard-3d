@@ -1,7 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
 stencil_mode write, compare_always, 1; // Marks the pixel for arena/ink.gdshader.
-#include "res://arena/steady.gdshaderinc"
 #include "../fx/status.gdshaderinc"
 
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -26,8 +25,8 @@ void fragment() {
 	}
 	base = mix(base, vec3(0.22,0.58,1.0), status.y * 0.65);
 	if (status.y > 0.0) {
-		float rime = grain(vec2(body.x + body.z, body.y) * 0.8 + status.w);
-		base = mix(base, vec3(0.86, 0.98, 1.0), smoothstep(0.55, 0.62, rime + body.y * 0.08) * 0.75);
+		float rime = grain((floor(vec2(body.x + body.z, body.y) * SPRITE_TEXELS) + 0.5) / SPRITE_TEXELS * 0.8 + status.w);
+		base = mix(base, vec3(0.86, 0.98, 1.0), step(0.585, rime + body.y * 0.08) * 0.75);
 	}
 	ALBEDO = mix(base, vec3(1.0), status.x * 0.65);
 }

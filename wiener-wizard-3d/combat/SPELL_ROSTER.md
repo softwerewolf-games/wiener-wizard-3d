@@ -52,7 +52,13 @@ The six Classics keep their 3D casting cadence. Other spells use base cooldowns 
 
 ## Spell effects
 
-[Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks according to the spell's action and school. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies bloom and color grading below the HUD. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
+[Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks according to the spell's action and school. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies a tight stepped glow and color grading below the HUD, on the same chunky pixels as the 3D view. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
+
+Every effect follows the low-resolution look of the arena. [pixel.gdshaderinc](fx/pixel.gdshaderinc) holds the shared rules:
+
+- Puddles use the ground's eight texels to the metre, on the same grid. Sprites use about 18, rounded to a power of two between 16 and 128 a side, and read the matching atlas mip. Keep mipmaps on in the import settings of `spells.png`.
+- `paint` rounds every color to six flat tones with a little ordered dither between them. Fades use `fade_steps` instead of smooth alpha.
+- Surface patterns move at 12 frames a second. Blood is a still, flat pool unless it is electrified. Sprites, shots and hit timing still move every frame.
 
 Statuses are painted on the body by [status.gdshaderinc](fx/status.gdshaderinc). The crowd shader and the [wizard overlay](fx/coat.gdshader) share it, and `SpellFx.mask` picks the layers. The film shows at any range. Flames, drips, gum and arcs are extra stamps within 32 metres, capped at about 420 a frame. Each frozen body adds one instance of the [ice block](crowd/ice.gdshader), and pieces of broken blocks use the same batch. To see them all together, run [reactions.gd](../tests/reactions.gd) with the `status` scene. Gum replicates in the top bit of the wind-up byte, which a leap in flight still uses for its height.
 

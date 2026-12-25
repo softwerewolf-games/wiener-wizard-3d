@@ -6,7 +6,7 @@ enum { FLAME, DROP, BUBBLE, STAR, SHARD, FLASH, RING, GLOW, SPARK }
 const R = preload("../rules.gd")
 const Book = preload("../spellbook.gd")
 const ATLAS = preload("spells.png")
-enum { KINETIC = 6, STICKY, GRISTLE, ASH, CHEESE }
+enum { KINETIC = 6, STICKY, GRISTLE, ASH, CHEESE, BLOOD }
 const STYLES = {
 	R.FIRE: {"base":["900d39","f52b11","ff9711","fff5a5","fffdeb"], "highlight":["ff6514","fff32c","fffac0","ffffff"],
 		"shape":FLAME},
@@ -25,6 +25,7 @@ const STYLES = {
 	GRISTLE: {"base":["351337","af0a46","fa2948","ff9774"], "highlight":["ea1239","ff7571","ffe2bb","ffffff"]},
 	ASH: {"base":["241d35","3a2c48","624559","a86662","f7ac63"], "highlight":["733342","ba5953","f4a769","ffde88"]},
 	CHEESE: {"base":["932810","ed6803","ffba00","ffed5a"], "highlight":["ff8c12","ffca2b","fff7aa","ffffff"]},
+	BLOOD: {"base":["26030f","72071d","a60e27","cf2c38"], "highlight":["8a0a16","b81c22","e0504a","ffb09a"]},
 }
 
 static func ramp(spell:int) -> int:

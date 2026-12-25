@@ -7,7 +7,7 @@ const Kit = preload("kit.gd")
 const Grounds = preload("res://arena/grounds.gd")
 const SURFACE = preload("field.gdshader")
 # Ground type to palette row. Anything missing uses its own number.
-const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.GRISTLE,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
+const RAMP = {R.INFERNO:R.FIRE,R.SYRUP:Kit.STICKY,R.ACID:R.GAS,R.BLOOD:Kit.BLOOD,R.LAVA:Kit.CHEESE,R.CRUST:Kit.ASH}
 enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
 
 class Patch:

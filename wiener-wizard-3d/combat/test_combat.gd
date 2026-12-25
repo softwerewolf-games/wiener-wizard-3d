@@ -1306,6 +1306,8 @@ func _test_spell_fx():
 
 func _test_impact_layers():
 	_reset()
+	# Sprites pick a mip by world size. Without mips they lose their shared texel size.
+	_check(combat.parade.spell_fx.Kit.ATLAS.get_image().has_mipmaps(),"spell atlas keeps its mip levels")
 	var fx_view = combat.parade.spell_fx
 	var brush = fx_view.brush
 	for style in [R.FIRE,R.GREASE,R.WATER,R.SNOW,R.GAS]:

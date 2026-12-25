@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "paint.gdshaderinc"
-varying vec2 tex;
-varying vec2 pigment;
+varying vec2 corner;
+varying flat vec4 pigment; // element, intensity, tile, texels
 
 void vertex() {
 	// Each quad stores travel in XZ and apex height in Y.
@@ -27,12 +27,13 @@ void vertex() {
 	vec2 quad = (UV-0.5)*extent*size*INSTANCE_CUSTOM.w;
 	VERTEX = (MODELVIEW_MATRIX*vec4(offset,1.0)).xyz;
 	VERTEX.xy += vec2(axis.y,-axis.x)*quad.x-axis*quad.y;
-	tex = mask_uv(tile,UV);
-	pigment = vec2(INSTANCE_CUSTOM.x,star ? 1.0 : 1.35);
+	corner = UV;
+	float metres = max(extent.x,extent.y)*abs(UV2.y)*INSTANCE_CUSTOM.w;
+	pigment = vec4(INSTANCE_CUSTOM.x,star ? 1.0 : 1.35,tile,texels(metres));
 }
 
 void fragment() {
-	float m = texture(atlas,tex).r;
-	ALBEDO = paint(pigment.x,m*pigment.y,0.0);
-	ALPHA = smoothstep(0.035,0.19,m);
+	float m = mask_texel(pigment.z,corner,vec2(pigment.w));
+	ALBEDO = paint(pigment.x,m*pigment.y,0.0,0.5);
+	ALPHA = step(0.11,m);
 }
