@@ -199,6 +199,7 @@ func _run():
 	_swept_hit()
 	_packed_snapshot()
 	_stride()
+	_test_density()
 	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
@@ -228,6 +229,48 @@ func _stride():
 			e.action = R.RUSH
 			e.pos.z += 0.4
 			_check(crowd.stretch(e,dt)==1.0,"rush keeps authored proportions")
+
+func _test_density():
+	_reset()
+	combat.wave = 1
+	players[1].hp = 1
+	players[1].build.stats.Leech = 100
+	for tick in 1800:
+		elapsed = tick/60.0
+		combat.wave_ticks = 1800-tick
+		combat._direct()
+		# Kill the reinforcements first. They must pay out immediately.
+		var pack = combat.enemies.values()
+		pack.reverse()
+		for e in pack:
+			combat._die(e)
+			if combat.kills==1: _check(combat.drops.size()==1,"first outer grunt awards XP")
+	var hearts = combat.drops.values().filter(func(d): return d.type==R.HEART)
+	var total := 0
+	var ranks = Director.Progress.new().ranks()
+	var build = players[1].build
+	for d in combat.drops.values():
+		if d.type==R.XP:
+			total += d.amount
+			build.collect(d.amount,ranks)
+	_check(build.tickets==28 and build.fraction==80,"wave one ticket payout and carry")
+	_check(combat.kills==108 and total==36,"triple wave one density with original XP and ticket value")
+	_check(hearts.size()==1 and players[1].hp==37,"hearts and Leech use the original kill budget")
+	_reset()
+	combat.wave = 20
+	elapsed = 1
+	combat._direct()
+	var expected := 18
+	for e in combat.enemies.values():
+		if e.type==R.BRUTE: expected += 2
+		combat._die(e)
+	total = 0
+	for d in combat.drops.values():
+		if d.type==R.XP: total += d.amount
+	_check(combat.kills==54 and total==expected,"late packs retain special enemy rewards")
+	combat.summon(R.BILL)
+	combat._die(combat.enemies[combat.boss_id])
+	_check(combat.drops.values()[-2].amount==10 and combat.drops.values().back().type==R.HEART,"boss payout independent of grunts")
 
 func _crowd():
 	_reset()
