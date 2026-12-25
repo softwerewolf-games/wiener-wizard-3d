@@ -79,12 +79,11 @@ const PORTRAITS = preload("res://ui/dogs.png")
 
 func portrait(x:float,y:float,height:float,index:int,unlocked:=true):
 	var dims := Vector2(120,136)*height/136
-	var tint := Color.WHITE if unlocked else Color(0,0,0,0.47)
-	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(index*120,0,120,136),tint)
+	var tint := Color.WHITE if unlocked else Color.BLACK
+	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(index%5*120,floori(index/5.0)*136,120,136),tint)
 
-func hero_plate(at:Vector2,hero:int,level:int,kills:int,xp_ratio:float):
-	plate(Rect2(at,Vector2(266,78)))
-	portrait(at.x+37,at.y+39,70,hero)
-	sign_text("LV %02d"%level,at+Vector2(76,24),25,74,MUSTARD,0)
-	words("%d KILLS"%kills,at.x+250,at.y+24,18,CREAM,2,100)
-	meter(Rect2(at+Vector2(76,45),Vector2(174,18)),xp_ratio,MUSTARD)
+func progress_plate(at:Vector2,level:int,kills:int,xp_ratio:float):
+	plate(Rect2(at,Vector2(198,78)))
+	sign_text("LV %02d"%level,at+Vector2(12,24),25,66,MUSTARD,0)
+	words("%d KILLS"%kills,at.x+186,at.y+24,18,CREAM,2,100)
+	meter(Rect2(at+Vector2(12,45),Vector2(174,18)),xp_ratio,MUSTARD)

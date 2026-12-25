@@ -77,7 +77,7 @@ func action_at(point:Vector2) -> int:
 func _draw():
 	c = size/2
 	if ui.page not in ["upgrade","pause"]: actions.clear()
-	if ui.page not in ["playing","menu"]:
+	if ui.page not in ["playing","menu","roster"]:
 		var dialog:bool = ui.section=="menu" and ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
@@ -96,10 +96,6 @@ func _draw():
 		var width := minf(740,44+BODY.get_string_size(ui.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
 		plate(Rect2(c.x-width/2,y-22,width,44),MUSTARD)
 		centered(ui.toast,c.x,y,20,CREAM,width-25)
-
-func _choice(r:Rect2,index:int,selected:bool):
-	plate(r,accent if selected else edge,paper)
-	if ui.focus==index: draw_rect(r.grow(-7),MUSTARD,false,5)
 
 func _button(id:String,label:String,r:Rect2,_symbol:="",mini:=false,primary:=false):
 	actions.append({"rect":r,"action":id})
@@ -125,11 +121,22 @@ func _ready():
 	shade.gradient = Gradient.new()
 	shade.gradient.colors = PackedColorArray([Color("251332c9"),Color("25133200")])
 
+func _menu_shade(origin:Vector2,zoom:float):
+	draw_rect(Rect2(0,0,origin.x,size.y),Color("251332c9"))
+	draw_texture_rect(shade,Rect2(origin.x,0,590*zoom,size.y),false)
+
+func _menu_sign(pos:Vector2,origin:Vector2,zoom:float,active:bool,w:float,h:float):
+	if active: pos.x += 14
+	var transform := Transform2D(Vector2.RIGHT,Vector2(-0.105,1),origin/zoom+pos)
+	draw_set_transform_matrix(transform.scaled(Vector2.ONE*zoom))
+	if active:
+		draw_rect(Rect2(5,5,w,h),PLUM)
+		draw_colored_polygon([Vector2(-31,h/2-14),Vector2(-31,h/2+14),Vector2(-7,h/2)],MUSTARD)
+
 func _title():
 	var zoom := minf(size.x/1280,size.y/720)
 	var origin := c-Vector2(640,360)*zoom
-	draw_rect(Rect2(0,0,origin.x,size.y),Color("251332c9"))
-	draw_texture_rect(shade,Rect2(origin.x,0,590*zoom,size.y),false)
+	_menu_shade(origin,zoom)
 	draw_set_transform(origin+Vector2(250,128)*zoom,deg_to_rad(-6),Vector2.ONE*zoom)
 	for i in 2:
 		var label := "WIENER" if i==0 else "WIZARD"
@@ -141,12 +148,7 @@ func _title():
 		var pos := Vector2(98-6*i,259+57*i)
 		# Keep the hit target stable as the highlighted sign slides forward.
 		actions.append({"rect":Rect2(origin+pos*zoom,Vector2(340,50)*zoom),"action":HOME[i][0]})
-		if active: pos.x += 14
-		var transform := Transform2D(Vector2.RIGHT,Vector2(-0.105,1),origin/zoom+pos)
-		draw_set_transform_matrix(transform.scaled(Vector2.ONE*zoom))
-		if active:
-			draw_rect(Rect2(5,5,326,50),PLUM)
-			draw_colored_polygon([Vector2(-31,11),Vector2(-31,39),Vector2(-7,25)],MUSTARD)
+		_menu_sign(pos,origin,zoom,active,326,50)
 		action_button(Rect2(0,0,326,50),HOME[i][1],active,ui.pressed==i,false,false,30,true)
 	var hero = game.profile.HEROES[game.profile.hero]
 	draw_set_transform(origin+Vector2(976,623)*zoom,deg_to_rad(-3),Vector2.ONE*zoom)
@@ -353,7 +355,7 @@ func _hud():
 		sign_text(str(ceili(cd)),c+Vector2(0,23),76,200,MUSTARD)
 
 func _run_header(p,director):
-	hero_plate(Vector2(26,20),game.profile.hero,p.level,director.kills,float(p.xp)/game.need(p.level,p))
+	progress_plate(Vector2(26,20),p.level,director.kills,float(p.xp)/game.need(p.level,p))
 	var last_call:bool = director.get("last_call")==true
 	var phase := ("Overtime %d" if game.endless else "Rush %02d")%director.wave
 	var remain := maxf(0,preload("res://combat/director.gd").RUN_DURATION-game.elapsed)
@@ -574,43 +576,127 @@ func _result():
 func _note_result(at:Vector2):
 	centered("Wave %d    ·    %s    ·    %s"%[game.combat.wave,_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
 
+const PAGE_SIZE := 15
+
+static func roster_columns(count:int) -> int:
+	return 3 if count<=6 else 5
+
+func _roster_tile(r:Rect2,index:int,unlocked:bool,large:bool):
+	var active:bool = ui.focus==index
+	var selected:bool = game.profile.hero==index
+	var center := r.get_center()
+	action_button(r,"",active,ui.pressed==index)
+	if selected and not active: draw_rect(r.grow(-3),MUSTARD,false,3)
+	var height := r.size.y-46 if large else r.size.y-15
+	var y := center.y-(17 if large else 2)
+	if index*136<PORTRAITS.get_height()*5:
+		if not unlocked and not active:
+			draw_rect(r.grow(-4).grow_side(SIDE_BOTTOM,-5),TRACK)
+		portrait(center.x,y,height,index,unlocked)
+	else:
+		sign_text(game.profile.HEROES[index][0],Vector2(center.x,y),19,r.size.x-12,PLUM if active else CREAM)
+	if large:
+		sign_text(game.profile.HEROES[index][0],Vector2(center.x,r.end.y-24),20,r.size.x-14,PLUM if active else CREAM)
+	var badge := r.position+Vector2(r.size.x-16,16)
+	if not unlocked:
+		draw_circle(badge,12,CREAM)
+		picture(LOCK,badge.x,badge.y,16)
+	elif selected:
+		draw_circle(badge,12,MINT)
+		line([badge+Vector2(-6,0),badge+Vector2(-2,4),badge+Vector2(6,-5)],PLUM,3)
+
 func _roster():
 	var profile = game.profile
 	var mask = profile.earned_mask()
-	var o := c-Vector2(590,345)
-	heading("Choose your wiener",c.x,o.y+32,40,750)
-	for i in profile.HEROES.size():
-		var r := Rect2(o.x+i%3*218+(109 if i>=3 else 0),o.y+78+floori(i/3.0)*307,205,293)
-		var mid := r.get_center()
-		actions.append({"rect":r,"action":"entry"+str(i)})
-		_choice(r,i,i==ui.preview)
-		var unlocked = profile.valid(i,mask)
-		portrait(mid.x,mid.y-21,230,i,unlocked)
-		if not unlocked:
-			box(Rect2(mid-Vector2(20,20),Vector2(40,40)),WHITE)
-			picture(LOCK,mid.x,mid.y,24)
-		heading(profile.HEROES[i][0],mid.x,r.end.y-27,23,190)
-	var x = o.x+923
-	box(Rect2(x-265,o.y+78,530,600),paper,10,0,edge,true)
-	var index = ui.preview
-	var hero = profile.HEROES[index]
-	var valid = profile.valid(index,mask)
-	portrait(x-130,o.y+240,270,index,valid)
-	heading(hero[0],x+109,o.y+138,33,240)
-	_copy(hero[3] if valid else profile.BADGES[hero[2]][3],x+109,o.y+225,235)
-	heading("Starting spell",x+108,o.y+324,19,235)
-	picture(spell(hero[1]),x+12,o.y+368,44)
-	centered(Book.SPELLS[hero[1]].title,x+130,o.y+368,17,ink,177)
-	heading("How hot?",x-179,o.y+446,23,134)
-	centered(profile.MODIFIERS[profile.heat],x+80,o.y+446,16,ink,338)
-	for i in 5:
-		var r = Rect2(x-245+i*99,o.y+475,93,93)
-		actions.append({"rect":r,"action":"heat"+str(i)})
-		_choice(r,actions.size()-1,profile.heat==i)
-		picture(art("ui/heat-pepper-m1") if i<=profile.highest() else LOCK,r.get_center().x,r.position.y+31,38)
-		heading(profile.HEATS[i],r.get_center().x,r.position.y+70,15,84)
-	_button("solo" if valid else "locked","Begin the run" if valid else "Locked",Rect2(x-245,o.y+590,490,67),"",false,valid)
-	_button("back","< Back",Rect2(o.x,o.y,144,50))
+	var zoom := minf(size.x/1280,size.y/720)
+	var origin := c-Vector2(640,360)*zoom
+	_menu_shade(origin,zoom)
+	draw_set_transform(origin+Vector2(305,58)*zoom,deg_to_rad(-4),Vector2.ONE*zoom)
+	for i in 2:
+		var label := "CHOOSE YOUR" if i==0 else "WIENER"
+		var x := -81 if i==0 else 138
+		var w := 260 if i==0 else 149
+		words(label,x,7,48,RED,1,w,true,13,sign_font)
+		words(label,x,0,48,CREAM if i==0 else MUSTARD,1,w,true,10,sign_font)
+
+	draw_set_transform(origin,0,Vector2.ONE*zoom)
+	var count:int = profile.HEROES.size()
+	var columns := roster_columns(count)
+	var first:int = ui.preview - ui.preview%PAGE_SIZE
+	var paged := count>PAGE_SIZE
+	var stride := Vector2(464.0/columns,167 if columns==3 else (99 if paged else 112))
+	for i in count:
+		var slot := i-first
+		var rect := Rect2()
+		if slot>=0 and slot<PAGE_SIZE:
+			var cell := Vector2(slot%columns,floori(float(slot)/columns))
+			var r := Rect2(Vector2(60,108)+cell*stride,stride-Vector2(8,8))
+			rect = Rect2(origin+r.position*zoom,r.size*zoom)
+			_roster_tile(r,i,profile.valid(i,mask),columns==3)
+		# Keep action indices aligned with profile IDs across pages.
+		actions.append({"rect":rect,"action":"entry"+str(i)})
+
+	var highest:int = profile.highest()
+	var heat:int = ui.focus-count if ui.focus>=count and ui.focus<count+profile.HEATS.size() else profile.heat
+	plate(Rect2(60,454,456,121),PLUM)
+	sign_text("Heat",Vector2(76,478),24,90,MUSTARD,0)
+	words(profile.MODIFIERS[heat],500,478,18,CREAM,2,344)
+	for i in profile.HEATS.size():
+		var r := Rect2(72+i*87,501,82,62)
+		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":"heat"+str(i)})
+		var active:bool = ui.focus==count+i
+		var selected:bool = profile.heat==i
+		draw_rect(r,MUSTARD if active else (CREAM if selected else TRACK))
+		if i>highest:
+			draw_circle(r.get_center()-Vector2(0,13),14,CREAM)
+			picture(LOCK,r.get_center().x,r.position.y+18,19)
+		else:
+			picture(art("ui/heat-pepper-m1"),r.get_center().x,r.position.y+18,29)
+		sign_text(profile.HEATS[i],r.get_center()+Vector2(0,13),17,72,PLUM if active or selected else CREAM)
+		if selected: draw_rect(Rect2(r.position.x,r.end.y-5,r.size.x,5),HEALTH)
+
+	_roster_card(profile.HEROES[ui.preview],profile.valid(ui.preview,mask))
+	for pair in [["solo","Run as "+profile.HEROES[profile.hero][0],Rect2(203,594,313,58)],["back","Back",Rect2(60,594,130,58)]]:
+		var r:Rect2 = pair[2]
+		var i := actions.size()
+		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":pair[0]})
+		action_button(r,pair[1],ui.focus==i,ui.pressed==i,pair[0]=="solo")
+	if paged:
+		plate(Rect2(60,405,456,35),PLUM,PLUM,0)
+		sign_text("Page %d / %d"%[1+floori(float(first)/PAGE_SIZE),ceili(float(count)/PAGE_SIZE)],Vector2(288,422),21,210)
+		for side in [-1,1]:
+			var r := Rect2(246+side*186,404,84,38)
+			actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":"prev" if side<0 else "next"})
+			action_button(r,"<" if side<0 else ">",false,ui.pressed==actions.size()-1)
+	var hint:String = "Selected   •   "+profile.HEROES[profile.hero][0]
+	if ui.focus<count:
+		hint = "Choose your wizard" if profile.valid(ui.focus,mask) else "Locked   •   "+profile.BADGES[profile.HEROES[ui.focus][2]][0]
+	elif heat>highest: hint = "Win the previous heat to unlock this difficulty"
+	draw_set_transform(Vector2(0,size.y-47*zoom),0,Vector2.ONE*zoom)
+	draw_rect(Rect2(0,0,size.x/zoom,47),PLUM)
+	words(hint,40,23,20,CREAM,0,694)
+	words("D-PAD  MOVE      A  SELECT      B  BACK" if ui.pad else "↑ ↓ ← →  MOVE      ENTER  SELECT      ESC  BACK",size.x/zoom-40,23,20,MUSTARD,2,490)
+	draw_set_transform(Vector2.ZERO,0)
+
+func _roster_card(hero:Array,unlocked:bool):
+	plate(Rect2(628,550,574,102),CREAM)
+	if unlocked:
+		picture(spell(hero[1]),682,604,70)
+		sign_text("Starting spell",Vector2(733,585),19,150,MUSTARD,0)
+		words(Book.SPELLS[hero[1]].title,890,585,21,CREAM,0,295)
+		words(hero[3],733,621,18,CREAM,0,450)
+	else:
+		var badge:Array = game.profile.BADGES[hero[2]]
+		var progress = game.profile.value(hero[2])
+		sign_text("How to unlock",Vector2(652,583),23,210,MUSTARD,0)
+		meter(Rect2(882,575,183,16),float(progress)/badge[2],MINT)
+		words("%d / %d"%[progress,badge[2]],1178,583,19,CREAM,2,105)
+		words(badge[3],652,621,23,CREAM,0,526)
+	plate(Rect2(656,503,518,52),PLUM,RED)
+	sign_text(hero[0],Vector2(915,529),35,410)
+	if not unlocked:
+		draw_circle(Vector2(1141,529),16,CREAM)
+		picture(LOCK,1141,529,21)
 
 func _collection():
 	var profile = game.profile

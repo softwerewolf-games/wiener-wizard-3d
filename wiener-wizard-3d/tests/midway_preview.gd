@@ -12,7 +12,7 @@ class Gallery extends "res://ui/midway.gd":
 			words("0%d  /  %s"%[i+1,label.to_upper()],54+(i%3)*404,156+floori(i/3.0)*248,21,MUSTARD)
 		for i in 3:
 			action_button(Rect2(54,186+i*60,330,50),"Locked" if i==2 else "Start Run",i==1,false,false,i==2,26,true)
-		hero_plate(Vector2(458,186),0,4,146,0.64)
+		progress_plate(Vector2(458,186),4,146,0.64)
 		plate(Rect2(458,286,342,68),PLUM,RED)
 		sign_text("Wyatt Wiener",Vector2(474,320),25,166,CREAM,0)
 		words("Pretzel Bite",782,320,20,CREAM,2,132)

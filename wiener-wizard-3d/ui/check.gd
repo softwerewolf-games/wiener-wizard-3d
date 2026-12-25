@@ -109,6 +109,28 @@ func _exercise():
 	ui._activate("roster")
 	await _frame("roster",12)
 	assert(ui.board.actions[4].action=="entry4")
+	assert(ui.board.actions[3].rect.position.y>ui.board.actions[0].rect.position.y)
+	assert(UI._grid_step(10,37,1,true)==15)
+	assert(UI._grid_step(34,37,1,true)==36)
+	assert(UI._grid_step(36,37,1,true)==37)
+	assert(UI._grid_step(36,37,1,false)==0)
+	_press(KEY_DOWN)
+	assert(ui.focus==3 and ui.preview==3)
+	_pad(JOY_BUTTON_DPAD_UP)
+	_press(KEY_RIGHT)
+	assert(ui.focus==1 and ui.preview==1 and profile.hero==0)
+	_press(KEY_ENTER)
+	assert(profile.hero==0 and ui.page=="roster")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	_pad(JOY_BUTTON_A)
+	assert(ui.board.actions[ui.focus].action=="heat0")
+	_pad(JOY_BUTTON_DPAD_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="heat1")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	_pad(JOY_BUTTON_A)
+	assert(ui.board.actions[ui.focus].action=="solo")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	assert(ui.board.actions[ui.focus].action=="back")
 	ui._activate("grimoire")
 	await _frame("grimoire",13)
 	ui._activate("records")
@@ -143,6 +165,16 @@ func _exercise():
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
+	if pictures:
+		# Changing wizard must not change the compact progress panel.
+		var corner := Rect2i(0,0,260,100)
+		var before := root.get_texture().get_image().get_region(corner)
+		var hero:int = profile.hero
+		profile.hero = (hero+1)%profile.HEROES.size()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().get_region(corner).get_data()==before.get_data())
+		profile.hero = hero
 	# Stress the HUD with all status effects, a downed ally, boss and full loadout.
 	root.size = Vector2i(1024,768)
 	players[1].ail = 63
@@ -259,9 +291,27 @@ func _scene_check():
 	assert(scene.preview.crew.size()==3 and scene.preview.camera.current)
 	_press(KEY_ENTER)
 	await _frame("roster",12)
+	var crew = scene.preview.crew
+	assert(crew[0].visible and not crew[1].visible and not crew[2].visible)
+	for i in range(1,5):
+		_press(KEY_RIGHT)
+		assert(crew[0]._index==i and scene.profile.hero==0)
+		assert(crew[0]._paint.albedo_color==Color.BLACK)
+		await _frame("roster",12)
 	_press(KEY_ESCAPE)
 	await _frame("menu",7)
-	assert(ui.focus==0)
+	assert(ui.focus==0 and crew[0]._index==0 and crew[1].visible and crew[2].visible)
+	scene.profile.apply({"acid_spray":300})
+	_press(KEY_ENTER)
+	await _frame("roster",12)
+	var moldy:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
+	_mouse(moldy,true)
+	_mouse(moldy,false)
+	assert(scene.profile.hero==1 and crew[0]._index==1)
+	assert(crew[0]._paint.albedo_color!=Color.BLACK)
+	_pad(JOY_BUTTON_B)
+	await _frame("menu",7)
+	assert(crew[0]._index==1 and crew[1]._index==0 and crew[2]._index==2)
 	var start:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
 	_mouse(start,true)
 	_mouse(start,false)

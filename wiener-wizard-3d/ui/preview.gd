@@ -5,19 +5,32 @@ const Costume = preload("res://actors/costume.gd")
 const MARKS = [Vector3.ZERO, Vector3(-1.04,0,-0.95), Vector3(1,0,-0.8)]
 var crew: Array[Costume] = []
 var camera := Camera3D.new()
-var hero := 0:
-	set(value):
-		hero = value
-		var lineup := [hero]
-		for i in 3:
-			if i!=hero: lineup.append(i)
-		for i in crew.size(): crew[i].dress(lineup[i])
+var solo := false
+
+func show_roster(index:int,unlocked:bool):
+	solo = true
+	crew[0].dress(index)
+	crew[0].set_silhouette(not unlocked)
+	crew[1].hide()
+	crew[2].hide()
+	camera.position = Vector3(-1.28,0.8,5.05)
+	camera.rotation.x = -0.04
+
+func show_crew(index:int):
+	solo = false
+	crew[0].set_silhouette(false)
+	var lineup := [index]
+	for i in crew.size():
+		if i!=index: lineup.append(i)
+	for i in crew.size():
+		crew[i].show()
+		crew[i].dress(lineup[i])
+	camera.position = Vector3(-0.99,0.82,4.1)
+	camera.rotation.x = 0.04
 
 func _ready():
 	rotation.y = -PI/4
 	add_child(camera)
-	camera.position = Vector3(-0.99,0.82,4.1)
-	camera.rotation.x = 0.04
 	camera.current = true
 	get_viewport().size_changed.connect(_frame_crew)
 	_frame_crew()
@@ -38,5 +51,5 @@ func _frame_crew():
 	camera.fov = rad_to_deg(2*atan(tan(deg_to_rad(18.5))/minf(1,ratio)))
 
 func _process(dt):
-	for i in crew.size():
+	for i in (1 if solo else crew.size()):
 		crew[i].animate(dt,PI-0.4+i*0.23,false)

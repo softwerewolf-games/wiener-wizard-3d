@@ -120,7 +120,7 @@ func _show_preview():
 	preview.position = Vector3(4,0,22)
 	preview.position.y = park.ground_height(preview.position)
 	add_child(preview)
-	preview.hero = profile.hero
+	preview.show_crew(profile.hero)
 
 func slot(id:int) -> int:
 	return slots.get(id,0)
