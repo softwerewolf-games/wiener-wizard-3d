@@ -8,7 +8,7 @@ enum { SPLAT, CROWN, DROP, BUBBLE, SHARD, RIBBON, SPARK, STAR, FLASH, GLOW, FLAR
 		CRACKS, CAUSTICS, WISPS, CLOUD, SWIPE }
 enum { BURST = 16, BLAST = 32, BOLT = 48, SMOKE = 64, FLAME = 80 }
 const MOTIF = [FLAME,DROP,DROP,STAR,SHARD,BUBBLE,SPARK,DROP,DROP,SMOKE,DROP]
-const FRAGMENT = [SPARK,DROP,DROP,SPARK,SHARD,BUBBLE,SPARK,DROP,DROP,SPARK,DROP]
+const FRAGMENT = [SPARK,DROP,DROP,DROP,SHARD,BUBBLE,SPARK,DROP,DROP,SPARK,DROP]
 const DETAIL_SQ := 32.0*32.0
 const FLAT := Basis(Vector3.RIGHT,-PI/2)
 var batch
@@ -53,10 +53,12 @@ func arc(b,t:float):
 	var face:Vector3 = b.target+b.target.direction_to(eye)*1.04
 	if b.radius>=0.99:
 		_link(BOLT,R.SHOCK,b.target+Vector3.UP*6.0,face,3.9,t*0.72,1-t*t)
-	_stamp(GLOW,R.SHOCK,face,3.7,3.7,0,0.72*(1-t*t),1.16)
+	_stamp(GLOW,R.SHOCK,face,3.2,3.2,0,0.5*(1-t*t),0.85)
 	_stamp(BURST,R.SHOCK,face,2.1,2.1,t,0.54*(1-t),0.8)
-	_stamp(STAR,R.SHOCK,face,1.85,1.85,0,1-t*t,1.18,0.39+t)
-	_stamp(FLARE,R.SHOCK,face,4.2,1.35,0,1-t,1.44,-0.06)
+	# It lands as a splat of mustard with a glint on it.
+	var spread := 1.0-pow(1.0-minf(1,t*3),3)
+	_stamp(SPLAT,R.SHOCK,face,2.3*spread,2.3*spread,0,1,0.95,b.phase,t*t)
+	_stamp(STAR,R.SHOCK,face,1.2,1.2,0,1-t*t,1.1,0.39+t)
 
 # The lineup uses seconds after contact. Keep the flash, expansion and
 # residue on independent clocks, including when spells overlap.

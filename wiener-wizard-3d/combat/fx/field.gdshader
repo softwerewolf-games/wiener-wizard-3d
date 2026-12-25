@@ -79,7 +79,7 @@ void fragment() {
 			vec2 jitter = vec2(floor(clock*FX_RATE)*0.37, 0.0);
 			float a = abs(textureLod(cloud, at*0.04 + jitter, 0.0).r - 0.5);
 			float b = abs(textureLod(cloud, at*0.06 - jitter.yx, 0.0).r - 0.5);
-			ink = min(a,b)<0.018 ? paint(3.0,0.8,0.0,0.5) : ink*0.8;
+			ink = min(a,b)<0.026 ? paint(3.0,0.8,0.0,0.5) : ink*0.8;
 		}
 		ALBEDO = ink;
 	}

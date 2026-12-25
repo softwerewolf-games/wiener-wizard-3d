@@ -402,7 +402,7 @@ func _arc(b:Burst):
 	brush.arc(b,t)
 	var shell := Basis(Vector3.UP,b.phase+t*1.8).scaled(Vector3.ONE*(0.73+0.63*t))
 	coronas.put(b.target,shell,Color(b.type,t,b.radius,b.phase))
-	# Sparks travel in world space. Only their cross-section faces the eye.
+	# Drops travel in world space. Only their cross-section faces the eye.
 	var size := (3.7+0.8*b.radius)*(1.0-t*t)
 	_sprite(b.target,b.type,Kit.GLOW,size,size,t)
 	if b.radius>0.99:
@@ -416,9 +416,10 @@ func _arc(b:Burst):
 		var up := motion.normalized()
 		var side := up.cross(eye-point).normalized()
 		if side.length_squared()<0.5: continue
-		var width := 0.142*(1.0-t*t)
-		var basis := Basis(side*width,up*width*(2.1+motion.length()*1.7),side.cross(up))
-		accents.put(point,basis,Color(b.type,Kit.SPARK,t))
+		# Gobs of mustard, a few of them big.
+		var width := (0.2+0.05*(i%4))*(1.0-t*t)
+		var basis := Basis(side*width,up*width*(1.4+motion.length()*0.6),side.cross(up))
+		accents.put(point,basis,Color(b.type,Kit.DROP,t))
 
 func _impact(b:Burst):
 	if b.kind in ["ray","sweep","pour"]:

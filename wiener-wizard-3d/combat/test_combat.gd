@@ -1442,6 +1442,8 @@ func _test_spell_looks():
 	for kind in Plates.SWORDS.values():
 		if not props.batches.has(kind): missing.append(kind)
 	_check(missing.is_empty(),"spell props exist "+str(missing))
+	var mustard:Dictionary = fx_view.Kit.STYLES[R.SHOCK]
+	_check((mustard.base+mustard.highlight).all(func(hex): return Color(hex).r>=Color(hex).g and Color(hex).g>Color(hex).b),"shock is mustard, never purple")
 	for spell in Plates.SHOTS:
 		_reset()
 		fx_view = combat.parade.spell_fx

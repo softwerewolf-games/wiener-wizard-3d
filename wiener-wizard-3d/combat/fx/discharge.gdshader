@@ -35,13 +35,14 @@ void vertex() {
 	if (abs(dot(tangent,axis))>0.98) axis = normalize(MODELVIEW_MATRIX[2].xyz);
 	vec3 across = normalize(cross(tangent,axis));
 	vec3 up = cross(across,tangent);
-	float width = (0.054+0.021*style.z)*(0.8+0.20*sin(seed+u*23.0));
+	// Squirted, not drawn: thick, with lumps along it.
+	float width = (0.092+0.034*style.z)*(0.82+0.30*sin(seed+u*31.0)*sin(seed*1.7+u*13.0));
 	width *= (0.50+0.6*charge)*UV.x;
 	width *= clamp(-point.z*0.075,0.32,1.42);
 	if (UV.y>0.5) {
 		vec3 side = cross(tangent,point);
 		if (dot(side,side)<0.00001) side = across;
-		point += normalize(side)*UV2.x*width*5.6;
+		point += normalize(side)*UV2.x*width*2.1;
 	} else {
 		point += (across*UV2.x+up*UV2.y)*width;
 	}
@@ -51,13 +52,14 @@ void fragment() {
 	float threshold = bayer(FRAGCOORD.xy);
 	float energy = charge*(0.84+0.16*style.z);
 	if (UV.y>0.5) {
-		float r = abs(UV2.x);
-		// Hot gold channel inside a violet ionization fringe.
-		float gold = 1.0-step(0.3,r);
-		ALBEDO = paint(style.x,mix(0.2,0.8,gold),0.0,0.5);
-		ALPHA = fade_steps(energy*(r<0.62 ? 1.0 : 0.3),threshold);
+		// A dark rim around the squirt, like the ink on everything else.
+		ALBEDO = paint(style.x,abs(UV2.x)>0.8 ? 0.0 : 0.4,0.0,0.5);
+		ALPHA = fade_steps(energy,threshold);
 	} else {
-		ALBEDO = charge>0.45 ? paint(style.x,0.97,1.0,0.5) : paint(style.x,0.67,0.0,0.5);
+		// Lit from above, with a wet gleam along the top while it is live.
+		float top = UV2.y;
+		float tone = top>-0.6 ? 0.8 : 0.6;
+		ALBEDO = charge>0.45 && top>0.6 ? paint(style.x,0.6,1.0,0.5) : paint(style.x,tone,0.0,0.5);
 		ALPHA = fade_steps(smoothstep(0.0,0.53,energy)*smoothstep(0.0,0.18,UV.x),threshold);
 	}
 }
