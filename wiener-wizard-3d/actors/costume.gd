@@ -2,6 +2,9 @@ extends Node3D
 
 const Progress = preload("res://progression.gd")
 const Rig = preload("res://actors/rig.gd")
+# Wizards from tools/build_roster.py are modelled to one scale, so a small or tall one stays that way.
+# This puts their brow level with the first five.
+const SCALE := 1.07
 var hurt := 0.0
 var _standing := 0.0
 var _fallen := 0.0
@@ -21,16 +24,23 @@ func build(accent: Color, shape: CapsuleShape3D) -> void:
 
 func dress(index: int) -> void:
 	if index == _index: return
+	fit(Progress.HEROES[index][0].to_lower().replace(" ", "_"))
+	_index = index
+
+func fit(slug: String) -> void:
+	_index = -1
 	_rig = null
 	if _model: _model.free()
-	var slug = Progress.HEROES[index][0].to_lower().replace(" ", "_")
 	_model = load("res://actors/dogs/%s_rigged.glb" % slug).instantiate()
 	add_child(_model)
 	var bounds := AABB()
+	var shared := false
 	_paint = null
 	for part in _model.find_children("*","MeshInstance3D"):
 		var relative = _model.global_transform.affine_inverse() * part.global_transform
-		bounds = bounds.merge(relative * part.get_aabb())
+		# A swappable hat marks a wizard built to scale. It never counts towards the size.
+		if part.name == "Hat": shared = true
+		else: bounds = bounds.merge(relative * part.get_aabb())
 		var material = part.mesh.surface_get_material(0)
 		if material.albedo_texture:
 			if not _paint:
@@ -43,9 +53,9 @@ func dress(index: int) -> void:
 				_paint.emission_energy_multiplier = hurt
 			part.material_override = _paint
 	_model.rotation.y = PI
-	_model.scale = Vector3.ONE * (2.0 * _standing / bounds.size.y)
-	_model.position.y = -bounds.get_center().y * _model.scale.y
-	_index = index
+	# The first five have the hat in the mesh and vary in size, so stretch those to the capsule.
+	_model.scale = Vector3.ONE * (SCALE if shared else 2.0 * _standing / bounds.size.y)
+	_model.position.y = -_standing - bounds.position.y * _model.scale.y
 	_rig = Rig.new(_model)
 
 func set_silhouette(enabled:bool) -> void:

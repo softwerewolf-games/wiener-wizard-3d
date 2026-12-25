@@ -370,7 +370,7 @@ def supplied(source):
 
 
 def build(slug):
-    source, out = Reader(DOGS / f"{slug}.glb"), Writer()
+    source = Reader(DOGS / f"{slug}.glb")
     title = "".join(word.capitalize() for word in slug.split("_"))
     joints, wizard, back = dict(JOINTS), Mesh(), 0
     joints["hat"] = ("chest", next(tuple(n["translation"]) for n in source.json["nodes"] if n["name"] == "Hat"))
@@ -381,51 +381,73 @@ def build(slug):
         wizard.merge(mesh)
     # The slide is posed for Wyatt. A deeper bun needs its back lifted clear of the ground.
     lift = max(0, back - 0.484) * sin(radians(66))
+    clips = CLIPS | {"slide": [(t, pose | {"root.at": add(pose["root.at"], (0, lift, 0))}) for t, pose in CLIPS["slide"]]}
+    image = source.json["images"][0]
+    export(slug, title, wizard, joints, clips, image, source.view(image["bufferView"]),
+           {k: source.json[k] for k in ("materials", "textures", "samplers")})
 
-    nodes = []
+
+def export(slug, title, wizard, joints, clips, image, pixels, look, hat=None, fit=1):
+    """Write <slug>_rigged.glb. A separate hat is modelled around the hat bone and rides it, scaled to fit the head.
+
+    A joint may add a third value, its resting scale. Poses can hold "joint.size" and ready-made quaternions too.
+    """
+    out = Writer()
+    nodes, names = [], list(joints)
+    sizes = {name: rest[2] for name, rest in joints.items() if len(rest) > 2}
+    joints = {name: rest[:2] for name, rest in joints.items()}
     for name, (parent, at) in joints.items():
         node = {"name": name, "translation": list(sub(at, joints[parent][1]) if parent else at)}
-        children = [NAMES.index(n) for n, (p, _) in joints.items() if p == name]
+        if name in sizes: node["scale"] = [sizes[name]] * 3
+        children = [names.index(n) for n, (p, _) in joints.items() if p == name]
         nodes.append(node | ({"children": children} if children else {}))
     document = {"asset": {"version": "2.0", "generator": "tools/build_wizard.py"}, "scene": 0, "nodes": nodes,
                 "meshes": [], "skins": [], "animations": []}
-    attributes = {
-        "POSITION": out.rows(wizard.pos, 5126, "VEC3", 34962),
-        "NORMAL": out.rows(wizard.normal, 5126, "VEC3", 34962),
-        "TEXCOORD_0": out.rows(wizard.uv, 5126, "VEC2", 34962),
-        "COLOR_0": out.rows(wizard.color, 5121, "VEC4", 34962, normalized=True),
-        "JOINTS_0": out.rows(wizard.joints, 5121, "VEC4", 34962),
-        "WEIGHTS_0": out.rows(wizard.weights, 5126, "VEC4", 34962)}
-    document["meshes"] = [{"name": title, "primitives": [{
-        "attributes": attributes, "indices": out.rows(wizard.index, 5123, "SCALAR", 34963), "material": 0}]}]
+    def surface(mesh, name, skinned):
+        attributes = {
+            "POSITION": out.rows(mesh.pos, 5126, "VEC3", 34962),
+            "NORMAL": out.rows(mesh.normal, 5126, "VEC3", 34962),
+            "TEXCOORD_0": out.rows(mesh.uv, 5126, "VEC2", 34962),
+            "COLOR_0": out.rows(mesh.color, 5121, "VEC4", 34962, normalized=True)}
+        if skinned: attributes |= {
+            "JOINTS_0": out.rows(mesh.joints, 5121, "VEC4", 34962),
+            "WEIGHTS_0": out.rows(mesh.weights, 5126, "VEC4", 34962)}
+        document["meshes"].append({"name": name, "primitives": [{
+            "attributes": attributes, "indices": out.rows(mesh.index, 5123, "SCALAR", 34963), "material": 0}]})
+
+    surface(wizard, title, True)
     nodes.append({"name": title, "mesh": 0, "skin": 0})
     # Bones rest unrotated, so each inverse bind matrix is a plain translation.
     binds = [(1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., -x, -y, -z, 1.) for _, (x, y, z) in joints.values()]
-    document["skins"] = [{"joints": list(range(len(JOINTS))), "skeleton": 0,
+    document["skins"] = [{"joints": list(range(len(joints))), "skeleton": 0,
                           "inverseBindMatrices": out.rows(binds, 5126, "MAT4")}]
     nodes.append({"name": f"{title}Rigged", "children": [0, len(nodes) - 1]})
     document["scenes"] = [{"nodes": [len(nodes) - 1]}]
+    if hat:
+        surface(hat, f"{title}Hat", False)
+        nodes[names.index("hat")]["children"] = [len(nodes)]
+        nodes.append({"name": "Hat", "mesh": 1, "scale": [fit] * 3})
 
-    for name, keys in CLIPS.items():
-        if name == "slide":
-            keys = [(t, pose | {"root.at": add(pose["root.at"], (0, lift, 0))}) for t, pose in keys]
+    for name, keys in clips.items():
         clip = {"name": name, "channels": [], "samplers": []}
         times = out.rows([t for t, _ in keys], 5126, "SCALAR")
         for track in sorted({k for _, pose in keys for k in pose}):
             joint, _, moved = track.partition(".")
-            if moved:
-                rest = nodes[NAMES.index(joint)]["translation"]
+            if moved == "size":
+                rows, kind = [(pose.get(track, sizes.get(joint, 1)),) * 3 for _, pose in keys], "VEC3"
+            elif moved:
+                rest = nodes[names.index(joint)]["translation"]
                 rows, kind = [add(rest, pose.get(track, (0, 0, 0))) for _, pose in keys], "VEC3"
             else:
-                rows, kind = [quat(*pose.get(track, (0, 0, 0))) for _, pose in keys], "VEC4"
+                turns = [pose.get(track, (0, 0, 0)) for _, pose in keys]
+                rows, kind = [t if len(t) == 4 else quat(*t) for t in turns], "VEC4"
             clip["samplers"].append({"input": times, "output": out.rows(rows, 5126, kind), "interpolation": "LINEAR"})
             clip["channels"].append({"sampler": len(clip["samplers"]) - 1, "target": {
-                "node": NAMES.index(joint), "path": "translation" if moved else "rotation"}})
+                "node": names.index(joint), "path": {"": "rotation", "at": "translation", "size": "scale"}[moved]}})
         document["animations"].append(clip)
 
-    image = source.json["images"][0]
-    document |= {k: source.json[k] for k in ("materials", "textures", "samplers")}
-    document["images"] = [image | {"bufferView": out.view(source.view(image["bufferView"]))}]
+    document |= look
+    document["images"] = [image | {"bufferView": out.view(pixels)}]
     out.bin += b"\0" * (-len(out.bin) % 4)
     document |= {"bufferViews": out.views, "accessors": out.accessors, "buffers": [{"byteLength": len(out.bin)}]}
     text = json.dumps(document, separators=(",", ":")).encode()
@@ -434,8 +456,8 @@ def build(slug):
     target.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(out.bin))
                        + struct.pack("<I4s", len(text), b"JSON") + text
                        + struct.pack("<I4s", len(out.bin), b"BIN\0") + out.bin)
-    print(f"{target.name}: {target.stat().st_size} bytes, {len(JOINTS)} bones, "
-          f"{len(wizard.index) // 3} triangles, clips {', '.join(CLIPS)}")
+    print(f"{target.name}: {target.stat().st_size} bytes, {len(joints)} bones, "
+          f"{(len(wizard.index) + (len(hat.index) if hat else 0)) // 3} triangles, clips {', '.join(clips)}")
 
 
 if __name__ == "__main__":
