@@ -209,6 +209,3 @@ func _kraut(b,age:float,size:float):
 		var local := Vector3(sin(i*5.3)*2.1,0.13+u*(1.1+0.98*cos(i)),cos(i*1.4)*1.3)
 		var width := (0.23+0.42*absf(sin(i)))*sin(PI*u)*(1-fade)*minf(age*4,1)*size
 		_stamp(BUBBLE,R.GAS,b.ground+local*size,width,width,0,1,0.92)
-
-func flame(pos:Vector3,height:float,phase:float):
-	_stamp(FLAME,R.FIRE,pos+Vector3.UP*height*0.43,1.52,height,phase,1,1.07)

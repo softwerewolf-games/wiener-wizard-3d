@@ -69,6 +69,7 @@ func _run():
 	_test_roster()
 	_reset()
 	_test_spell_fx()
+	_test_hearth()
 	_test_impact_layers()
 	_test_spell_looks()
 	_test_status_looks()
@@ -1352,6 +1353,52 @@ func _test_spell_fx():
 	_check(fx_view.trails.size()==Director.MAX_SHOTS,"trails drain after shots leave")
 	combat.parade.draw_frame(1.6)
 	_check(fx_view.trails.is_empty() and fx_view.bursts.is_empty(),"expired transients cleaned up")
+
+# Fire on the ground is one bed of flames, however many puddles feed it.
+func _test_hearth():
+	const DT = 1.0/60
+	_reset()
+	var hearth = combat.parade.spell_fx.hearth
+	combat.ground._drop(R.INFERNO,Vector3.ZERO,1.95,1,30)
+	combat.parade.draw_frame(1.0)
+	var alone:int = hearth.tongues.size()
+	combat.ground._drop(R.INFERNO,Vector3.RIGHT*2,1.95,1,30)
+	combat.parade.draw_frame(1.0)
+	var pool = hearth.tongues.values()
+	_check(alone>=8 and pool.size()>alone and pool.size()<alone*2,"linked puddles share their flames")
+	var gap := 0.0
+	for x in range(-3,14):
+		var spot := Vector3(x*0.2,0,0)
+		gap = maxf(gap,pool.map(func(t): return t.pos.distance_to(spot)).min())
+	_check(gap<hearth.SPACING,"no bare ground where puddles meet")
+	combat.ground.pour(R.WATER,Vector3.RIGHT*30,2.0,1,30)
+	combat.parade.draw_frame(DT)
+	_check(hearth.tongues.size()==pool.size(),"only fire feeds the flames")
+	combat.fields.clear()
+	combat.ground.dirty = true
+	combat.parade.draw_frame(DT)
+	_check(hearth.tongues.size()==pool.size() and hearth.tongues.values().all(func(t): return t.dies<hearth.NEVER),"flames die down instead of vanishing")
+	combat.parade.draw_frame(1.0)
+	_check(hearth.tongues.is_empty() and hearth.smoking.is_empty() and hearth.multimesh.visible_instance_count==0,"spent fire leaves no flames")
+	# Fires that catch and die in turn hand their places on.
+	for i in 300:
+		var f = combat.ground._drop(R.INFERNO,Vector3((i%7)*3,0,0),1.95,1,30)
+		combat.parade.draw_frame(DT)
+		if i%7>2: combat.ground.remove(f)
+	var held:Array = hearth.tongues.values().map(func(t): return t.slot)
+	held.sort()
+	_check(range(1,held.size()).all(func(i): return held[i]!=held[i-1]) and hearth.multimesh.visible_instance_count<200,"flames reuse their places")
+	combat.fields.clear()
+	combat.ground.dirty = true
+	for i in 2: combat.parade.draw_frame(1.0)
+	# The whole field budget on fire at once.
+	for i in Director.MAX_FIELDS: combat.ground._drop(R.INFERNO,Vector3((i%12)*2.5-14,0,(i/12)*2.5-10),1.95,1,30)
+	var before = var_to_bytes(combat.snapshot())
+	combat.parade.draw_frame(1.0)
+	var brush = combat.parade.spell_fx.brush
+	_check(hearth.tongues.size()<hearth.CAPACITY and brush.batch.dropped==0 and brush.batch.multimesh.visible_instance_count<400,"a park on fire leaves stamps for spells")
+	_check(before==var_to_bytes(combat.snapshot()),"flames never touch the simulation")
+	_reset()
 
 func _test_impact_layers():
 	_reset()

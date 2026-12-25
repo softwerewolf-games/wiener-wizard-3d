@@ -71,6 +71,7 @@ class Burst:
 var kit:Kit
 var status_stamps := 0
 var grounds := FieldPool.new()
+var hearth := preload("hearth.gd").new()
 var gore := preload("gore.gd").new()
 var pulls := [] # Blood on its way into a sausage: from, to, side, age, life
 var heads:Batch
@@ -114,8 +115,9 @@ func setup(shot_limit:int, field_limit:int):
 	brush.plates = plates
 	plates.brush = brush
 	plates.props = props
-	for node in [props,gore,grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
+	for node in [props,gore,grounds,hearth,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
 	grounds.setup(kit,field_limit)
+	hearth.setup(kit)
 	gore.setup(kit,grounds.material_override)
 	# One pass below the HUD, even if several heavy hits coincide.
 	add_child(post)
@@ -230,6 +232,7 @@ func _finish_post():
 func draw_frame(director, dt:float):
 	gore.advance(clock)
 	grounds.sync(director.fields,director.terrain,clock,dt,_ignite)
+	hearth.sync(director.fields,grounds.active,clock)
 	for shot in director.shots.values():
 		if shot.type<=R.GAS: _projectile(shot,dt)
 	for id in trails.keys():
@@ -249,6 +252,7 @@ func draw_frame(director, dt:float):
 			free_bursts.append(b)
 			bursts.remove_at(i)
 	_draw_pulls(dt)
+	hearth.draw(brush,_in_view,DETAIL_RANGE_SQ)
 	for f in director.fields.values():
 		if not _in_view(f.pos,f.radius+2.0): continue
 		if f.type>=Arsenal.OBJECT: plates.construct(f,f.type-Arsenal.OBJECT)
@@ -429,16 +433,13 @@ func _impact(b:Burst):
 	brush.impact(b)
 
 func _ambient(f, points:PackedVector3Array):
-	if f.type in [R.BLOOD,R.CRUST]: return
+	if f.type in [R.BLOOD,R.CRUST,R.INFERNO]: return # Fire is drawn by the hearth.
 	var type:int = FieldPool.RAMP.get(f.type,f.type)
 	for i in points.size():
 		var pos := points[i]
 		var phase := fposmod(clock*1.35+i*0.31+f.id*0.17,1.0)
 		var scale := maxf(0.01,sin(phase*PI))
-		if type==R.FIRE:
-			var h := 0.6+1.40*scale
-			brush.flame(pos,h,phase)
-		elif type==R.GAS:
+		if type==R.GAS:
 			_sprite(pos+Vector3.UP*(0.25+phase*1.5),type,Kit.BUBBLE,scale*0.69,scale*0.69,phase)
 		else:
 			_sprite(pos+Vector3.UP*0.16,type,Kit.STAR,0.56*scale,0.29*scale,phase)
