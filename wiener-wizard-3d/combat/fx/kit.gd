@@ -30,6 +30,7 @@ const STYLES = {
 
 static func ramp(spell:int) -> int:
 	if spell==Book.NACHO_PUMP: return CHEESE
+	if spell in [Book.FRYER,Book.BACKSPLASH]: return R.GREASE # Hot fat, whatever the school.
 	match Book.SPELLS[spell].schools[0]:
 		"Kinetic": return KINETIC
 		"Sticky": return STICKY

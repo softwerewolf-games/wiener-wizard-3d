@@ -5,6 +5,8 @@ const Kit = preload("kit.gd")
 const Book = preload("../spellbook.gd")
 const Arsenal = preload("../arsenal.gd")
 const Brush = preload("brush.gd")
+const Plates = preload("plates.gd")
+const Props = preload("../props/props.gd")
 const FieldPool = preload("field_pool.gd")
 const Discharge = preload("discharge.gd")
 const ARC_LIFE = 0.27
@@ -49,6 +51,8 @@ class Trail:
 	var length := 0.0
 	var axis:Vector3
 	var spent := 0.0
+	var width := 0.74
+	var gap := 0.0 # Start behind a solid prop, not through its nose.
 
 class Burst:
 	var kind:String
@@ -76,6 +80,8 @@ var coronas:Batch
 var warm_discharge := true
 var accents:Batch
 var brush := Brush.new()
+var plates := Plates.new()
+var props := Props.new()
 var post := ColorRect.new()
 var pulse := 0.0
 var pulse_pos := Vector3.ZERO
@@ -105,7 +111,10 @@ func setup(shot_limit:int, field_limit:int):
 	brush.batch = Batch.new(QuadMesh.new(),kit.material(preload("stamp.gdshader")),1536)
 	brush.fragments = Batch.new(preload("fragments.gd").new(),kit.material(preload("fragments.gdshader")),MAX_BURSTS*4)
 	brush.fragments.material_override.render_priority = 4
-	for node in [gore,grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
+	brush.plates = plates
+	plates.brush = brush
+	plates.props = props
+	for node in [props,gore,grounds,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
 	grounds.setup(kit,field_limit)
 	gore.setup(kit,grounds.material_override)
 	# One pass below the HUD, even if several heavy hits coincide.
@@ -240,7 +249,7 @@ func draw_frame(director, dt:float):
 	_draw_pulls(dt)
 	for f in director.fields.values():
 		if not _in_view(f.pos,f.radius+2.0): continue
-		if f.type>=Arsenal.OBJECT: brush.construct(f,f.type-Arsenal.OBJECT)
+		if f.type>=Arsenal.OBJECT: plates.construct(f,f.type-Arsenal.OBJECT)
 		elif grounds.active.has(f.id) and eye.distance_squared_to(f.pos)<DETAIL_RANGE_SQ:
 			_ambient(f,grounds.active[f.id].anchors)
 	# GL compiles the material on its first visible draw. Prepare it on the
@@ -250,6 +259,7 @@ func draw_frame(director, dt:float):
 		if bolts.count==0:
 			bolts.put(eye-view.z,view.scaled(Vector3.ONE*0.01),Color(R.SHOCK,1,1,0))
 	for batch in [heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: batch.finish(clock)
+	props.finish()
 	_finish_post()
 
 # One number for the body shaders, bit for bit as status.gdshaderinc reads it.
@@ -335,17 +345,12 @@ func _sprite(pos:Vector3,type:int,shape:int,w:float,h:float,t:float,spin:=0.0,se
 func _projectile(s,dt:float):
 	var axis:Vector3 = s.vel.normalized()
 	if axis==Vector3.ZERO: return
-	var up := Vector3.RIGHT if absf(axis.y)>0.98 else Vector3.UP
-	var facing := Basis.looking_at(axis,up)
 	var spell:int = s.get("visual",s.get("spell",s.type))
 	var hue := Kit.ramp(spell)
-	var size := Vector3(0.48,0.48,0.58)
-	match Book.SPELLS[spell].kind:
-		"Explosive","Emitter": size = Vector3.ONE*0.84
-		"Pierce": size = Vector3(0.33,0.33,1.47)
-		"Boomerang": size = Vector3(1.02,0.22,0.92)
-	heads.put(s.pos,facing.scaled_local(size),Color(hue,(s.id%31)*0.1,0))
-	if _in_view(s.pos,3.0): brush.projectile(s,spell,hue,axis)
+	if not Plates.SHOTS.has(spell):
+		var up := Vector3.RIGHT if absf(axis.y)>0.98 else Vector3.UP
+		heads.put(s.pos,Basis.looking_at(axis,up).scaled_local(Vector3(0.48,0.48,0.58)),Color(hue,(s.id%31)*0.1,0))
+	if _in_view(s.pos,3.0): plates.projectile(s,spell,hue,axis)
 	# Shots fly straight. Store the length actually observed on this peer
 	# instead of allocating point arrays or projecting beyond the muzzle.
 	var trail:Trail = trails.get(s.id)
@@ -357,6 +362,8 @@ func _projectile(s,dt:float):
 		trail = Trail.new()
 		trails[s.id] = trail
 		trail.type = hue
+		trail.width = plates.streak(spell)*(0.7 if Plates.SHOTS.has(spell) else 1.0)
+		trail.gap = 0.55 if Plates.SHOTS.has(spell) else 0.0
 	else:
 		trail.length = minf(distance,trail.length+maxf(0,axis.dot(s.pos-trail.tip)))
 	trail.axis = axis
@@ -364,8 +371,10 @@ func _projectile(s,dt:float):
 	_tail(trail)
 
 func _tail(trail:Trail):
+	if trail.width<=0: return
 	var end := trail.tip-trail.axis*trail.length*(1.0-trail.spent)
-	_strip(trail.tip,end,0.74,Color(trail.type,trail.spent,0))
+	if trail.length*(1.0-trail.spent)<=trail.gap: return
+	_strip(trail.tip-trail.axis*trail.gap,end,trail.width,Color(trail.type,trail.spent,0))
 
 func _strip(a:Vector3,b:Vector3,width:float,style:Color):
 	var length := a.distance_to(b)
@@ -409,8 +418,8 @@ func _impact(b:Burst):
 	if b.kind in ["ray","sweep","pour"]:
 		var fade := b.age/b.life
 		if fade<1.0:
-			if b.kind=="ray": _strip(b.pos,b.target,b.radius*(1-fade),Color(b.hue,fade,0))
-			brush.line(b,fade)
+			var core := plates.line(b,fade)
+			if core: _strip(b.pos,b.target,b.radius*(1-fade),Color(b.hue,fade,0))
 		return
 	if b.kind=="arc":
 		_arc(b)
