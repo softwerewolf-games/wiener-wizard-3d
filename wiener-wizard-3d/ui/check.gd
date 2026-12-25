@@ -87,6 +87,32 @@ func _check_icon(id: String, side := 128):
 	# The old text placeholders filled the entire square.
 	assert(icon.detect_alpha() != Image.ALPHA_NONE and icon.get_used_rect().has_area(), path)
 
+func _check_display():
+	var D = UI.Display
+	assert(D.scale_for(D.NATIVE,2160)==1.0)
+	assert(D.scale_for(1080,2160)==0.5)
+	assert(D.scale_for(1440,1080)==1.0) # Never supersample a small window.
+	assert(is_equal_approx(D.scale_for(D.RETRO,1332),1.0/3))
+	assert(D.sizes_for(Vector2i(1920,1100)).slice(-2)==[Vector2i(1920,1080),D.MAXIMIZED])
+	assert(D.sizes_for(Vector2i(800,600))==[D.MAXIMIZED])
+	var display = ui.display
+	assert(not display.persistent and display.render==D.NATIVE)
+	# The view follows the window, so a maximized window renders every pixel.
+	for size in [Vector2i(1920,1080),Vector2i(1280,720)]:
+		root.size = size
+		assert(display.render_size()==size)
+	ui._activate("render") # 1440p
+	assert(root.scaling_3d_scale==1.0)
+	ui._activate("render")
+	ui._activate("render") # 720p
+	root.size = Vector2i(1920,1080)
+	assert(display.render_size()==Vector2i(1280,720))
+	ui._activate("render")
+	assert(root.scaling_3d_scale==0.5 and root.scaling_3d_mode==Viewport.SCALING_3D_MODE_NEAREST)
+	ui._activate("render")
+	assert(display.render==D.NATIVE and root.scaling_3d_scale==1.0)
+	root.size = Vector2i(1280,720)
+
 func _exercise():
 	# Facing west puts west straight ahead and north to the right.
 	var player := Vector3(40,10,50)
@@ -128,7 +154,8 @@ func _exercise():
 	ui.setup(self)
 	await _frame("menu",7)
 	ui._activate("settings")
-	await _frame("settings",5)
+	await _frame("settings",7)
+	_check_display()
 	ui._activate("roster")
 	await _frame("roster",12)
 	assert(ui.board.actions[4].action=="entry4")

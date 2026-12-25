@@ -64,6 +64,13 @@ Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the
 
 Progress saves locally in `user://progress.cfg`. Co-op shares kills, environmental deeds and pickups. Each player keeps their own character, prizes, movement and hits. The host checks selections against the profile reported at join and handles combat and rewards. Local saves are trusted. Use the same build on all peers.
 
+## Display settings
+
+**Settings** has fullscreen, window size, 3D resolution and VSync. Choices save in `user://display.cfg`.
+
+- **Window size** steps through common sizes that fit your screen, then **Maximized**. You can also resize or maximize the window yourself.
+- **3D resolution** defaults to **Native**, which draws every pixel of the window at any size. Choose **1440p**, **1080p** or **720p** to draw fewer pixels on a slower GPU. **Retro** draws about 450 lines in chunky square pixels. The HUD stays sharp in every mode.
+
 ## First run
 
 Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.

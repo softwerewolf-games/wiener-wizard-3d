@@ -62,7 +62,7 @@ Rebuilt the park around the slide controller with two kinds of piece: level slab
 
 Walls are new for combat. Enemies still cross them in one step in the simulation. The crowd view shows them climbing or dropping at 30 m/s. Puddles, blasts and attack tells follow ramps but stay level past an edge.
 
-Surfaces use generated 64 px tiles at eight pixels per metre. The world renders at a whole-number fraction of the window, about 450 lines tall. The HUD stays at full resolution.
+Surfaces use generated 64 px tiles at eight pixels per metre. The world renders at a whole-number fraction of the window, about 450 lines tall. The HUD stays at full resolution. (Since December 25 this is the optional Retro 3D resolution. The default is native.)
 
 `arena/check.gd` drives production wizards down every ramp and launcher. Median p95 of three 800p runs per side on an Apple M5 Ultra, in milliseconds:
 

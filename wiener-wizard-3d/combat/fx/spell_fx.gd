@@ -207,8 +207,10 @@ func _finish_post():
 	var camera := get_viewport().get_camera_3d()
 	post.visible = camera!=null
 	if not post.visible: return
-	# Work on the chunky pixels of the 3D view, not on window pixels.
-	post.material.set_shader_parameter("cell",maxf(1.0,roundf(1.0/get_viewport().scaling_3d_scale)))
+	# Work on the chunky pixels of a retro 3D view. Smoothly scaled views have no grid.
+	var view3d := get_viewport()
+	var chunky := view3d.scaling_3d_mode==Viewport.SCALING_3D_MODE_NEAREST
+	post.material.set_shader_parameter("cell",maxf(1.0,roundf(1.0/view3d.scaling_3d_scale)) if chunky else 1.0)
 	if pulse<=0 or camera.is_position_behind(pulse_pos):
 		post.material.set_shader_parameter("strength",0.0)
 		return
