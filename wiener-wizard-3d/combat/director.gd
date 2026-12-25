@@ -39,6 +39,7 @@ func _height(pos:Vector3) -> float:
 var parade
 var enemy_count := 0
 var kills := 0
+var rewarded_kills := 0
 var boss_name := ""
 var boss_ratio := 0.0
 const Build = preload("res://combat/build.gd")
@@ -201,7 +202,10 @@ func _direct():
 	var stage = clampi(wave,1,20)
 	var pack = 2+stage*4/5
 	var packs = (25+11*stage+pack/2)/pack
-	next_spawn = game.elapsed+(floori((1800/packs)*spawn_interval)+1)/60.0
+	var interval = floori((1800/packs)*spawn_interval)+1
+	next_spawn = game.elapsed+interval/60.0
+	# All grunts on this beat share the original pack's drops, in kill order.
+	var rewards := {"remaining":0}
 	for i in pack:
 		if enemies.size()>=MAX_MOBS-1: break
 		var roll = rng.randi_range(0,99)
@@ -209,7 +213,18 @@ func _direct():
 		if stage>=8 and roll<10: type = Rules.BRUTE
 		elif stage>=6 and roll<26: type = Rules.SPITTER
 		elif stage>=4 and roll<46: type = Rules.CHARGER
-		_spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
+		var enemy = _spawn(type,_spawn_point(serial,rng.randf_range(10,17)))
+		if type==Rules.GRUNT:
+			rewards.remaining += 1
+			enemy.rewards = rewards
+	# Leave space for the remaining scheduled packs and the boss even
+	# if the team kills nothing. Reuse freed slots on the next beat.
+	var reserve = maxi(0,wave_ticks-1)/interval*pack
+	for i in pack*2:
+		if enemies.size()>=MAX_MOBS-1-reserve: break
+		var distance = rng.randf_range(48,54) if i<pack else rng.randf_range(62,69)
+		var grunt = _spawn(Rules.GRUNT,_spawn_point(serial,distance))
+		grunt.rewards = rewards
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = game.elapsed
@@ -890,9 +905,6 @@ func _die(e):
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
-	for actor in game.players.values():
-		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
-			actor.hp = minf(actor.max_hp,actor.hp+1)
 	record("blood",roundi(PI*Rules.SIZE[e.type]*Rules.SIZE[e.type]*4))
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
@@ -919,8 +931,15 @@ func _die(e):
 	fields.erase(e.mark)
 	var boss = e.id==boss_id
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type])
+	if e.has("rewards"):
+		if e.rewards.remaining==0: return
+		e.rewards.remaining -= 1
+	rewarded_kills += 1
+	for actor in game.players.values():
+		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
+			actor.hp = minf(actor.max_hp,actor.hp+1)
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
-	if boss or kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
+	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
 		record("boss")
 		boss_name = ""
