@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const Board = preload("res://ui/board.gd")
 const Arcade = preload("res://ui/arcade.gd")
+const Display = preload("res://ui/display.gd")
 const Code = preload("res://net/join_code.gd")
 const KEYS = "1234567890ABCDEFGHJKMNPQRSTVWXYZ."
 var game
@@ -13,7 +14,7 @@ var section := ""
 var focus := 0
 var preview := 0
 var dark := false
-var config := ConfigFile.new()
+var display := Display.new()
 var pressed := -1
 var pad := false
 var keypad := false
@@ -33,8 +34,9 @@ func setup(owner_game):
 	audio = Arcade.new()
 	add_child(audio)
 	board = Board.new()
-	config.load("user://display.cfg")
-	dark = config.get_value("display","dark",false)
+	# Only the real game restores and saves display settings.
+	display.setup(get_window(),game==get_tree().current_scene and "--bot" not in OS.get_cmdline_user_args())
+	dark = display.config.get_value("display","dark",false)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -179,12 +181,11 @@ func _activate(action: String):
 		"dark":
 			dark = not dark
 			_apply_scheme()
-			config.set_value("display","dark",dark)
-			config.save("user://display.cfg")
-		"fullscreen":
-			get_window().mode = Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-		"vsync":
-			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_DISABLED else DisplayServer.VSYNC_DISABLED)
+			display.store("dark",dark)
+		"fullscreen": display.set_fullscreen(not display.fullscreen())
+		"window": display.cycle_window()
+		"render": display.cycle_render()
+		"vsync": display.set_vsync(not display.vsync())
 		"enable","minimum":
 			var profile = game.profile
 			profile.disabled = 0
@@ -198,7 +199,7 @@ func _activate(action: String):
 			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
 			if page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
-			elif page=="guide": _open("settings" if section=="menu" else section,3 if section=="menu" else 1)
+			elif page=="guide": _open("settings" if section=="menu" else section,5 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
 			else: _open("menu",1)
