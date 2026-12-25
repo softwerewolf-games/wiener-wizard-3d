@@ -52,7 +52,11 @@ The six Classics keep their 3D casting cadence. Other spells use base cooldowns 
 
 ## Spell effects
 
-[Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks according to the spell's action and school. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies a tight stepped glow and color grading below the HUD, on the same chunky pixels as the 3D view. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
+Each spell has its own look. [Plates](fx/plates.gd) stages it: tables name the missile, its motion and wake, the pieces that fly from a hit and the piece that stands on the ground, and custom blasts, swings, beams and pours follow. No two spells share a missile, and `test_combat.gd` checks that. The spell ID in the existing shot tags, field types and effect events picks the look, so nothing extra is replicated.
+
+[Props](props/props.gd) draws the food and kitchenware, with one MultiMesh for each model and no draw call for a model that is not on screen. [build_props.py](../../tools/build_props.py) writes them to `props/props.glb`. After changing a model, run it from the repository root, then view the result with [prop_preview.gd](../tests/prop_preview.gd).
+
+[Brush](fx/brush.gd) combines grayscale silhouettes and flipbooks. It draws the looks shared by a school when a spell has none of its own. [Kit](fx/kit.gd) supplies the color ramps. A single [post pass](fx/impact_post.gdshader) applies a tight stepped glow and color grading below the HUD, on the same chunky pixels as the 3D view. Nearby explosions and strikes briefly distort the image around the impact. The [fragment mesh](fx/fragments.gd) animates sparks, droplets and ice chips in the vertex shader. When the burst pool fills, a new contact can replace residue older than 0.55 seconds. The six gameplay styles and the shot, field and burst limits stay the same.
 
 Every effect follows the low-resolution look of the arena. [pixel.gdshaderinc](fx/pixel.gdshaderinc) holds the shared rules:
 

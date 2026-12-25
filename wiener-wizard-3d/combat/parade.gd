@@ -10,7 +10,7 @@ const MINT = Color("41fee1")
 var crowd := preload("crowd/crowd.gd").new()
 var familiars := preload("familiars/familiars.gd").new()
 
-enum { BOX, BALL, DISC, RING, SPIKE, LIGHT, CAPSULE }
+enum { BOX, BALL, DISC, RING, SPIKE, LIGHT }
 var director
 var spell_fx := preload("fx/spell_fx.gd").new()
 var batches:Array[MultiMesh] = []
@@ -46,24 +46,19 @@ func setup(source):
 	spike.top_radius = 0
 	spike.radial_segments = 6
 	spike.height = 1
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.43
-	capsule.height = 1.9
-	capsule.radial_segments = 12
-	capsule.rings = 4
-	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new(),capsule]
+	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new()]
 	var cap:int = source.MAX_MOBS
-	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152,cap+64]
+	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152]
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
 		mat.vertex_color_is_srgb = true
 		mat.roughness = 0.8
-		if i in [RING,LIGHT,CAPSULE]:
+		if i in [RING,LIGHT]:
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		node.material_override = mat
-		if i not in [BOX,BALL,CAPSULE]: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i not in [BOX,BALL]: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var batch = MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = true
@@ -109,31 +104,11 @@ func _construct(f):
 	if familiars.has(spell):
 		_ring(pos,0.4*f.radius/4.0,MINT)
 		return
+	# SpellFx draws the models. These rings mark how far a construct reaches.
 	match entry.kind:
-		"Beam": return # The pulses themselves use the FX ribbon batch.
-		"Orbit":
-			var size:float = f.radius/4.0
-			if size!=1: pos.y += 0.9 # Fused rings travel at ground height.
-			_ring(pos,0.62*size,SUN)
-			_ring(pos,0.47*size,WHITE)
-		"Bounce":
-			pos.y += f.radius*0.6+absf(sin(clock*9+f.id))*0.5
-			_part(BALL,pos,Vector3.ONE*f.radius*1.3,R.HUE[R.GLOB])
-			for tilt in [0.6,-0.6]:
-				_part(RING,pos,Vector3(f.radius*0.68,0.68,f.radius*0.68),WHITE,Basis(Vector3(cos(clock*5),0,sin(clock*5)),PI/2+tilt))
-		"Trap":
-			_ring(pos,1.8,color)
-			for i in 8:
-				_part(SPIKE,pos+Vector3.RIGHT.rotated(Vector3.UP,i*PI/4)*1.6,Vector3(0.42,0.68,0.42),color)
-		"Deployable":
-			_part(BOX,pos+Vector3.UP*0.4,Vector3(1.35,1,1),INK)
-			_part(DISC,pos+Vector3.UP,Vector3(1.45,0.35,1.45),color)
-			_ring(pos,f.radius,color)
-		"Summon":
-			var scale:float = 1.65 if spell==Book.GRISTLE_TANK else f.radius/4.0
-			pos.y += scale*(0.9+sin(clock*5+f.id)*0.14)
-			_part(CAPSULE,pos,Vector3.ONE*scale,color)
-			_ring(pos-Vector3.UP*scale*0.45,0.81*scale,MINT)
+		"Trap": _ring(pos,1.8,color)
+		"Deployable": _ring(pos,f.radius,color)
+		"Summon": _ring(pos,0.81*(1.65 if spell==Book.GRISTLE_TANK else f.radius/4.0),MINT)
 
 func draw_frame(dt:float):
 	clock += dt
