@@ -11,6 +11,8 @@ const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 11.5
 const SLIDE_SPEED_LIMIT := 62.0
 const SLIDE_DRAG := 0.85
+const SLIDE_DOWNHILL := 1.65 # share of gravity a slope adds to a slide
+const SLIDE_UPHILL := 0.9 # and takes from it, so hills pay back more than they cost
 const SLIDE_TURN_RATE := 1.9 # radians per second
 const STEEP := 0.72 # floor normal height below which nobody can stand still
 const GRAVITY := 26.0
@@ -282,7 +284,8 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		if sliding:
 			# Gravity projected along the ramp accelerates a downhill slide.
 			var tangent := Vector3.DOWN.slide(slope)
-			flat += Vector3(tangent.x, 0, tangent.z) * GRAVITY * 1.65 * delta
+			var pull := Vector3(tangent.x, 0, tangent.z)
+			flat += pull * GRAVITY * (SLIDE_DOWNHILL if pull.dot(flat) >= 0 else SLIDE_UPHILL) * delta
 			flat = flat.limit_length(SLIDE_SPEED_LIMIT).move_toward(Vector3.ZERO, (0.6 if slick else SLIDE_DRAG) * delta)
 			if wish:
 				# Rotate the velocity so carving costs only the normal slide drag.

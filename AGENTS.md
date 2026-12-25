@@ -10,6 +10,8 @@ This checkout contains the standalone Godot 4.8 game. The mobile prototype lives
 4. Run `python3 tools/ww.py bench --baseline artifacts/before/report.json --out artifacts/after` on the same hardware. Inspect the full summary and trial spread. A one-trial run is useful while editing. Use three trials per side for decisions. Record missing hardware coverage explicitly.
 5. Report what changed, tests run, profile and device, p95 before and after, remaining risks and the results path. Investigate red gates. Keep evidence of noisy runs. Changes to budgets, scenario load or tracked baselines deserve their own rationale and review. Never replace a baseline just to clear a failure.
 
+After moving anything in the park, or changing how slides move, run `tests/flow.gd` with `-- --out=<folder>`. It rides production wizards between every pair of nearby runs, lists each hand-off that breaks and where, and draws `flow.png` and `tour.png`. Add new runs through `courses()` in `arena/grounds.gd` so it knows about them.
+
 ## Windows playtests via Dropbox
 
 For a requested Windows playtest or Dropbox refresh, run `python3 tools/ship.py` from the repo root after the relevant iteration checks. This is the normal remote playtest handoff. Prefer a clean commit so the build is identifiable. The command builds the normal Steam libraries, runs `check --network`, exports a fresh Windows release, and verifies the files in `~/Dropbox/ww-builds/`. Keep the stable filenames and preserve unrelated files and playtest results. Always include both DLLs with the executable.
@@ -21,7 +23,7 @@ Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal.
 | Area | Owner files | Fast checks under wiener-wizard-3d |
 |---|---|---|
 | Movement, camera, costume | actors/ | actors/verify.gd |
-| Park geometry, physics, prizes | arena/ | arena/check.gd |
+| Park geometry, physics, prizes | arena/ | arena/check.gd, tests/flow.gd |
 | Spells, enemies, serialization, visuals | combat/director.gd, ground.gd, fusion.gd, rules.gd, parade.gd | combat/test_combat.gd |
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
 | Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |

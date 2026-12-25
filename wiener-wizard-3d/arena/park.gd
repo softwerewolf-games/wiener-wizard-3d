@@ -9,6 +9,7 @@ const UP := Vector3.UP
 const WALLS := 128
 const HAZE := Color("e3b57c")
 const PAD_LIFT := 23.0
+const LIP_SPEED := 42.0 # jump ramps keep the ring road quick
 # High strikers lob a wizard from the midway onto a hilltop.
 const STRIKERS := [
 	[Vector3(-44,0,-8),Grounds.BIG_TOP,Vector3(-14,0,8)],
@@ -221,8 +222,8 @@ func _lip(frame:Transform3D):
 		if not _is_wizard(body): return
 		var speed:float = body.velocity.dot(forward)
 		if speed<5: return
-		body.velocity += forward*maxf(0,30-speed)
-		body.velocity.y = clampf(speed*0.6,17,32)) # steeper than the lip
+		body.velocity += forward*maxf(0,LIP_SPEED-speed)
+		body.velocity.y = clampf(speed*0.4,15,24)) # steeper than the lip
 	add_child(area)
 
 func _trigger() -> Area3D:

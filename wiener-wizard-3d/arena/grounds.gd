@@ -5,6 +5,11 @@ extends RefCounted
 # A chute curls up at both sides and carries a slide through its turns. A surf
 # ridge falls away on both sides, too steep to walk. Everything samples the
 # highest piece.
+#
+# Runs are laid between headings, so each leaves a stand square to its edge and
+# arrives lined up with the next. tests/flow.gd rides the result and reports
+# where the flow breaks. Run it after moving anything.
+const Route = preload("res://arena/route.gd")
 # The fence's inner face is the reference for movement, combat and scenery.
 const RADIUS := 250.0
 const RIM := RADIUS-0.5
@@ -12,33 +17,38 @@ const SPAWN_LIMIT := RADIUS-2.0
 const MOB_LIMIT := RADIUS-1.0
 const SHOT_LIMIT := RADIUS+4.0
 const PLAZA := 32.0
-const RING := 230.0
+const RING := 224.0
 const RING_HALF := 9.0
 const KICK_LENGTH := 18.0
-const KICK_HEIGHT := 6.0
+const KICK_HEIGHT := 4.0
 const KICK_HALF := 6.0
-# Jump ramps along the ring road. All face anticlockwise so they chain.
+# Jump ramps along the ring road, back to back so they chain either way.
 const KICKERS := 7
 const KICKER_START := 0.55
 # Loose jump ramps, as position and heading.
-const MEADOW_KICKERS := [[Vector3(4,0,-58),PI],[Vector3(34,0,180),PI*0.5]]
+const MEADOW_KICKERS := [[Vector3(8,0,-44),2.77]]
 
 # Stands face the plaza: local +z points at it, x runs along the front.
 enum {BIG_TOP, BIG_WHEEL, COASTER, HELTER, BLOCK_EAST, BLOCK_SOUTH}
 const STANDS := [
-	{"at":Vector3(-105,0,-105),"hue":Color("d8432f"),"grass":Color("cf8a3e"),"spread":120.0},
+	{"at":Vector3(-95,0,-95),"hue":Color("d8432f"),"grass":Color("cf8a3e"),"spread":120.0},
 	{"at":Vector3(120,0,-35),"hue":Color("139aa6"),"grass":Color("4f9f78"),"spread":110.0},
 	{"at":Vector3(12,0,112),"hue":Color("f0a41c"),"grass":Color("c9a336"),"spread":105.0},
-	{"at":Vector3(-135,0,70),"hue":Color("8b43b0"),"grass":Color("9a6699"),"spread":85.0},
+	{"at":Vector3(-124,0,64),"hue":Color("8b43b0"),"grass":Color("9a6699"),"spread":85.0},
 	{"at":Vector3(168,0,98),"hue":Color("6fae2e"),"grass":Color("8c9f38"),"spread":50.0},
-	{"at":Vector3(-30,0,195),"hue":Color("e2672a"),"grass":Color("b99a3a"),"spread":50.0},
+	{"at":Vector3(18,0,198),"hue":Color("e2672a"),"grass":Color("b99a3a"),"spread":50.0},
 ]
 const EASE := 0.15 # share of a slope spent curving, at each end
 const CHUTE_FLOOR := 3.0
 const CHUTE_CURL := 0.15
 const RIDGE_PITCH := 1.35 # 53 degrees. Walking stops at 52.
 const RIDGE_ROUND := 1.6
+const DIP := 14.0 # level ground where a link between stands crosses the park
+const DIP_LIFT := 0.06 # clear of the ground it lies on
+const ROLLER := 22.0 # length of one side of a hill on the ring road
+const ROLLER_HEIGHT := 5.0
 const FADE := 18.0 # metres over which a run takes and loses its cross-section
+const TOPS := [24.0,20.0,15.0,15.0]
 const CELL := 5.0
 const SPAN := 104
 const SEAM := 0.01 # closes hairline cracks where pieces meet
@@ -56,6 +66,7 @@ class Piece:
 	var bend := 0.0 # signed radius of the centre line, toward local +x
 	var start := 0.0 # length of the run above this piece
 	var whole := 0.0
+	var dip := 0.0 # how far down a link its ground crossing lies, 0 for none
 
 	# Across and along the centre line, for a point in the park.
 	func locate(pos:Vector3) -> Vector2:
@@ -83,6 +94,13 @@ class Piece:
 		var y := lerpf(high,low,glide(gone/whole))
 		if kind==RAMP: return y
 		var shape := smoothstep(0,FADE,gone)*smoothstep(0,FADE,whole-gone)
+		if dip>0:
+			var down := dip-DIP/2
+			var up := dip+DIP/2
+			if gone<down: y = lerpf(high,DIP_LIFT,glide(gone/down))
+			elif gone>up: y = lerpf(DIP_LIFT,low,glide((gone-up)/(whole-up)))
+			else: y = DIP_LIFT
+			shape *= smoothstep(DIP/2,DIP/2+FADE,absf(gone-dip))
 		if kind==CHUTE:
 			var up := maxf(0,absf(x)-CHUTE_FLOOR)
 			return y+CHUTE_CURL*up*up*shape
@@ -109,7 +127,7 @@ class Piece:
 		while out[-1]<half.y-0.01:
 			var gone := start+out[-1]+half.y
 			# A run changes shape quickly near its ends.
-			if kind==CHUTE or kind==RIDGE: step = 1.0 if gone<FADE-0.5 or gone>whole-FADE-1.5 else 1.8
+			if kind==CHUTE or kind==RIDGE: step = 1.15 if gone<FADE-0.5 or gone>whole-FADE-1.5 or (dip>0 and absf(gone-dip)<DIP/2+FADE+1) else (4.0 if kind==CHUTE and bend==0 else 2.0)
 			var next := out[-1]+step
 			out.append(half.y if next>half.y-step*0.4 else next)
 		return out
@@ -125,6 +143,7 @@ var pieces:Array[Piece] = []
 var rides:Array[PackedVector3Array] = []
 # Crest lines of the surf ridges.
 var crests:Array[PackedVector3Array] = []
+var ridges := [] # the pieces of each
 var _cells:Array[PackedInt32Array] = []
 
 static func stand(index:int) -> Transform3D:
@@ -140,9 +159,12 @@ func _init():
 	_big_wheel()
 	_coaster()
 	_helter()
+	_circuit()
+	_rollers()
 	for i in [BLOCK_EAST,BLOCK_SOUTH]:
-		_flat(i,0,0,13,13,6)
-		for turn in 4: _ramp(i,Vector2(sin(turn*PI/2),cos(turn*PI/2))*13,turn,8,6,0,16)
+		# A hill to ride over, in line with the ring road.
+		_flat(i,0,0,9,9,6)
+		for turn in [1,3]: _ramp(i,Vector2(sin(turn*PI/2)*9,0),turn,9,6,0,22)
 	for frame in kicker_frames():
 		var piece_frame:Transform3D = frame*Transform3D(Basis.IDENTITY,Vector3(0,0,-KICK_LENGTH/2))
 		_add(KICKER,piece_frame,Vector2(KICK_HALF,KICK_LENGTH/2),KICK_HEIGHT,0,Color("1c8fb8"))
@@ -153,38 +175,50 @@ static func kicker_frames() -> Array[Transform3D]:
 	for i in KICKERS:
 		var angle := KICKER_START+TAU*i/KICKERS
 		out.append(Transform3D(Basis(Vector3.UP,angle-PI/2),Vector3(sin(angle),0,cos(angle))*RING))
+		# Back to back, so the road can be ridden both ways.
+		out.append(out[-1]*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,-KICK_LENGTH*2)))
 	for spot in MEADOW_KICKERS: out.append(Transform3D(Basis(Vector3.UP,spot[1]+PI),spot[0]))
 	return out
 
-# One long ramp to the plaza, a steep drop behind, a chute off each side, and
-# the skyline: a winding surf ridge to the back of the Big Wheel.
+# One long ramp to the plaza. The back has a chute to the ring road and the
+# skyline, a winding surf ridge.
 func _big_top():
-	_flat(BIG_TOP,0,0,30,30,32)
-	_ramp(BIG_TOP,Vector2(0,30),0,12,32,0,84)
-	_ramp(BIG_TOP,Vector2(0,-30),2,10,32,0,42)
-	for side in [-1,1]:
-		_run(CHUTE,BIG_TOP,Vector2(side*30,4),side,8.5,32,[[16,0],[PI/2*36,-side*36],[26,0]])
-	_run(RIDGE,BIG_TOP,Vector2(30,-20),1,9,32,[[14,0],[70,-105],[45,90],[85,-85]])
+	_flat(BIG_TOP,0,0,30,30,TOPS[BIG_TOP])
+	_ramp(BIG_TOP,Vector2(0,30),0,12,TOPS[BIG_TOP],0,84)
+	_spoke(CHUTE,BIG_TOP,Vector2(-8,-30),2,TAU*0.73,1,28)
+	_spoke(RIDGE,BIG_TOP,Vector2(30,-20),1,TAU*0.455,-1,60)
 
-# Two surf ridges curl round to the plaza side.
 func _big_wheel():
-	_flat(BIG_WHEEL,0,0,30,26,24)
-	_ramp(BIG_WHEEL,Vector2(0,26),0,11,24,0,62)
-	for side in [-1,1]:
-		_run(RIDGE,BIG_WHEEL,Vector2(side*30,-10),side,9,24,[[14,0],[PI/2*46,-side*46],[24,0]])
+	_flat(BIG_WHEEL,0,0,30,26,TOPS[BIG_WHEEL])
+	_ramp(BIG_WHEEL,Vector2(0,26),0,11,TOPS[BIG_WHEEL],0,62)
+	_spoke(CHUTE,BIG_WHEEL,Vector2(-30,-15),3,TAU*0.405,1,34)
+	_spoke(RIDGE,BIG_WHEEL,Vector2(0,-26),2,TAU*0.215,-1,40)
 
 func _coaster():
-	_flat(COASTER,0,0,62,20,16)
-	for side in [-1,1]:
-		_ramp(COASTER,Vector2(side*40,20),0,11,16,0,42)
-		_ramp(COASTER,Vector2(side*62,0),1 if side>0 else 3,13,16,0,42)
+	_flat(COASTER,0,0,62,20,TOPS[COASTER])
+	for side in [-1,1]: _ramp(COASTER,Vector2(side*40,20),0,11,TOPS[COASTER],0,42)
+	_spoke(CHUTE,COASTER,Vector2(-20,-20),2,TAU*0.11,1,40)
+	_spoke(CHUTE,COASTER,Vector2(35,-20),2,TAU*0.925,-1,32)
 
 func _helter():
-	_flat(HELTER,0,0,22,22,16)
-	_flat(HELTER,0,11,36,39,8)
-	_ramp(HELTER,Vector2(0,22),0,9,16,8,21)
-	_ramp(HELTER,Vector2(0,50),0,11,8,0,21)
-	for side in [-1,1]: _ramp(HELTER,Vector2(side*36,0),1 if side>0 else 3,9,8,0,21)
+	_flat(HELTER,0,0,30,30,TOPS[HELTER])
+	_ramp(HELTER,Vector2(0,30),0,11,TOPS[HELTER],0,42)
+	_spoke(CHUTE,HELTER,Vector2(12,-30),2,TAU*0.885,1,26)
+
+# The grand circuit: every stand to the next, down to the ground and up again.
+func _circuit():
+	_link(BIG_TOP,Vector2(30,10),1,BIG_WHEEL,Vector2(-30,12),3,45)
+	_link(BIG_WHEEL,Vector2(30,-12),1,COASTER,Vector2(-62,0),3,42)
+	_link(COASTER,Vector2(62,0),1,HELTER,Vector2(-30,-14),3,30)
+	_link(HELTER,Vector2(30,-14),1,BIG_TOP,Vector2(-30,-10),3,40)
+
+# Low hills between the jumps on the ring road, for either direction.
+func _rollers():
+	for i in KICKERS:
+		var angle := KICKER_START+TAU*(i+0.56)/KICKERS
+		for turn in [0,PI]:
+			var frame := Transform3D(Basis(Vector3.UP,angle+PI/2+turn),Vector3(sin(angle),0,cos(angle))*RING)
+			_add(RAMP,frame*Transform3D(Basis.IDENTITY,Vector3(0,0,ROLLER/2)),Vector2(7,ROLLER/2),ROLLER_HEIGHT,0,Color("d8432f") if i%2 else Color("f0a41c"))
 
 func _flat(owner_stand:int, x:float, z:float, half_x:float, half_z:float, y:float):
 	_add(FLAT,stand(owner_stand)*Transform3D(Basis.IDENTITY,Vector3(x,0,z)),Vector2(half_x,half_z),y,y,STANDS[owner_stand].hue)
@@ -202,30 +236,108 @@ func _ride(owner_stand:int, points:Array):
 	for p in points: out.append(stand(owner_stand)*p)
 	rides.append(out)
 
-# A run to the ground from an edge. side: +1 or -1 to leave along x. Each leg
-# is a length and a signed radius, with 0 for a straight.
-func _run(kind:int, owner_stand:int, edge:Vector2, side:int, half:float, high:float, legs:Array):
-	var cursor := stand(owner_stand)*Transform3D(Basis(Vector3.UP,side*PI/2),Vector3(edge.x,0,edge.y))
+# Pose on a stand's edge, facing out. turn: quarter turns from +z toward +x.
+static func edge(owner_stand:int, at:Vector2, turn:int) -> Vector3:
+	var frame := stand(owner_stand)
+	return Route.pose(frame*Vector3(at.x,0,at.y),frame.basis*Basis(Vector3.UP,turn*PI/2).z)
+
+# From a stand to the ring road, joining it at an angle round the park.
+# way: 1 to join anticlockwise, -1 clockwise.
+func _spoke(kind:int, owner_stand:int, at:Vector2, turn:int, angle:float, way:int, radius:float):
+	var foot := Vector3(sin(angle),cos(angle),0)*(RING-RING_HALF-10)
+	foot.z = angle+way*(PI/2-0.3)
+	var from := edge(owner_stand,at,turn)
+	_run(kind,from,_smooth(from,foot,radius),9.0 if kind==RIDGE else 8.5,TOPS[owner_stand],0,STANDS[owner_stand].hue)
+
+func _link(a:int, at_a:Vector2, turn_a:int, b:int, at_b:Vector2, turn_b:int, radius:float):
+	var from := edge(a,at_a,turn_a)
+	var to := edge(b,at_b,turn_b)
+	to.z += PI
+	_run(CHUTE,from,_smooth(from,to,radius),8.5,TOPS[a],TOPS[b],STANDS[a].hue)
+
+# Turn, straight, turn, with room at each end to take shape.
+static func _smooth(from:Vector3, to:Vector3, radius:float) -> Array:
+	const LEAD := 10.0
+	var out := [[LEAD,0.0]]
+	out.append_array(Route.options(Route.step(from,LEAD,0),Route.step(to,-LEAD,0),radius,radius)[0].legs)
+	out.append([LEAD,0.0])
+	var turn := 0.0
+	for leg in out: turn += leg[0]/absf(leg[1]) if leg[1] else 0.0
+	if turn>4: push_warning("A run loops round to reach ",to)
+	return out
+
+func _run(kind:int, from:Vector3, legs:Array, half:float, high:float, low:float, hue:Color):
 	var whole := 0.0
 	for leg in legs: whole += leg[0]
+	# The taller end gets more of the length to come down in.
+	var dip := whole*(high+8)/(high+low+16) if low>0 else 0.0
+	var here := from
 	var gone := 0.0
-	var line := PackedVector3Array([cursor*Vector3(0,high,-8)])
+	var top := Route.step(from,-8,0)
+	var line := PackedVector3Array([Vector3(top.x,high,top.y)])
+	if kind==RIDGE: ridges.append([])
 	for leg in legs:
 		var length:float = leg[0]
-		var piece := _add(kind,cursor*_leg(length/2,leg[1]),Vector2(half,length/2),high,0,STANDS[owner_stand].hue,leg[1],gone,whole)
+		var middle := Route.step(here,length/2,leg[1])
+		var piece := _add(kind,Transform3D(Basis(Vector3.UP,middle.z),Vector3(middle.x,0,middle.y)),Vector2(half,length/2),high,low,hue,leg[1],gone,whole,dip)
+		if kind==RIDGE: ridges[-1].append(piece)
 		var cuts := ceili(length/6)
 		for i in cuts: line.append(piece.surface(0,length*(float(i)/cuts-0.5)))
-		cursor *= _leg(length,leg[1])
+		here = Route.step(here,length,leg[1])
 		gone += length
-	line.append(cursor.origin)
+	line.append(Vector3(here.x,low,here.y))
+	if low>0:
+		var end := Route.step(here,8,0)
+		line.append(Vector3(end.x,low,end.y))
 	(rides if kind==CHUTE else crests).append(line)
 
-static func _leg(length:float, bend:float) -> Transform3D:
-	if bend==0: return Transform3D(Basis.IDENTITY,Vector3(0,0,length))
-	var turn := length/bend
-	return Transform3D(Basis(Vector3.UP,turn),Vector3(bend-bend*cos(turn),0,bend*sin(turn)))
+# Every line meant to be ridden, for tests/flow.gd.
+func courses() -> Array:
+	var out := []
+	for ride in rides:
+		# A link between stands can be joined and left where it touches down.
+		var cut := -1
+		for k in range(4,ride.size()-4):
+			if ride[k].y<0.1 and cut<0: cut = k+1
+		if cut<0: out.append({"name":_place(ride[0])+" to "+_place(ride[-1]),"points":ride,"both":true})
+		else:
+			out.append({"name":_place(ride[0])+" to crossing "+_place(ride[cut]),"points":ride.slice(0,cut+1),"both":true})
+			out.append({"name":_place(ride[-1])+" to crossing "+_place(ride[cut])+" (far)","points":ride.slice(cut),"both":true})
+	for i in ridges.size():
+		for side in [-1,1]:
+			var points := PackedVector3Array()
+			for piece in ridges[i]:
+				var cuts := ceili(piece.half.y/2)
+				for k in cuts:
+					var z:float = piece.half.y*(2.0*k/cuts-1)
+					var gone:float = piece.start+z+piece.half.y
+					if piece.whole-gone<FADE: break
+					points.append(piece.surface(side*4*smoothstep(0,FADE,gone),z))
+			out.append({"name":"ridge %d %s face" % [i,"left" if side>0 else "right"],"points":points})
+	# The ring road, cut at each hilltop and before each jump.
+	for n in KICKERS*2:
+		var i := floori(n/2.0)
+		var cuts := [0.56,0.93] if n%2==0 else [0.93,1.56]
+		var ring := PackedVector3Array()
+		for k in 41:
+			var angle:float = KICKER_START+TAU*(i+cuts[0]+(cuts[1]-cuts[0])*k/40.0)/KICKERS
+			var at := Vector3(sin(angle),0,cos(angle))*RING
+			ring.append(at+Vector3.UP*height(at))
+		out.append({"name":"ring %d" % n,"points":ring,"both":true})
+	var number := 0
+	for frame in kicker_frames().slice(KICKERS*2):
+		out.append({"name":"jump ramp %d" % number,"points":PackedVector3Array([frame*Vector3(0,0,8),frame.origin,frame*Vector3(0,KICK_HEIGHT,-KICK_LENGTH-1)]),"flies":true})
+		number += 1
+	return out
 
-func _add(kind:int, frame:Transform3D, half:Vector2, high:float, low:float, hue:Color, bend:=0.0, start:=0.0, whole:=0.0) -> Piece:
+func _place(at:Vector3) -> String:
+	const NAMES := ["Big Top","Big Wheel","Coaster","Helter Skelter","East Block","South Block"]
+	if at.y>4:
+		for i in STANDS.size():
+			if at.distance_to(STANDS[i].at+Vector3.UP*at.y)<75: return NAMES[i]
+	return "%d,%d" % [roundi(at.x),roundi(at.z)]
+
+func _add(kind:int, frame:Transform3D, half:Vector2, high:float, low:float, hue:Color, bend:=0.0, start:=0.0, whole:=0.0, dip:=0.0) -> Piece:
 	var piece := Piece.new()
 	piece.kind = kind
 	piece.frame = frame
@@ -236,6 +348,7 @@ func _add(kind:int, frame:Transform3D, half:Vector2, high:float, low:float, hue:
 	piece.hue = hue
 	piece.bend = bend
 	piece.start = start
+	piece.dip = dip
 	piece.whole = whole if whole>0 else half.y*2
 	# Bucket every cell the footprint could touch.
 	var reach := half.x+half.y+CELL
