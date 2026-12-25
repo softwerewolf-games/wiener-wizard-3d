@@ -49,7 +49,7 @@ func _patch(piece, x0:float, x1:float, z0:float, z1:float, layer:int, turn:=fals
 	var corners := []
 	var uv := []
 	for c in [[x0,z1],[x1,z1],[x1,z0],[x0,z0]]:
-		corners.append(Vector3(c[0],piece.top(c[1]),c[1]))
+		corners.append(Vector3(c[0],piece.high,c[1]))
 		uv.append(Vector2(c[1],c[0]) if turn else Vector2(c[0],c[1]))
 	_face(corners,uv,layer,piece.hue)
 
@@ -58,24 +58,60 @@ func _top(piece):
 	var z:float = piece.half.y
 	if piece.kind==Grounds.FLAT:
 		_patch(piece,-x+EDGE,x-EDGE,-z+EDGE,z-EDGE,Tiles.PAVE)
-		_patch(piece,-x,x,-z,-z+EDGE,Tiles.STRIPE)
-		_patch(piece,-x,x,z-EDGE,z,Tiles.STRIPE)
-	else:
-		_patch(piece,-x+EDGE,x-EDGE,-z,z,Tiles.PLANK)
-	var inset := EDGE if piece.kind==Grounds.FLAT else 0.0
-	_patch(piece,-x,-x+EDGE,-z+inset,z-inset,Tiles.STRIPE,true)
-	_patch(piece,x-EDGE,x,-z+inset,z-inset,Tiles.STRIPE,true)
+		for side in [-1,1]:
+			_patch(piece,-x,x,minf(side*z,side*(z-EDGE)),maxf(side*z,side*(z-EDGE)),Tiles.STRIPE)
+			_patch(piece,minf(side*x,side*(x-EDGE)),maxf(side*x,side*(x-EDGE)),-z+EDGE,z-EDGE,Tiles.STRIPE,true)
+		return
+	# Planks to walk on, painted boards to surf on.
+	var bands := [[-x,-x+EDGE,Tiles.STRIPE],[x-EDGE,x,Tiles.STRIPE]]
+	if piece.kind==Grounds.CHUTE:
+		var flat:float = Grounds.CHUTE_FLOOR
+		bands += [[-x+EDGE,-flat,Tiles.BOARD],[-flat,flat,Tiles.PLANK],[flat,x-EDGE,Tiles.BOARD]]
+	else: bands.append([-x+EDGE,x-EDGE,Tiles.BOARD if piece.kind==Grounds.RIDGE else Tiles.PLANK])
+	for band in bands: _strip(piece,band[0],band[1],band[2])
+
+# A smooth-shaded sheet between two lines along the piece.
+func _strip(piece, x0:float, x1:float, layer:int):
+	var ribs := []
+	for x in piece.ribs():
+		if x>x0-0.001 and x<x1+0.001: ribs.append(x)
+	var stations:PackedFloat32Array = piece.stations()
+	var first := points.size()
+	for z in stations:
+		for x in ribs:
+			var along:float = z+piece.half.y+piece.start
+			points.append(piece.surface(x,z))
+			normals.append(piece.normal(x,z))
+			colors.append(piece.hue)
+			uvs.append((Vector2(x,along) if layer==Tiles.PLANK else Vector2(along,x))/8.0)
+			layers.append(Vector2(layer,0))
+	var wide := ribs.size()
+	for k in stations.size()-1:
+		for i in wide-1:
+			var a:int = first+(k+1)*wide+i
+			var d:int = first+k*wide+i
+			indices.append_array(PackedInt32Array([a,d+1,a+1,a,d,d+1]))
 
 func _sides(piece):
 	var x:float = piece.half.x
 	var z:float = piece.half.y
-	for wall in [[Vector2(-x,z),Vector2(x,z)],[Vector2(x,z),Vector2(x,-z)],[Vector2(x,-z),Vector2(-x,-z)],[Vector2(-x,-z),Vector2(-x,z)]]:
-		var a:Vector2 = wall[0]
-		var b:Vector2 = wall[1]
-		var high_a:float = piece.top(a.y)
-		var high_b:float = piece.top(b.y)
-		if high_a+high_b<0.01: continue
-		var length := a.distance_to(b)
-		for part in [[0.0,0.0,maxf(0,high_a-BAND),maxf(0,high_b-BAND),Tiles.BOARD],[maxf(0,high_a-BAND),maxf(0,high_b-BAND),high_a,high_b,Tiles.STRIPE]]:
-			_face([Vector3(a.x,part[0],a.y),Vector3(b.x,part[1],b.y),Vector3(b.x,part[3],b.y),Vector3(a.x,part[2],a.y)],
-				[Vector2(0,part[0]),Vector2(length,part[1]),Vector2(length,part[3]),Vector2(0,part[2])],part[4],piece.hue)
+	var stations:PackedFloat32Array = piece.stations() if piece.kind!=Grounds.FLAT else PackedFloat32Array([-z,z])
+	for k in stations.size()-1:
+		_wall(piece,Vector2(-x,stations[k]),Vector2(-x,stations[k+1]))
+		_wall(piece,Vector2(x,stations[k+1]),Vector2(x,stations[k]))
+	if piece.kind==Grounds.CHUTE or piece.kind==Grounds.RIDGE: return
+	_wall(piece,Vector2(-x,z),Vector2(x,z))
+	_wall(piece,Vector2(x,-z),Vector2(-x,-z))
+
+func _wall(piece, a:Vector2, b:Vector2):
+	var high_a:float = maxf(0,piece.top(a.x,a.y))
+	var high_b:float = maxf(0,piece.top(b.x,b.y))
+	if high_a+high_b<0.01: return
+	var u:float = a.y+piece.start+piece.half.y
+	var v:float = b.y+piece.start+piece.half.y
+	if a.y==b.y:
+		u = 0
+		v = a.distance_to(b)
+	for part in [[0.0,0.0,maxf(0,high_a-BAND),maxf(0,high_b-BAND),Tiles.BOARD],[maxf(0,high_a-BAND),maxf(0,high_b-BAND),high_a,high_b,Tiles.STRIPE]]:
+		_face([piece.spot(a.x,a.y,part[0]),piece.spot(b.x,b.y,part[1]),piece.spot(b.x,b.y,part[3]),piece.spot(a.x,a.y,part[2])],
+			[Vector2(u,part[0]),Vector2(v,part[1]),Vector2(v,part[3]),Vector2(u,part[2])],part[4],piece.hue)

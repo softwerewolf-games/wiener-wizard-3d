@@ -1,5 +1,25 @@
 # Wiener Wizard 3D
 
+## Routes round the whole park, December 25
+
+`tests/flow.gd` measures flow. Production wizards hold slide, never jump or dash, and ride from the end of every run into each run nearby, at every speed they arrive with. It reports the runs you can keep leaving and coming back to, how much of the park they pass, and where each failed hand-off broke. It then finds one long ride and repeats it without a pause. Scored the same way, the old layout linked 2 of 78 runs and passed 4% of the park. This one links 77 of 77 and passes 87%, and one unbroken ride of 428 seconds takes in 73 of them at 38 m/s on average.
+
+Banked chutes now join each stand to the next, touching the ground halfway. Every stand also has a chute or a ridge to the ring road. The ring road has hills, and its jump ramps stand back to back, so it runs both ways. `arena/route.gd` lays each run as a turn, a straight and a turn, so it leaves and arrives in line. The stands are lower, 24, 20, 15 and 15 metres instead of 32, 24, 16 and 16, because a slide from the ring road could not climb the old ones.
+
+Climbing now takes 0.9 of gravity from a slide where it took 1.65. Going down still adds 1.65. Jump ramps bring a slide up to 42 m/s, were 30, and throw it lower.
+
+Median 800p frame p95 of three runs per side on an Apple M5 Ultra: movement 2.605 → 2.650 ms, horde 4.139 → 4.264 ms, squad 6.566 → 6.794 ms. Budgets pass. The movement primitive gate fails, 99.6k → 110.9k, 1.4 points over its 10% limit, because the park has more ramps. Handheld and Windows hardware are untested.
+
+## Curved runs and surfing, December 24
+
+The side terraces and stepping stones are gone. Long runs swept along straights and circular arcs replace them, and every ramp now has a rounded brow and foot. A chute has a plank floor and sides that curl up, so it carries a slide round its bend. A surf ridge falls away at 53 degrees on both sides, too steep to walk. `Piece` in `arena/grounds.gd` gives the exact height of each shape, and collision, mesh, enemies and spells all read it. Two chutes leave the Big Top, two ridges leave the Big Wheel, and a 214 metre ridge winds from the Big Top toward the Big Wheel.
+
+Holding slide now grips slopes up to 68 degrees, including on landing. A fall onto a slope becomes speed along it. Sliding off a lip keeps the angle of the surface, where it used to go level. Rounded brows still hold a slide. The wizard leans square to the slope. The controls and packets are unchanged.
+
+Jumping within 0.18 seconds of hitting a wall kicks off it with the speed from before the hit. A press up to 0.1 seconds early waits for the wall and does not spend the double jump. Each spot works once until landing.
+
+`arena/ink.gdshader` compares angles instead of depth slopes, so the facets of a curve seen edge on no longer draw as corners. Stands are separate meshes, so those out of view are skipped.
+
 ## Shadow cut while sliding, December 24
 
 The sun used two shadow zones that met about 7.6 metres from the camera. Tall stands behind the camera could drop out of the near zone, which cut their shadow along a straight line near the bottom of the screen. The sun now uses one zone. Ray casts towards the sun from 22,550 visible points disagreed with the picture at 144 points before and 25 after, the rest being shadow edges. Close shadows are slightly softer.

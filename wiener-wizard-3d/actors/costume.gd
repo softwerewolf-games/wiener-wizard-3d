@@ -46,13 +46,10 @@ func dress(index: int) -> void:
 	_index = index
 	_rig = Rig.new(_model)
 
-func cast() -> void:
-	_rig.cast()
-
 func animate(dt: float, facing: float, down: bool, velocity := Vector3.ZERO, grounded := true, sliding := false) -> void:
 	_rig.step(dt,facing,velocity,grounded,sliding,down)
-	rotation.y = facing
-	rotation.z = PI * 0.5 if down else 0.0
+	# Every axis, or a lean added afterwards would build up.
+	rotation = Vector3(0, facing, PI * 0.5 if down else 0.0)
 	position.y = _fallen if down else _standing
 	if hurt > 0.0:
 		hurt = move_toward(hurt, 0.0, dt * 4.8)

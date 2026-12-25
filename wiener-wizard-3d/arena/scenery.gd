@@ -180,7 +180,7 @@ func _coaster():
 		if i%3: continue
 		# Timber trestles never stand on a ramp.
 		var foot := _ground(a)
-		if _on_ramp(a): continue
+		if _on_ramp(a) or not _clear_of_interactables(foot, 3.0): continue
 		for s in [-1,1]:
 			art.pipe(foot+side*s*2.4-U,a+side*s*0.9-U*0.2,0.24,WOOD,4)
 			_post(foot+side*s*2.2-U,0.3,5)
@@ -200,23 +200,27 @@ func _coaster():
 func _on_ramp(at:Vector3) -> bool:
 	for piece in park.grounds.pieces:
 		if piece.kind==Grounds.FLAT: continue
-		var p:Vector3 = piece.inverse*at
-		if absf(p.x)<piece.half.x+3.5 and absf(p.z)<piece.half.y+9: return true
+		var p:Vector2 = piece.locate(at)
+		if absf(p.x)<piece.half.x+3.5 and absf(p.y)<piece.half.y+9: return true
 	return false
 
 # Open floor: clear of pieces, launchers, stations, paths and jump run-ups.
-func _open(p:Vector3, margin:float) -> bool:
+func _clear_of_interactables(p:Vector3, margin:float) -> bool:
 	for pad in park.pads:
 		if Vector2(p.x-pad.x,p.z-pad.z).length()<margin+2: return false
 	for striker in park.strikers:
-		if p.distance_to(striker[0])<margin+6: return false
+		if Vector2(p.x-striker[0].x,p.z-striker[0].z).length()<margin+6: return false
 	for st in park.grounds.stations:
 		if Vector2(p.x-st.pos.x,p.z-st.pos.z).length()<margin+7: return false
+	return true
+
+func _open(p:Vector3, margin:float) -> bool:
+	if not _clear_of_interactables(p, margin): return false
 	for frame in park.jump_frames:
 		var local:Vector3 = frame.affine_inverse()*p
 		if absf(local.x)<8+margin and local.z<16 and local.z>-70: return false
 	# Leave room to run out at the foot of every ramp.
-	for ride in park.grounds.rides:
+	for ride in park.grounds.rides+park.grounds.crests:
 		var foot:Vector3 = ride[-1]
 		var away:Vector3 = foot-ride[-2]
 		away.y = 0
@@ -258,7 +262,7 @@ func _midway():
 			var before := Vector3.INF
 			for i in gaps+1:
 				var z:float = lerpf(-piece.half.y+0.6,piece.half.y-0.6,float(i)/gaps)
-				var p:Vector3 = piece.frame*Vector3(side*(piece.half.x-0.45),piece.top(z),z)
+				var p:Vector3 = piece.surface(side*(piece.half.x-0.45),z)
 				art.pipe(p-U*0.3,p+U*5.4,0.13,INK,4)
 				art.oval(p+U*5.7,Vector3.ONE*0.42,Color("ffe04a"),5,3)
 				if before!=Vector3.INF: _bunting(before+U*5.3,p+U*5.3)

@@ -8,25 +8,23 @@ const Dog = preload("res://actors/costume.gd")
 const DT := 1.0/60
 const RUN := Vector3(0,0,-11.5)
 const COLUMNS := 6
-# label, velocity, grounded, sliding, cast interval, down, camera yaw
+# label, velocity, grounded, sliding, down, camera yaw
 const ROWS = [
-	["idle",Vector3.ZERO,true,false,0,false,200],
-	["walk front",RUN,true,false,0,false,205],
-	["walk side",RUN,true,false,0,false,90],
-	["strafe behind",Vector3(11.5,0,0),true,false,0,false,20],
-	["idle behind",Vector3.ZERO,true,false,0,false,0],
-	["run behind",RUN,true,false,0,false,-25],
-	["slide behind",RUN,true,true,0,false,10],
-	["slide side",RUN,true,true,0,false,90],
-	["slide front",RUN,true,true,0,false,215],
-	["cast side",Vector3.ZERO,true,false,40,false,120],
-	["cast run behind",RUN,true,false,20,false,15],
-	["air",Vector3(0,4,-8),false,false,0,false,215],
-	["down",Vector3.ZERO,true,false,0,true,215],
+	["idle",Vector3.ZERO,true,false,false,200],
+	["walk front",RUN,true,false,false,205],
+	["walk side",RUN,true,false,false,90],
+	["strafe behind",Vector3(11.5,0,0),true,false,false,20],
+	["idle behind",Vector3.ZERO,true,false,false,0],
+	["run behind",RUN,true,false,false,-25],
+	["slide behind",RUN,true,true,false,10],
+	["slide side",RUN,true,true,false,90],
+	["slide front",RUN,true,true,false,215],
+	["air",Vector3(0,4,-8),false,false,false,215],
+	["down",Vector3.ZERO,true,false,true,215],
 ]
 
 # One frame of each per wizard, for --all.
-const LINEUP = ["walk front","idle behind","run behind","slide behind","slide side","slide front","air","cast side"]
+const LINEUP = ["walk front","idle behind","run behind","slide behind","slide side","slide front","air"]
 
 func _initialize(): call_deferred("_render")
 
@@ -71,17 +69,15 @@ func _render():
 	for who in heroes:
 		for r in rows.size():
 			var row = rows[r]
-			cam.position = Vector3(0,2.5 if "behind" in row[0] else 1.7,4.6).rotated(Vector3.UP,deg_to_rad(row[6]))
+			cam.position = Vector3(0,2.5 if "behind" in row[0] else 1.7,4.6).rotated(Vector3.UP,deg_to_rad(row[5]))
 			cam.look_at(Vector3(0,0.95,0))
 			var dog = Dog.new()
 			view.add_child(dog)
 			dog.build(Color.WHITE,shape)
 			dog.dress(who)
 			var spacing := 24 if "idle" in row[0] else 4
-			if row[4]: spacing = 4
 			for f in 30+spacing*(columns-1)+1:
-				if row[4] and f>=28 and (f-28)%int(row[4])==0: dog.cast()
-				dog.animate(DT,0,row[5],row[1],row[2],row[3])
+				dog.animate(DT,0,row[4],row[1],row[2],row[3])
 				if f>=30 and (f-30)%spacing==0:
 					await process_frame
 					await RenderingServer.frame_post_draw

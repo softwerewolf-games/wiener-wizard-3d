@@ -57,6 +57,7 @@ func _start() -> void:
 		return
 	_box(Vector3(0,-0.5,0),Vector3(30,1,120))
 	_box(Vector3(0,4,2.7),Vector3(5,8,0.5))
+	_box(Vector3(0,20,50),Vector3(40,60,1))
 	_box(Vector3(26,3,0),Vector3(20,1,10),-0.36)
 	mode = "menu"
 	var preview = PLAYER.new()
@@ -115,11 +116,6 @@ func _rig_checks() -> void:
 	play.call(30,Vector3(11.5,0,0),true,true)
 	_test(rig.state=="slide" and absf(angle_difference(dog._model.rotation.y,PI/2))<0.05,"slides bottom first")
 	_test(absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1,"slide folds body and bun 45 degrees")
-	dog.cast()
-	play.call(9,Vector3(11.5,0,0),true,true)
-	_test(rad_to_deg(turn.call("recoil").get_angle())>8 and rig.state=="slide" and absf(fold.call()-45)<4,"casting layers over the slide")
-	play.call(60,Vector3(11.5,0,0),true,true)
-	_test(turn.call("recoil").get_angle()<0.02,"cast settles")
 	play.call(3,Vector3(0,3,0),false,false)
 	_test(rig.state=="ground","brief floor loss does not flicker")
 	play.call(6,Vector3(0,3,0),false,false)
@@ -127,10 +123,7 @@ func _rig_checks() -> void:
 	for i in range(1,PLAYER.COSTUME.Progress.HEROES.size()):
 		dog.dress(i)
 		play.call(30,Vector3(0,0,-11.5),true,true)
-		var bent = absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1
-		dog.cast()
-		play.call(9,Vector3(0,0,-11.5),true,true)
-		_test(bent and rad_to_deg(turn.call("recoil").get_angle())>8,"%s folds and casts" % PLAYER.COSTUME.Progress.HEROES[i][0])
+		_test(absf(fold.call()-45)<4 and turn.call("chest").angle_to(turn.call("bun_top"))<0.1,"%s folds" % PLAYER.COSTUME.Progress.HEROES[i][0])
 	dog.free()
 	# Remote wizards on a client never run collision.
 	mode = "playing"
@@ -276,11 +269,69 @@ func _physics_process(dt: float) -> bool:
 		_test(player.velocity.length() <= 62.01, "slide speed capped")
 	if tick == 342:
 		_test(not player.sliding and is_equal_approx(player.floor_snap_length, 0.38), "release restores walking snap")
+		_wall_jumps(dt)
+		_leaning(dt)
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
 	player.simulate(dt, cmd)
 	return false
+
+# Throw the wizard at a wall whose face is at z = 49.5 and jump at one tick.
+func _throw(dt: float, from: Vector3, speed: Vector3, press: Array, ticks: int, stick := Vector2.ZERO, slide := false) -> void:
+	player.position = from
+	player.velocity = Vector3.ZERO
+	# Settle on the ground, or clear the last flight, before the throw.
+	for i in 40: player.simulate(dt, {"move": Vector2.ZERO, "aim": Vector3.BACK, "jump": false, "dash": false, "slide": false})
+	player.position = from
+	player.velocity = speed
+	player._air_jump = 1
+	player._wall_time = 0.0
+	player._kick_at = Vector3.INF
+	for i in ticks: player.simulate(dt, {"move": stick, "aim": Vector3.BACK, "jump": i in press, "dash": false, "slide": slide})
+
+class Slope:
+	func ground_height(_at: Vector3) -> float: return 0.0
+	func ground_normal(_at: Vector3) -> Vector3: return Vector3(0.6,0.8,0)
+
+func _leaning(dt: float) -> void:
+	park = Slope.new()
+	var tilt = func(): return rad_to_deg(player._costume.basis.y.angle_to(Vector3.UP))
+	var steady := true
+	for heading in [0.0,1.5,3.0]:
+		player.yaw = heading
+		player.hold()
+		player.sliding = true
+		for i in 120: player._process(dt)
+		steady = steady and absf(tilt.call()-36.9)<1
+		player.sliding = false
+		for i in 60: player._process(dt)
+		steady = steady and tilt.call()<0.5
+	_test(steady,"slides lean with the slope, then stand up straight")
+	park = null
+
+func _wall_jumps(dt: float) -> void:
+	var speed := Vector3(10,0,25)
+	var level = func(): return Vector2(player.velocity.x,player.velocity.z)
+	# Contact comes on tick 12.
+	for press in [8,13,20]:
+		_throw(dt,Vector3(0,12,44),speed,[press],24)
+		_test(absf(level.call().length()-speed.length())<0.1 and player.velocity.z<-20 and player.velocity.x>9 and player._air_jump==1,"wall jump keeps %.1f m/s, pressed on tick %d" % [level.call().length(),press])
+	_throw(dt,Vector3(0,12,44),speed,[30],32,Vector2.UP)
+	_test(player.velocity.z<0 and level.call().length()<13 and player._air_jump==1,"a late wall jump leaves at running pace")
+	_throw(dt,Vector3(0,12,44),speed,[13],30,Vector2.UP)
+	_test(level.call().length()>26 and player.velocity.z<-20,"holding forward does not cancel the kick")
+	_throw(dt,Vector3(0,12,49),Vector3(0,0,5),[2],3)
+	var first_kick: float = player.velocity.y
+	player.position = Vector3(0,12,49)
+	player.velocity = Vector3(0,0,5)
+	player._kick_time = 0.0
+	for i in 4: player.simulate(dt, {"move": Vector2.ZERO, "aim": Vector3.BACK, "jump": i==2, "dash": false, "slide": false})
+	_test(first_kick>9 and player._air_jump==0,"the same spot kicks once")
+	_throw(dt,Vector3(0,0.01,40),Vector3(0,0,30),[20],24,Vector2.ZERO,true)
+	_test(player.velocity.z<-26 and player.velocity.y>8,"sliding into a wall can be jumped out of")
+	_throw(dt,Vector3(0,0.01,47),Vector3.ZERO,[25],27,Vector2.UP)
+	_test(player.velocity.y>9 and player.velocity.z>-1,"walking up to a wall jumps normally")
 
 func _portrait() -> void:
 	mode = "menu"

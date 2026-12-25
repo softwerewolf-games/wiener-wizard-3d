@@ -36,12 +36,22 @@ func _run():
 	_placement()
 	await _drive()
 	await _procedural_seeds()
+	await _tricks()
 	print("Arena errors ",errors)
 	quit(1 if errors else 0)
 
 func _surface():
 	var steepest := 0.0
-	for piece in scene.grounds.pieces: steepest = maxf(steepest,(piece.high-piece.low)/(piece.half.y*2))
+	var face := 90.0
+	for piece in scene.grounds.pieces:
+		if piece.kind==Grounds.RIDGE:
+			var gone:float = piece.start+6
+			if gone>Grounds.FADE and piece.whole-gone>Grounds.FADE: face = minf(face,rad_to_deg(piece.normal(piece.half.x-2,-piece.half.y+6).angle_to(Vector3.UP)))
+			continue
+		var across := [0.0,Grounds.CHUTE_FLOOR] if piece.kind==Grounds.CHUTE else [0.0]
+		for z in piece.stations():
+			for x in across: steepest = maxf(steepest,tan(piece.normal(x,z*0.999).angle_to(Vector3.UP)))
+	_test(face>52 and face<66,"surf ridges too steep to walk, slide still grips, %.1f degrees" % face)
 	_test(rad_to_deg(atan(steepest))<45,"every ramp walkable, steepest %.1f degrees" % rad_to_deg(atan(steepest)))
 	# Slabs and ramps must match what enemies and spells sample. Tents and
 	# stalls share the body, so skip hits on anything after the land.
@@ -69,15 +79,28 @@ func _surface():
 			if miss>0.05: print("Height mismatch ",miss," at ",hit.position)
 			error = maxf(error,miss)
 	_test(error<0.05 and raised>2000,"sampled heights match collision, worst %.3f m of %d, %d raised" % [error,hits,raised])
-	# The jump ramps, run-outs and stands must not run into one another.
-	for frame in scene.jump_frames:
+	# The jump ramps, run-outs and stands must not run into one another. Those on
+	# the ring road stand back to back.
+	for i in scene.jump_frames.size():
+		var frame:Transform3D = scene.jump_frames[i]
+		var ends := Grounds.KICK_LENGTH*(2 if i<Grounds.KICKERS*2 else 1)
 		var clear := true
 		for side in [-5,0,5]:
 			for along in range(-14,60,4):
-				if along>=0 and along<=Grounds.KICK_LENGTH: continue
+				if along>=0 and along<=ends: continue
 				clear = clear and scene.ground_height(frame*Vector3(side,0,-along))<0.01
 		_test(clear,"jump ramp at %s has a clear run" % frame.origin.round())
-	for ride in scene.grounds.rides:
+	var crowded := 0
+	for piece in scene.grounds.pieces:
+		if piece.kind!=Grounds.CHUTE and piece.kind!=Grounds.RIDGE: continue
+		for z in piece.stations():
+			for x in [-piece.half.x,piece.half.x]:
+				var p:Vector3 = piece.surface(x,z)
+				if Vector2(p.x,p.z).length()<=Grounds.RING-Grounds.KICK_HALF: continue
+				if crowded==0: print("Run on the ring road at ",p.round())
+				crowded += 1
+	_test(crowded==0,"long runs stay off the ring road")
+	for ride in scene.grounds.rides+scene.grounds.crests:
 		var foot:Vector3 = ride[-1]
 		if foot.y>1: continue
 		var away := (foot-ride[-2])*Vector3(1,0,1)
@@ -93,7 +116,9 @@ func _blocked(p:Vector3) -> bool:
 	query.shape = shape
 	query.collision_mask = 1
 	query.transform.origin = Vector3(p.x,scene.ground_height(p)+1.5,p.z)
-	return not scene.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+	var hits := scene.get_world_3d().direct_space_state.intersect_shape(query,1)
+	if not hits.is_empty(): print("Obstruction ",p," ",hits[0].collider," ",hits[0].shape)
+	return not hits.is_empty()
 
 func _placement():
 	var report:Dictionary = scene.grounds.validate()
@@ -104,7 +129,7 @@ func _placement():
 		if _blocked(st.pos): clear = false
 		if st.kind == Grounds.STATION_RELIC:
 			relics += 1
-			clear = clear and scene.ground_height(st.pos)>15
+			clear = clear and scene.ground_height(st.pos)>14
 	for p in scene.pads: clear = clear and not _blocked(p)
 	for p in scene.strikers: clear = clear and not _blocked(p[0])
 	_test(clear and relics==3,"chests/stations on valid surfaces, launchers unobstructed (%d stations)" % scene.grounds.stations.size())
@@ -147,6 +172,19 @@ func _drive():
 		rider.line = line
 		rider.long = ride.size()>3
 		riders.append(rider)
+	# One surfer steers along each face. A second lets go of the controls.
+	var surfers := []
+	for crest in scene.grounds.crests:
+		for side in [-1,1]:
+			for steers in [true,false]:
+				var s := _wizard(crest[0],(crest[1]-crest[0]).normalized()*14)
+				s.crest = crest
+				s.side = side
+				s.steers = steers
+				s.near = 0
+				s.drift = 0.0
+				s.off = false
+				surfers.append(s)
 	var jumpers := []
 	for frame in scene.jump_frames:
 		var forward:Vector3 = -frame.basis.z
@@ -169,6 +207,7 @@ func _drive():
 	var began := Time.get_ticks_msec()
 	for tick in TICKS:
 		for r in riders: _ride(r,tick)
+		for s in surfers: _surf(s,tick)
 		for j in jumpers:
 			if not j.done: _move(j,j.forward,true)
 			var ahead:float = (j.p.position-j.from).dot(j.forward)
@@ -187,9 +226,14 @@ func _drive():
 		await physics_frame
 	_test(absf(spawn.p.position.y)<0.05 and spawn.p.is_on_floor(),"level spawn")
 	for r in riders:
-		var drop:float = r.line[0].y-r.line[-1].y
+		var low := INF
+		for p in r.line: low = minf(low,p.y)
+		var drop:float = r.line[0].y-low
 		_test(r.done and (r.long or r.stray<5) and r.fast>sqrt(drop)*5,"%s: %.0f m drop, %.1f s, top %.0f m/s, widest %.1f m" % ["wing line" if r.long else "ramp",drop,r.time/60.0,r.fast,r.stray])
-	for j in jumpers: _test(j.done and j.peak-j.from.y>10 and j.distance>25,"jump ramp: %.0f m up, %.0f m out" % [j.peak-j.from.y,j.get("distance",0.0)])
+	for s in surfers:
+		if s.steers: _test(s.done and not s.off and s.fast>28,"surf ridge held %.0f%% of the way in %.1f s, top %.0f m/s, widest %.1f m" % [100.0*s.near/(s.crest.size()-1),s.time/60.0,s.fast,s.drift])
+		else: _test(s.off,"letting go slips off the ridge after %.0f%%" % (100.0*s.near/(s.crest.size()-1)))
+	for j in jumpers: _test(j.done and j.peak-j.from.y>7 and j.distance>25,"jump ramp: %.0f m up, %.0f m out" % [j.peak-j.from.y,j.get("distance",0.0)])
 	for one in lobbed:
 		var miss := Vector2(one.p.position.x-one.to.x,one.p.position.z-one.to.z).length()
 		_test(one.done and miss<6 and one.p.position.y>scene.ground_height(one.to)-1,"high striker lands %.1f m from its hilltop mark" % miss)
@@ -198,7 +242,7 @@ func _drive():
 	_test(lowest>9,"Pad peak at least %.1f m" % lowest)
 	_test(edge>246 and edge<=Grounds.RADIUS,"fence holds at %.1f m" % edge)
 	print("Drive time (ms) ",Time.get_ticks_msec()-began)
-	for entry in riders + jumpers + lobbed + bounced + [spawn, outward]:
+	for entry in riders + surfers + jumpers + lobbed + bounced + [spawn, outward]:
 		entry.p.queue_free()
 
 func _procedural_seeds():
@@ -241,6 +285,56 @@ func _ride(r:Dictionary, tick:int):
 	var wish := Vector3(goal.x-p.position.x,0,goal.z-p.position.z).normalized()
 	# Slide wherever the route falls. Run up the climbs.
 	_move(r,wish,line[k+1].y<=line[k-1].y+0.05)
+
+# Drop onto a surf face with and without slide, then ride up a chute's wall.
+func _tricks():
+	var ridge:Grounds.Piece
+	var chute:Grounds.Piece
+	for piece in scene.grounds.pieces:
+		if piece.bend==0: continue
+		if piece.kind==Grounds.RIDGE and not ridge: ridge = piece
+		if piece.kind==Grounds.CHUTE and not chute: chute = piece
+	var drops := []
+	for i in 2:
+		var one := _wizard(ridge.surface(4,0))
+		one.p.position.y += 9
+		drops.append(one)
+	var up := _wizard(chute.surface(0,0),chute.normal(chute.half.x,0)*Vector3(-1,0,-1)*40)
+	var out:Vector3 = (up.p.velocity*Vector3(1,0,1)).normalized()
+	var rim := chute.surface(chute.half.x,0).y
+	var landed := [0.0,0.0]
+	for tick in 75:
+		for i in 2:
+			_move(drops[i],Vector3.ZERO,i==0)
+			if drops[i].p.is_on_floor() and landed[i]==0: landed[i] = Vector2(drops[i].p.velocity.x,drops[i].p.velocity.z).length()
+		if tick<45: _move(up,out,true)
+		await physics_frame
+	_test(landed[0]>12,"slide turns a 9 m fall into %.0f m/s along the face" % landed[0])
+	_test(up.peak>rim+3,"a chute wall launches %.1f m above its rim" % (up.peak-rim))
+
+# Aim down the ridge and lean up or down the face to stay beside the crest.
+func _surf(s:Dictionary, tick:int):
+	if s.done or s.off: return
+	var p = s.p
+	var crest:PackedVector3Array = s.crest
+	var here := Vector3(p.position.x,0,p.position.z)
+	while s.near<crest.size()-2 and here.distance_to(crest[s.near]*Vector3(1,0,1))>here.distance_to(crest[s.near+1]*Vector3(1,0,1)): s.near += 1
+	var way := ((crest[s.near+1]-crest[maxi(0,s.near-1)])*Vector3(1,0,1)).normalized()
+	var out:Vector3 = way.cross(Vector3.UP)*s.side
+	var from_crest := (here-crest[s.near]*Vector3(1,0,1)).dot(out)
+	s.drift = maxf(s.drift,absf(from_crest))
+	# The faces reach the ground before the crest does.
+	if crest[s.near].y<5:
+		s.done = true
+		s.time = tick
+		return
+	if s.near>3 and scene.ground_height(p.position)<0.05 and p.is_on_floor():
+		s.off = true
+		return
+	var goal := minf(4,s.near*1.0)
+	if s.steers or s.near<3: _move(s,(way+out*clampf((goal-from_crest)*0.25,-0.9,0.9)).normalized(),true)
+	else:
+		p.simulate(1.0/60,{"move":Vector2.ZERO,"aim":way,"jump":false,"dash":false,"slide":true})
 
 func _photos():
 	var cam := Camera3D.new()
