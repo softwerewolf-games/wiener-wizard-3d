@@ -8,6 +8,7 @@ var _fallen := 0.0
 var _index := -1
 var _model: Node3D
 var _paint: StandardMaterial3D
+var _base_color: Color
 var _accent: Color
 var _rig: Rig
 
@@ -34,6 +35,7 @@ func dress(index: int) -> void:
 		if material.albedo_texture:
 			if not _paint:
 				_paint = material.duplicate()
+				_base_color = _paint.albedo_color
 				_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 				_paint.emission_enabled = true
@@ -45,6 +47,10 @@ func dress(index: int) -> void:
 	_model.position.y = -bounds.get_center().y * _model.scale.y
 	_index = index
 	_rig = Rig.new(_model)
+
+func set_silhouette(enabled:bool) -> void:
+	# Keep the texture alpha and rig animation while hiding its colors.
+	_paint.albedo_color = Color.BLACK if enabled else _base_color
 
 func animate(dt: float, facing: float, down: bool, velocity := Vector3.ZERO, grounded := true, sliding := false) -> void:
 	_rig.step(dt,facing,velocity,grounded,sliding,down)

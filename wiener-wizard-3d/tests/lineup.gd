@@ -6,9 +6,11 @@ const Dog = preload("res://actors/costume.gd")
 func _initialize():
 	call_deferred("_render")
 
+var rows := ceili(P.HEROES.size()/5.0)
+
 func _render():
 	var view = SubViewport.new()
-	view.size = Vector2i(1500,340)
+	view.size = Vector2i(1500,340*rows)
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.msaa_3d = Viewport.MSAA_4X
@@ -16,7 +18,8 @@ func _render():
 	var cam = Camera3D.new()
 	view.add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 2.55
+	cam.size = 2.55*rows
+	cam.position.y = -1.275*(rows-1)
 	cam.position.z = 6
 	for i in P.HEROES.size():
 		var dog = Dog.new()
@@ -25,18 +28,18 @@ func _render():
 		dog.dress(i)
 		dog.animate(0.2,0,false)
 		dog.rotation.y = PI + 0.19
-		dog.position = Vector3((i%5-2)*2.25,0,0)
+		dog.position = Vector3((i%5-2)*2.25,-2.55*floori(i/5.0),0)
 	for frame in 4: await process_frame
 	await RenderingServer.frame_post_draw
 	var img = view.get_texture().get_image()
 	await _sheet(img)
-	img.resize(600,136,Image.INTERPOLATE_LANCZOS)
+	img.resize(600,136*rows,Image.INTERPOLATE_LANCZOS)
 	img.save_png("res://ui/dogs.png")
 	quit()
 
 func _sheet(img: Image):
 	var sheet = SubViewport.new()
-	sheet.size = Vector2i(1500,510)
+	sheet.size = Vector2i(1500,110+400*rows)
 	sheet.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(sheet)
 	var board = Control.new()
@@ -46,9 +49,9 @@ func _sheet(img: Image):
 		var font = ThemeDB.fallback_font
 		var gold = Color("ffcf54")
 		var paper = Color("fff4da")
-		board.draw_rect(Rect2(0,0,1500,510),Color("1d1631"))
+		board.draw_rect(Rect2(0,0,1500,110+400*rows),Color("1d1631"))
 		board.draw_string(font,Vector2(40,70),"WIENER WIZARD    /    THE ROSTER",0,-1,42,gold)
-		board.draw_string(font,Vector2(1060,67),"5 WIZARDS   •   STARTING SPELLS",2,400,21,paper)
+		board.draw_string(font,Vector2(1060,67),"%d WIZARDS   •   STARTING SPELLS"%P.HEROES.size(),2,400,21,paper)
 		for i in P.HEROES.size():
 			var row = P.HEROES[i]
 			var src = Vector2(i%5*300,floori(i/5.0)*340)

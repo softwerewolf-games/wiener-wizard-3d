@@ -35,7 +35,6 @@ func setup(owner_game):
 	board = Board.new()
 	config.load("user://display.cfg")
 	dark = config.get_value("display","dark",false)
-	board.scheme(dark)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -45,8 +44,6 @@ func setup(owner_game):
 	address.placeholder_text = "XXXX-XXXX-XXXXX"
 	address.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	address.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-	address.add_theme_color_override("font_color",board.ink)
-	address.add_theme_color_override("caret_color",board.ink)
 	address.add_theme_color_override("font_placeholder_color",Color("897c92"))
 	address.add_theme_font_override("font",board.BODY)
 	address.add_theme_font_size_override("font_size",23)
@@ -89,11 +86,26 @@ func _sync():
 	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
 		lan = _local_address()
 	section = state
+	_apply_scheme()
 	if state=="victory": play_sound("victory")
 	if state=="defeat": play_sound("down")
 	_open(state)
 
+func _apply_scheme():
+	board.scheme(dark)
+	address.add_theme_color_override("font_color",board.ink)
+	address.add_theme_color_override("caret_color",board.ink)
+
+func _preview_wizard(index:int):
+	preview = index if index<game.profile.HEROES.size() else game.profile.hero
+	if game.get("preview"):
+		game.preview.show_roster(preview,game.profile.valid(preview,game.profile.earned_mask()))
+
 func _open(next: String, initial := 0):
+	if next=="roster":
+		_preview_wizard(initial)
+	elif page=="roster" and game.get("preview"):
+		game.preview.show_crew(game.profile.hero)
 	page = next
 	board.layout_overlay()
 	pressed = -1
@@ -123,9 +135,14 @@ var pages := 1
 
 func _activate(action: String):
 	pressed = -1
+	if page=="roster" and action in ["prev","next"]:
+		_roster_page(-1 if action=="prev" else 1)
+		return
 	if action.begins_with("heat"):
 		var rung = action.right(1).to_int()
-		if rung<=game.profile.highest(): game.profile.heat = rung
+		if rung<=game.profile.highest():
+			game.profile.heat = rung
+			_highlight(game.profile.HEROES.size()+game.profile.HEATS.size())
 		else: game.toast("Win the previous heat to unlock this difficulty")
 		return
 	if action.begins_with("entry"):
@@ -135,11 +152,10 @@ func _activate(action: String):
 			if not profile.buy(index): game.toast("Max rank" if profile.ranks()[index]==5 else "Earn more tokens by finishing a run")
 			return
 		if page=="roster":
-			preview = index
+			_preview_wizard(index)
 			if not profile.valid(index,profile.earned_mask()): return
 			profile.hero = index
-			game.preview.hero = index
-			game.toast(profile.HEROES[index][0]+" selected")
+			_highlight(profile.HEROES.size()+profile.heat)
 		elif page=="grimoire":
 			var bit = 1 << index
 			if not (profile.unlocked(profile.earned_mask()) & bit): return
@@ -162,9 +178,7 @@ func _activate(action: String):
 		"settings": _open("settings")
 		"dark":
 			dark = not dark
-			board.scheme(dark)
-			address.add_theme_color_override("font_color",board.ink)
-			address.add_theme_color_override("caret_color",board.ink)
+			_apply_scheme()
 			config.set_value("display","dark",dark)
 			config.save("user://display.cfg")
 		"fullscreen":
@@ -179,10 +193,11 @@ func _activate(action: String):
 					if profile.count(profile.available())<=12: break
 					if profile.available() & (1<<i): profile.disabled |= 1<<i
 			profile.save()
-		"host","join","guide","quit","host_password": _open(action)
+		"coop","host","join","guide","quit","host_password": _open(action)
 		"back":
-			var home = {"roster":1,"grimoire":2,"records":2,"counter":3,"settings":4,"host":5,"join":6,"quit":7}
+			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
 			if page in home: _open("menu",home[page])
+			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
 			elif page=="guide": _open("settings" if section=="menu" else section,3 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
@@ -241,10 +256,46 @@ func _activate(action: String):
 func _highlight(index: int):
 	if index==focus or index<0: return
 	focus = index
+	if page=="roster": _preview_wizard(index)
 	play_sound("move")
+
+func _roster_page(direction:int):
+	var count:int = game.profile.HEROES.size()
+	var pages_count := ceili(float(count)/Board.PAGE_SIZE)
+	if pages_count<2: return
+	var current := floori(float(preview)/Board.PAGE_SIZE)
+	var first := posmod(current+direction,pages_count)*Board.PAGE_SIZE
+	_highlight(mini(first+preview%Board.PAGE_SIZE,count-1))
+
+static func _grid_step(index:int,count:int,direction:int,vertical:bool) -> int:
+	if not vertical: return posmod(index+direction,count)
+	var columns := Board.roster_columns(count)
+	var target := index+direction*columns
+	if target<0: return -1
+	if target>=count and index-index%columns+columns<count: return count-1
+	return mini(target,count)
+
+func _roster_step(direction:int,vertical:bool):
+	var first:int = game.profile.HEROES.size()
+	var heats:int = game.profile.HEATS.size()
+	var start := first+heats
+	var heat:int = first+game.profile.heat
+	if focus<first:
+		var target := _grid_step(focus,first,direction,vertical)
+		if target<0: _highlight(start)
+		elif target==first: _highlight(heat)
+		else: _highlight(target)
+	elif focus<start:
+		if vertical: _highlight(game.profile.hero if direction<0 else start)
+		else: _highlight(first+posmod(focus-first+direction,heats))
+	elif vertical: _highlight(heat if direction<0 else 0)
+	else: _highlight(start+1 if focus==start else start)
 
 func _step(direction: int,vertical: bool):
 	if board.actions.is_empty(): return
+	if page=="roster":
+		_roster_step(direction,vertical)
+		return
 	if keypad:
 		if vertical:
 			if focus<2: _highlight(30 if focus+direction<0 else focus+direction)
@@ -279,12 +330,15 @@ func _input(event):
 		return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		var hit:int = board.action_at(event.position/board.scale)
+		var pager:bool = page=="roster" and hit>=0 and board.actions[hit].action in ["prev","next"]
 		if event is InputEventMouseMotion:
-			if not pad or event.relative.length_squared()>0: _highlight(hit)
+			if not pager and (not pad or event.relative.length_squared()>0): _highlight(hit)
+		elif page=="roster" and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			_roster_page(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 		elif event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				pressed = hit
-				_highlight(hit)
+				if not pager: _highlight(hit)
 			elif hit>=0 and hit==pressed:
 				_activate(board.actions[hit].action)
 				get_viewport().set_input_as_handled()
@@ -305,7 +359,7 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
+		if page in ["coop","roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return

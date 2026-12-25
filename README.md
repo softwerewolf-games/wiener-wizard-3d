@@ -38,13 +38,13 @@ Use `--dest artifacts/ship-preview` to exercise the workflow locally, or set `WW
 
 Use the same build on all devices. Unzip the entire package so the Steam libraries stay with the game.
 
-1. Sign in to Steam on each computer. Choose **Host co-op**, optionally set a room password, then choose **Create Steam lobby**.
-2. Use **Copy code** to share the 13-character code with up to three friends. They select **Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
+1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam lobby**.
+2. Use **Copy code** to share the 13-character code with up to three friends. They select **Co-op → Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
 3. Choose **Start run** when everyone is ready. Friends can join mid-run if a seat is open. The pause menu shows the code again. A new lobby gets a new code.
 
 This development build uses Steam test App ID 480. For playtests, have everyone launch Wiener Wizard first and use the code. See [Steam setup and testing](steam/README.md) for the native build and invite limitations.
 
-**Without Steam**, choose **Host co-op → Host on LAN** for immediate play. On a trusted local network, enter the displayed IPv4 address in **Join co-op**. Use `127.0.0.1` for additional instances on the same computer. LAN uses UDP 28462 and has no password.
+**Without Steam**, choose **Co-op → Host co-op → Host on LAN** for immediate play. On a trusted local network, enter the displayed IPv4 address in **Join co-op**. Use `127.0.0.1` for additional instances on the same computer. LAN uses UDP 28462 and has no password.
 
 The host runs the simulation. Leaving as host ends the session. Opening the pause menu during co-op leaves combat running. Between waves the squad stops together. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
 
@@ -153,3 +153,16 @@ python3 tools/ww.py bench --profile 1080p
 Each benchmark saves a Markdown summary, raw samples, device details and a JSON report in `artifacts/`. Add `--baseline path/to/report.json` to check for regressions on matching hardware. See [local reference measurements](benchmarks/baselines/m5-ultra/README.md). The [CI workflow](.github/workflows/game.yml) runs headless checks on Linux, Windows and macOS.
 
 The game uses Godot 4.8 and GDScript. From a fresh checkout, open the project once in Godot to import assets or run `godot --headless --import` inside `wiener-wizard-3d`. Run `python3 tools/setup_godot.py --templates` before exporting. Export presets reference the matching official release templates in `.tools/godot-4.8/templates` at repository root. See the [development log](wiener-wizard-3d/DEVLOG.md) for verification and limitations.
+
+### Midway UI
+
+[Midway](wiener-wizard-3d/ui/midway.gd) draws shared controls for the title screen, menus and HUD. It extends [Ink](wiener-wizard-3d/ui/ink.gd), which handles text, textures and drawing primitives. [Board](wiener-wizard-3d/ui/board.gd) assembles screens and supplies game values. Keep input and focus in [Interface](wiener-wizard-3d/ui/interface.gd).
+
+To preview components without starting a run, set `GODOT` to the Godot 4.8 executable and run this from the repository root with a display available.
+
+```sh
+mkdir -p artifacts
+"$GODOT" --path wiener-wizard-3d --script tests/midway_preview.gd -- "$PWD/artifacts/midway.png"
+```
+
+Use logical board coordinates in `_draw()`. For a new interactive control, register its rectangle in Board and pass the current focus and press states to `action_button`. For a resource with a numeric readout, use `gauge` with a normalized fill ratio. HUD plates use a fixed dark backing for contrast over the park. Menus and overlays follow the player's dark mode setting.

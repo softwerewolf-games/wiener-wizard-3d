@@ -1,4 +1,4 @@
-extends "res://ui/ink.gd"
+extends "res://ui/midway.gd"
 
 const Build = preload("res://combat/build.gd")
 const Book = preload("res://combat/spellbook.gd")
@@ -77,7 +77,9 @@ func action_at(point:Vector2) -> int:
 func _draw():
 	c = size/2
 	if ui.page not in ["upgrade","pause"]: actions.clear()
-	if ui.page!="playing": draw_rect(Rect2(Vector2.ZERO,size),background)
+	if ui.page not in ["playing","menu","roster"]:
+		var dialog:bool = ui.section=="menu" and ui.page in ["coop","host","join","host_password","quit","settings","guide"]
+		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
 		"menu": _title()
 		"roster": _roster()
@@ -90,16 +92,10 @@ func _draw():
 		"guide": _guide()
 		_: _dialog()
 	if ui.lifetime>0:
-		var y := 170.0 if ui.page=="playing" else size.y-26
-		var width := minf(800,44+BODY.get_string_size(ui.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
-		box(Rect2(c.x-width/2,y-22,width,44),NIGHT)
-		centered(ui.toast,c.x,y,20,WHITE,width-25)
-
-func surface(r:Rect2,index:int,primary:=false,selected:=false,raised:=false):
-	var fill = accent if primary else paper
-	if ui.pressed==index: fill = fill.darkened(0.09)
-	var active = ui.focus==index or selected
-	box(r,fill,10,3 if active else 1,(ink if primary else accent) if active else (fill if primary else edge),raised)
+		var y := 184.0 if ui.page=="playing" else size.y-26
+		var width := minf(740,44+BODY.get_string_size(ui.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
+		plate(Rect2(c.x-width/2,y-22,width,44),MUSTARD)
+		centered(ui.toast,c.x,y,20,CREAM,width-25)
 
 func _button(id:String,label:String,r:Rect2,_symbol:="",mini:=false,primary:=false):
 	actions.append({"rect":r,"action":id})
@@ -107,49 +103,74 @@ func _button(id:String,label:String,r:Rect2,_symbol:="",mini:=false,primary:=fal
 
 func _paint(i:int,label:String,primary:=false,mini:=false):
 	var r:Rect2 = actions[i].rect
-	surface(r,i,primary)
-	heading(label,r.get_center().x,r.get_center().y,19 if mini else 23,r.size.x-22,WHITE if primary else ink)
+	action_button(r,label,ui.focus==i,ui.pressed==i,primary,actions[i].action=="locked",21 if mini else 26)
 
-const PORTRAITS = preload("res://ui/dogs.png")
+const HOME := [
+	["roster","Start Run","Choose your wizard"],
+	["solo","Quick Play","Play as %s"],
+	["coop","Co-op","Host or join a co-op run"],
+	["grimoire","Grimoire","Browse spells and badges"],
+	["counter","Power Ups","Unlock permanent upgrades"],
+	["settings","Settings","Display and controls"],
+	["quit","Exit Game","Return to desktop"],
+]
+var shade := GradientTexture1D.new()
 
-func _portrait(x:float,y:float,height:float,index:int=game.profile.hero,unlocked:=true):
-	var dims := Vector2(120,136)*height/136
-	var tint := Color.WHITE if unlocked else Color(0,0,0,0.47)
-	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(index*120,0,120,136),tint)
+func _ready():
+	super()
+	shade.gradient = Gradient.new()
+	shade.gradient.colors = PackedColorArray([Color("251332c9"),Color("25133200")])
+
+func _menu_shade(origin:Vector2,zoom:float):
+	draw_rect(Rect2(0,0,origin.x,size.y),Color("251332c9"))
+	draw_texture_rect(shade,Rect2(origin.x,0,590*zoom,size.y),false)
+
+func _menu_sign(pos:Vector2,origin:Vector2,zoom:float,active:bool,w:float,h:float):
+	if active: pos.x += 14
+	var transform := Transform2D(Vector2.RIGHT,Vector2(-0.105,1),origin/zoom+pos)
+	draw_set_transform_matrix(transform.scaled(Vector2.ONE*zoom))
+	if active:
+		draw_rect(Rect2(5,5,w,h),PLUM)
+		draw_colored_polygon([Vector2(-31,h/2-14),Vector2(-31,h/2+14),Vector2(-7,h/2)],MUSTARD)
 
 func _title():
-	var w := minf(size.x-72,1510)
-	var x := c.x-w/2
-	var y := c.y-354
-	var mid := x+w*0.226
-	heading("Wiener Wizard",x,y+44,80,w*0.48,ink,0)
+	var zoom := minf(size.x/1280,size.y/720)
+	var origin := c-Vector2(640,360)*zoom
+	_menu_shade(origin,zoom)
+	draw_set_transform(origin+Vector2(250,128)*zoom,deg_to_rad(-6),Vector2.ONE*zoom)
+	for i in 2:
+		var label := "WIENER" if i==0 else "WIZARD"
+		var y := -45+i*90
+		words(label,0,y+11,103,RED,1,332,true,22,sign_font)
+		words(label,0,y,103,CREAM if i==0 else MUSTARD,1,332,true,20,sign_font)
+	for i in HOME.size():
+		var active:bool = ui.focus==i
+		var pos := Vector2(98-6*i,259+57*i)
+		# Keep the hit target stable as the highlighted sign slides forward.
+		actions.append({"rect":Rect2(origin+pos*zoom,Vector2(340,50)*zoom),"action":HOME[i][0]})
+		_menu_sign(pos,origin,zoom,active,326,50)
+		action_button(Rect2(0,0,326,50),HOME[i][1],active,ui.pressed==i,false,false,30,true)
 	var hero = game.profile.HEROES[game.profile.hero]
-	_portrait(mid,y+298,394)
-	heading(hero[0],mid,y+524,38,410)
-	centered(Book.SPELLS[hero[1]].title,mid,y+566,21)
-	_button("solo","Quick Play",Rect2(mid-122,y+594,244,62),"",false,true)
-	var top := y+104
-	for entry in [["roster","Start Run","",""],["grimoire","Grimoire","Spells and badges","home-grimoire"],["counter","Power Ups","Unlock permanent upgrades","home-prize"],["settings","Settings","Display and controls","home-settings"]]:
-		var primary:bool = entry[0]=="roster"
-		var r := Rect2(c.x,top,w/2,138 if primary else 118)
-		actions.append({"rect":r,"action":entry[0]})
-		surface(r,actions.size()-1,primary,false,true)
-		var center := r.get_center().y
-		var color := WHITE if primary else ink
-		if primary:
-			draw_colored_polygon(PackedVector2Array([Vector2(c.x+60,center-32),Vector2(c.x+60,center+32),Vector2(c.x+112,center)]),color)
-		else:
-			picture(art("ui/"+entry[3]),c.x+82,center,84)
-			words(entry[2],c.x+155,center+22,22,ink,0,r.size.x-224,false)
-		heading(entry[1],c.x+155,center if primary else center-22,64 if primary else 36,r.size.x-224,color,0)
-		line([Vector2(r.end.x-49,center-13),Vector2(r.end.x-36,center),Vector2(r.end.x-49,center+13)],color,5)
-		top = r.end.y+18
-	for i in 3:
-		_button(["host","join","quit"][i],["Host co-op","Join co-op","Exit game"][i],Rect2(c.x+w/2-526+i*180,y+670,166,44),"",true)
+	draw_set_transform(origin+Vector2(976,623)*zoom,deg_to_rad(-3),Vector2.ONE*zoom)
+	draw_rect(Rect2(-235,-21,480,52),PLUM)
+	draw_rect(Rect2(-240,-26,480,52),PLUM)
+	draw_rect(Rect2(-236,-22,472,44),RED)
+	words(hero[0].to_upper(),-216,0,24,CREAM,0,205)
+	var star := PackedVector2Array()
+	for i in 10: star.append(Vector2.UP.rotated(i*PI/5)*(10 if i%2==0 else 4.5))
+	draw_colored_polygon(star,MUSTARD)
+	words(Book.SPELLS[hero[1]].title,216,0,24,CREAM,2,195)
+	draw_set_transform(Vector2(0,size.y-47*zoom),0,Vector2.ONE*zoom)
+	draw_rect(Rect2(0,0,size.x/zoom,47),PLUM)
+	var hint:String = HOME[ui.focus][2]
+	if HOME[ui.focus][0]=="solo": hint = hint % hero[0]
+	words(hint,40,23,21,CREAM,0,750)
+	words("D-PAD  MOVE      A  SELECT" if ui.pad else "↑ ↓  MOVE      ENTER  SELECT",size.x/zoom-40,23,21,MUSTARD,2,420)
+	draw_set_transform(Vector2.ZERO,0)
 
 func _panel(width:float,height:float,title:String) -> Vector2:
 	var r := Rect2(c-Vector2(width,height)/2,Vector2(width,height))
-	box(r,paper,10,0,edge,true)
+	plate(r,ink,paper,6)
 	heading(title,c.x,r.position.y+61,43,width-120)
 	return r.position
 
@@ -169,6 +190,11 @@ func _settings():
 func _dialog():
 	var x := c.x-205
 	match ui.page:
+		"coop":
+			var p := _panel(560,370,"Co-op")
+			_button("host","Host co-op",Rect2(x,p.y+120,410,54))
+			_button("join","Join co-op",Rect2(x,p.y+192,410,54))
+			_button("back","Back",Rect2(x,p.y+264,410,54))
 		"host":
 			var p := _panel(640,564,"Host co-op")
 			_note("Invite up to three friends with a Steam code.",p.y+124)
@@ -210,7 +236,7 @@ func _dialog():
 				_note("Waiting for the host to start",p.y+346)
 			_button("leave","Leave lobby",Rect2(x,p.y+391,410,55),"back")
 		"quit":
-			_panel(560,296,"Leave the fair?")
+			_panel(560,296,"Leave the run?")
 			_button("back","Stay",Rect2(x,c.y-30,410,54),"back")
 			_button("exit","Quit game",Rect2(x,c.y+43,410,54),"quit")
 
@@ -256,24 +282,18 @@ func _guide():
 func _clock() -> String:
 	return "%02d:%02d" % [floori(game.elapsed/60),int(game.elapsed)%60]
 
-func _meter(r: Rect2,ratio: float,col: Color):
-	box(r,edge,6)
-	var fill := r.grow(-2)
-	fill.size.x *= clampf(ratio,0,1)
-	if fill.size.x>1: box(fill,col,5)
-
 func _marker(cam:Camera3D,point:Vector3,label:String,col:Color):
 	var local := cam.to_local(point)
 	var dest := cam.unproject_position(point)/scale
-	var edge := Vector2(c.x-52,c.y-160)
+	var edge := Vector2(c.x-56,c.y-184)
 	if local.z>=0 or not Rect2(c-edge,edge*2).has_point(dest):
 		var dir := Vector2(local.x,-local.y) if local.z<0 else Vector2(local.x,local.z+1)
 		dir = dir.normalized()
 		dest = c+dir/maxf(0.001,maxf(absf(dir.x)/edge.x,absf(dir.y)/edge.y))
-		var tip := dest+dir*31
+		var tip := dest+dir*44
 		line([tip-dir*10+dir.orthogonal()*7,tip,tip-dir*10-dir.orthogonal()*7],NIGHT,8)
 		line([tip-dir*10+dir.orthogonal()*7,tip,tip-dir*10-dir.orthogonal()*7],col,4)
-	box(Rect2(dest-Vector2(22,14),Vector2(44,28)),NIGHT,14)
+	plate(Rect2(dest-Vector2(24,14),Vector2(48,28)),col,PLUM,0)
 	centered(label,dest.x,dest.y,16,col,41)
 
 func _hud():
@@ -312,80 +332,84 @@ func _hud():
 	last_hp = p.hp
 	if hurt>t:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(1,0.08,0.16,(hurt-t)*0.4))
-	box(Rect2(26,18,196,62),paper)
-	centered("%05d"%director.kills,73,40,18,ink,76)
-	draw_line(Vector2(123,29),Vector2(123,51),ink,2)
-	centered("LV %02d"%p.level,171,40,17)
-	_meter(Rect2(44,57,160,11),float(p.xp)/game.need(p.level,p),accent)
-	var last_call:bool = director.get("last_call") == true
-	box(Rect2(c.x-136,18,272,44),Color("ffdfa2") if last_call else paper)
-	if last_call:
-		heading("LAST CALL!",c.x-42,40,17,150,accent)
-		centered(_clock(),c.x+82,40,18,NIGHT)
-	else:
-		var remain := maxf(0.0, 720.0 - game.elapsed)
-		heading("Rush %02d"%director.wave if not game.endless else "Overtime %d"%director.wave,c.x-42,40,17,156)
-		centered("%02d:%02d"%[floori(remain/60.0), int(remain)%60],c.x+82,40,18)
-	box(Rect2(size.x-212,18,126,44),paper)
-	picture(TICKET,size.x-190,40,28)
-	centered(str(p.build.tickets),size.x-132,40,19,ink,78)
-	box(Rect2(size.x-76,18,48,44),accent)
-	for x in [size.x-58,size.x-46]: draw_line(Vector2(x,30),Vector2(x,50),WHITE,4)
-	if director.boss_name:
-		box(Rect2(c.x-210,74,420,54),paper)
-		heading(director.boss_name,c.x,91,20,390)
-		_meter(Rect2(c.x-194,106,388,13),director.boss_ratio,accent)
-	elif has_prizes and game.prizes.boss_countdown > 0.0:
-		box(Rect2(c.x-210,74,420,44),Color("ffdfa2"))
-		heading("THE COOK ARRIVES IN %d..." % ceili(game.prizes.boss_countdown),c.x,96,20,390,NIGHT)
-	var y := 104
-	for id in game.order:
-		if id==game.me: continue
-		var ally = game.players[id]
-		box(Rect2(26,y-14,185,30),NIGHT)
-		words("P%d"%(game.slot(id)+1),36,y,15,game.colors[game.slot(id)])
-		_meter(Rect2(70,y-6,128,14),ally.hp/ally.max_hp if ally.hp>0 else ally.revive,Color("55d7b5") if ally.hp>0 else accent)
-		y += 36
+	_run_header(p,director)
+	_vitals(p,director.enemy_count)
+	_team()
 	if p.hp<=0:
-		centered("Down! A teammate can revive you.",c.x,c.y+100,22,WHITE,470,5)
-		_meter(Rect2(c.x-190,c.y+125,380,15),p.revive,teal)
+		plate(Rect2(c.x-225,c.y+76,450,70),HEALTH)
+		centered("Down! A teammate can revive you.",c.x,c.y+98,22,CREAM,420)
+		meter(Rect2(c.x-190,c.y+120,380,16),p.revive,MINT)
 	elif has_prizes and p is CharacterBody3D:
 		var prompt:Dictionary = game.prizes.nearby_prompt(p.position)
 		if not prompt.is_empty():
-			var pw := minf(620.0, 56.0 + BODY.get_string_size(prompt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)
-			var py := size.y - 134.0
-			box(Rect2(c.x - pw * 0.5, py - 22, pw, 44 if not prompt.has("ratio") else 56), NIGHT, 10, 2, prompt.color)
-			centered(prompt.text, c.x, py, 19, WHITE if prompt.get("affordable", true) else Color("ff8791"), pw - 24)
-			if prompt.has("ratio") and prompt.ratio > 0.0:
-				_meter(Rect2(c.x - pw * 0.42, py + 16, pw * 0.84, 10), prompt.ratio, prompt.color)
-	for i in p.build.held.size():
-		var spot := Vector2(48+(i%3)*48,size.y-78-48*floori(i/3.0))
-		_slot(p.build.held[i],spot.x,spot.y,38)
-		var hand:int = p.build.aimed.find(i)
-		if hand>=0:
-			box(Rect2(spot-Vector2(23,23),Vector2(24 if ui.pad else 18,18)),accent,5)
-			centered(_hand(hand),spot.x-(11 if ui.pad else 14),spot.y-14,13,WHITE,22)
+			var pw := minf(620,56+BOLD.get_string_size(prompt.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x)
+			var py := size.y-172
+			plate(Rect2(c.x-pw/2,py-22,pw,58 if prompt.has("ratio") else 44),prompt.color)
+			centered(prompt.text,c.x,py,19,CREAM if prompt.get("affordable",true) else Color("ff8791"),pw-24)
+			if prompt.has("ratio"): meter(Rect2(c.x-pw*0.42,py+15,pw*0.84,13),prompt.ratio,prompt.color)
 	if p.hp>0 and p.build.aimed.any(func(i): return i>=0): _reticle()
-	words("HUNGRIES  %02d"%director.enemy_count,26,size.y-32,18,Color("ff8791"),0,200,true,4)
-	centered("%d / %d"%[ceili(p.hp),ceili(p.max_hp)],c.x,size.y-48,16,WHITE,230,4)
+	var cd := float(game.get("resume_countdown") if game.get("resume_countdown") != null else 0.0)
+	if cd>0:
+		plate(Rect2(c.x-160,c.y-84,320,168),MUSTARD)
+		sign_text("Resuming in",c-Vector2(0,43),28,280)
+		sign_text(str(ceili(cd)),c+Vector2(0,23),76,200,MUSTARD)
+
+func _run_header(p,director):
+	progress_plate(Vector2(26,20),p.level,director.kills,float(p.xp)/game.need(p.level,p))
+	var last_call:bool = director.get("last_call")==true
+	var phase := ("Overtime %d" if game.endless else "Rush %02d")%director.wave
+	var remain := maxf(0,preload("res://combat/director.gd").RUN_DURATION-game.elapsed)
+	var clock := _clock() if last_call else "%02d:%02d"%[floori(remain/60),int(remain)%60]
+	plate(Rect2(c.x-142,20,284,54),MUSTARD)
+	draw_rect(Rect2(c.x-140,22,154,50),RED)
+	sign_text("Last Call!" if last_call else phase,Vector2(c.x-63,47),29,140)
+	sign_text(clock,Vector2(c.x+76,47),32,112,MUSTARD)
+	var tickets := Rect2(size.x-148,20,122,54)
+	plate(tickets)
+	picture(TICKET,tickets.position.x+27,tickets.get_center().y,32)
+	centered(str(p.build.tickets),tickets.end.x-41,tickets.get_center().y,23,CREAM,66)
+	if director.boss_name:
+		plate(Rect2(c.x-210,88,420,62),HEALTH)
+		sign_text(director.boss_name,Vector2(c.x,108),23,390)
+		meter(Rect2(c.x-194,126,388,14),director.boss_ratio,HEALTH)
+	elif "prizes" in game and game.prizes and game.prizes.boss_countdown>0:
+		plate(Rect2(c.x-210,88,420,44),MUSTARD,RED)
+		sign_text("The Cook arrives in %d..."%ceili(game.prizes.boss_countdown),Vector2(c.x,110),23,390)
+
+func _team():
+	var y := 126
+	for id in game.order:
+		if id==game.me: continue
+		var ally = game.players[id]
+		var index:int = game.slot(id)
+		var down:bool = ally.hp<=0
+		plate(Rect2(26,y-16,198,32),HEALTH if down else game.colors[index],PLUM,2)
+		words("P%d%s"%[index+1," +" if down else ""],36,y,16,game.colors[index])
+		meter(Rect2(81,y-7,132,14),ally.revive if down else ally.hp/ally.max_hp,HEALTH if down else MINT)
+		y += 40
+
+func _vitals(p,enemies:int):
+	var bottom := size.y-24
+	gauge(Rect2(c.x-182,bottom-74,364,74),"HP","%d / %d"%[ceili(p.hp),ceili(p.max_hp)],p.hp/p.max_hp,HEALTH)
+	if p is CharacterBody3D:
+		var speed := roundi(Vector2(p.velocity.x,p.velocity.z).length())
+		gauge(Rect2(size.x-220,bottom-74,194,74),"Dash","%d m/s"%speed,1-p.dash_cooldown/0.85,MINT)
+	var tags := []
 	var ail = p.get("ail")
 	if ail:
-		var tags := []
 		for i in AILMENTS.size():
 			if ail&(1<<i): tags.append(AILMENTS[i])
-		var left:float = c.x-(tags.size()-1)*52
-		for i in tags.size():
-			box(Rect2(left+i*104-48,size.y-92,96,26),tags[i][1],8)
-			centered(tags[i][0],left+i*104,size.y-79,14,NIGHT,88)
-	_meter(Rect2(c.x-160,size.y-32,320,18),p.hp/p.max_hp,Color("55d7b5"))
-	if p is CharacterBody3D:
-		centered("DASH    %d m/s"%roundi(Vector2(p.velocity.x,p.velocity.z).length()),size.x-106,size.y-46,15,WHITE,160,4)
-		_meter(Rect2(size.x-180,size.y-30,148,12),1-p.dash_cooldown/0.85,Color("55d7b5"))
-	var cd := float(game.get("resume_countdown") if game.get("resume_countdown") != null else 0.0)
-	if cd > 0.0:
-		box(Rect2(c.x - 160, c.y - 84, 320, 168), NIGHT, 14, 3, Color("ffc243"))
-		heading("RESUMING IN", c.x, c.y - 42, 22, 280, WHITE)
-		heading(str(ceili(cd)), c.x, c.y + 24, 72, 200, Color("ffc243"))
+	for i in tags.size():
+		var x:float = c.x+(i-(tags.size()-1)*0.5)*104
+		plate(Rect2(x-48,bottom-112,96,26),tags[i][1],tags[i][1],0)
+		centered(tags[i][0],x,bottom-99,14,PLUM,88)
+	plate(Rect2(26,bottom-103,148,34),RED,RED,2)
+	sign_text("Hungries  %02d"%enemies,Vector2(100,bottom-86),19,134)
+	for i in p.build.held.size():
+		var spot := Vector2(51+i*60,bottom-25)
+		_slot(p.build.held[i],spot.x,spot.y,50)
+		var hand:int = p.build.aimed.find(i)
+		if hand>=0: keycap(Rect2(spot-Vector2(26,32),Vector2(26,19)),_hand(hand))
 
 const AILMENTS = [["BURNING",Color("ff8a3c")],["SOAKED",Color("7fe3ff")],["GREASY",Color("ffc64d")],["SHOCKED",Color("fff56b")],["ON ICE",Color("d8f7ff")],["CORRODED",Color("b9f04a")]]
 
@@ -399,15 +423,9 @@ func _reticle():
 		draw_circle(c,pair[1]*0.8,pair[0],true,-1,true)
 
 func _slot(slot:Vector2i,x:float,y:float,d:float):
-	box(Rect2(x-d/2,y-d/2,d,d),paper,7,1,accent if slot.y==5 else edge)
-	var pair = Build.components(slot)
-	for i in pair.size():
-		var offset = 0 if pair.size()==1 else (i-0.5)*d*0.35
-		picture(spell(pair[i]),x+offset,y+offset,d*(0.82 if pair.size()==1 else 0.59))
-	var badge = Vector2(x+d*0.39,y+d*0.39)
-	draw_circle(badge,d*0.23,edge,true,-1,true)
-	draw_circle(badge,d*0.20,paper,true,-1,true)
-	centered("M" if slot.x<0 else str(slot.y),badge.x,badge.y,int(d*0.30))
+	var icons := []
+	for code in Build.components(slot): icons.append(spell(code))
+	spell_tile(Rect2(x-d/2,y-d/2,d,d),icons,"M" if slot.x<0 else str(slot.y),slot.y==5)
 
 func _inventory(o:Vector2,kit,sell:bool,aim:=false):
 	var pitch := 148 if sell else (122 if aim else 84)
@@ -467,8 +485,8 @@ func _counter():
 		return
 	var kit = game.players[game.me].build
 	var o = c-Vector2(616,358)
-	box(Rect2(o,Vector2(946,620)),paper,10,0,edge,true)
-	box(Rect2(o+Vector2(962,0),Vector2(270,716)),paper,10,0,edge,true)
+	plate(Rect2(o,Vector2(946,620)),ink,paper)
+	plate(Rect2(o+Vector2(962,0),Vector2(270,716)),ink,paper)
 	heading("Rush %02d"%game.combat.wave,o.x+116,o.y+38,22,184)
 	heading("Level Up!",o.x+473,o.y+37,34,400)
 	var lt := float(game.get("level_timer") if game.get("level_timer") != null else 0.0)
@@ -480,7 +498,7 @@ func _counter():
 		var x = r.get_center().x
 		var y = r.position.y
 		var data:Dictionary = game.choices[i]
-		box(r,paper,10,2,accent if ui.focus==i else edge)
+		plate(r,MUSTARD if ui.focus==i else edge,paper,0)
 		var ckind:String = data.get("kind", "stat")
 		var name_text:String = data.title
 		var detail:String = data.description
@@ -505,11 +523,10 @@ func _counter():
 		box(Rect2(x-76,y+424,152,32),[background,Color("dcecb8"),Color("cce5eb"),Color("ffdfa2")][rarity])
 		heading(RARITY[rarity],x,y+440,15,136,NIGHT if rarity else muted)
 		var take = Rect2(x-98,y+467,196,57)
-		surface(take,i,true)
-		heading("Take" if ui.choice_lock <= 0.0 else "...",x,y+496,22,160,WHITE)
+		action_button(take,"Take" if ui.choice_lock<=0 else "...",ui.focus==i,ui.pressed==i,true)
 	_inventory(o+Vector2(978,35),kit,false,false)
 	if kit.loot.size()<=10: _sets(o+Vector2(978,545),kit)
-	box(Rect2(o.x,o.y+635,946,81),paper)
+	plate(Rect2(o.x,o.y+635,946,81),ink,paper)
 	heading("Tickets",o.x+86,o.y+675,23,132)
 	centered(str(kit.tickets),o.x+206,o.y+675,36,accent,113)
 	words("Click a card or press 1 – %d  ·  Momentum preserved on resume" % maxi(1, count), o.x + 280, o.y + 675, 18, muted, 0, 640)
@@ -519,7 +536,7 @@ func _pause():
 	var p = game.players[game.me]
 	heading("Paused" if game.kind=="solo" else "Team Paused",o.x+150,o.y+34,34,310)
 	centered("HP   %d / %d  ·  3s countdown on resume"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,15)
-	_portrait(o.x+150,o.y+236,277)
+	portrait(o.x+150,o.y+236,277,game.profile.hero)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+150,o.y+396,28,285)
 	for i in actions.size():
 		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
@@ -539,7 +556,7 @@ func _result():
 	var won = ui.page=="victory"
 	var p = game.players[game.me]
 	var o := c-Vector2(580,335)
-	_portrait(o.x+184,o.y+245,440)
+	portrait(o.x+184,o.y+245,440,game.profile.hero)
 	heading(game.profile.HEROES[game.profile.hero][0],o.x+184,o.y+505,30,300)
 	box(Rect2(o.x+401,o.y,756,145),paper)
 	heading("Run complete" if won else "Game over",o.x+780,o.y+54,48,680)
@@ -559,43 +576,127 @@ func _result():
 func _note_result(at:Vector2):
 	centered("Wave %d    ·    %s    ·    %s"%[game.combat.wave,_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
 
+const PAGE_SIZE := 15
+
+static func roster_columns(count:int) -> int:
+	return 3 if count<=6 else 5
+
+func _roster_tile(r:Rect2,index:int,unlocked:bool,large:bool):
+	var active:bool = ui.focus==index
+	var selected:bool = game.profile.hero==index
+	var center := r.get_center()
+	action_button(r,"",active,ui.pressed==index)
+	if selected and not active: draw_rect(r.grow(-3),MUSTARD,false,3)
+	var height := r.size.y-46 if large else r.size.y-15
+	var y := center.y-(17 if large else 2)
+	if index*136<PORTRAITS.get_height()*5:
+		if not unlocked and not active:
+			draw_rect(r.grow(-4).grow_side(SIDE_BOTTOM,-5),TRACK)
+		portrait(center.x,y,height,index,unlocked)
+	else:
+		sign_text(game.profile.HEROES[index][0],Vector2(center.x,y),19,r.size.x-12,PLUM if active else CREAM)
+	if large:
+		sign_text(game.profile.HEROES[index][0],Vector2(center.x,r.end.y-24),20,r.size.x-14,PLUM if active else CREAM)
+	var badge := r.position+Vector2(r.size.x-16,16)
+	if not unlocked:
+		draw_circle(badge,12,CREAM)
+		picture(LOCK,badge.x,badge.y,16)
+	elif selected:
+		draw_circle(badge,12,MINT)
+		line([badge+Vector2(-6,0),badge+Vector2(-2,4),badge+Vector2(6,-5)],PLUM,3)
+
 func _roster():
 	var profile = game.profile
 	var mask = profile.earned_mask()
-	var o := c-Vector2(590,345)
-	heading("Choose your wiener",c.x,o.y+32,40,750)
-	for i in profile.HEROES.size():
-		var r := Rect2(o.x+i%3*218+(109 if i>=3 else 0),o.y+78+floori(i/3.0)*307,205,293)
-		var mid := r.get_center()
-		actions.append({"rect":r,"action":"entry"+str(i)})
-		surface(r,i,false,i==ui.preview)
-		var unlocked = profile.valid(i,mask)
-		_portrait(mid.x,mid.y-21,230,i,unlocked)
-		if not unlocked:
-			box(Rect2(mid-Vector2(20,20),Vector2(40,40)),WHITE)
-			picture(LOCK,mid.x,mid.y,24)
-		heading(profile.HEROES[i][0],mid.x,r.end.y-27,23,190)
-	var x = o.x+923
-	box(Rect2(x-265,o.y+78,530,600),paper,10,0,edge,true)
-	var index = ui.preview
-	var hero = profile.HEROES[index]
-	var valid = profile.valid(index,mask)
-	_portrait(x-130,o.y+240,270,index,valid)
-	heading(hero[0],x+109,o.y+138,33,240)
-	_copy(hero[3] if valid else profile.BADGES[hero[2]][3],x+109,o.y+225,235)
-	heading("Starting spell",x+108,o.y+324,19,235)
-	picture(spell(hero[1]),x+12,o.y+368,44)
-	centered(Book.SPELLS[hero[1]].title,x+130,o.y+368,17,177)
-	heading("How hot?",x-179,o.y+446,23,134)
-	centered(profile.MODIFIERS[profile.heat],x+80,o.y+446,16,338)
-	for i in 5:
-		var r = Rect2(x-245+i*99,o.y+475,93,93)
-		actions.append({"rect":r,"action":"heat"+str(i)})
-		surface(r,actions.size()-1,false,profile.heat==i)
-		picture(art("ui/heat-pepper-m1") if i<=profile.highest() else LOCK,r.get_center().x,r.position.y+31,38)
-		heading(profile.HEATS[i],r.get_center().x,r.position.y+70,15,84)
-	_button("solo" if valid else "locked","Begin the run" if valid else "Locked",Rect2(x-245,o.y+590,490,67),"",false,valid)
-	_button("back","< Back",Rect2(o.x,o.y,144,50))
+	var zoom := minf(size.x/1280,size.y/720)
+	var origin := c-Vector2(640,360)*zoom
+	_menu_shade(origin,zoom)
+	draw_set_transform(origin+Vector2(305,58)*zoom,deg_to_rad(-4),Vector2.ONE*zoom)
+	for i in 2:
+		var label := "CHOOSE YOUR" if i==0 else "WIENER"
+		var x := -81 if i==0 else 138
+		var w := 260 if i==0 else 149
+		words(label,x,7,48,RED,1,w,true,13,sign_font)
+		words(label,x,0,48,CREAM if i==0 else MUSTARD,1,w,true,10,sign_font)
+
+	draw_set_transform(origin,0,Vector2.ONE*zoom)
+	var count:int = profile.HEROES.size()
+	var columns := roster_columns(count)
+	var first:int = ui.preview - ui.preview%PAGE_SIZE
+	var paged := count>PAGE_SIZE
+	var stride := Vector2(464.0/columns,167 if columns==3 else (99 if paged else 112))
+	for i in count:
+		var slot := i-first
+		var rect := Rect2()
+		if slot>=0 and slot<PAGE_SIZE:
+			var cell := Vector2(slot%columns,floori(float(slot)/columns))
+			var r := Rect2(Vector2(60,108)+cell*stride,stride-Vector2(8,8))
+			rect = Rect2(origin+r.position*zoom,r.size*zoom)
+			_roster_tile(r,i,profile.valid(i,mask),columns==3)
+		# Keep action indices aligned with profile IDs across pages.
+		actions.append({"rect":rect,"action":"entry"+str(i)})
+
+	var highest:int = profile.highest()
+	var heat:int = ui.focus-count if ui.focus>=count and ui.focus<count+profile.HEATS.size() else profile.heat
+	plate(Rect2(60,454,456,121),PLUM)
+	sign_text("Heat",Vector2(76,478),24,90,MUSTARD,0)
+	words(profile.MODIFIERS[heat],500,478,18,CREAM,2,344)
+	for i in profile.HEATS.size():
+		var r := Rect2(72+i*87,501,82,62)
+		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":"heat"+str(i)})
+		var active:bool = ui.focus==count+i
+		var selected:bool = profile.heat==i
+		draw_rect(r,MUSTARD if active else (CREAM if selected else TRACK))
+		if i>highest:
+			draw_circle(r.get_center()-Vector2(0,13),14,CREAM)
+			picture(LOCK,r.get_center().x,r.position.y+18,19)
+		else:
+			picture(art("ui/heat-pepper-m1"),r.get_center().x,r.position.y+18,29)
+		sign_text(profile.HEATS[i],r.get_center()+Vector2(0,13),17,72,PLUM if active or selected else CREAM)
+		if selected: draw_rect(Rect2(r.position.x,r.end.y-5,r.size.x,5),HEALTH)
+
+	_roster_card(profile.HEROES[ui.preview],profile.valid(ui.preview,mask))
+	for pair in [["solo","Run as "+profile.HEROES[profile.hero][0],Rect2(203,594,313,58)],["back","Back",Rect2(60,594,130,58)]]:
+		var r:Rect2 = pair[2]
+		var i := actions.size()
+		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":pair[0]})
+		action_button(r,pair[1],ui.focus==i,ui.pressed==i,pair[0]=="solo")
+	if paged:
+		plate(Rect2(60,405,456,35),PLUM,PLUM,0)
+		sign_text("Page %d / %d"%[1+floori(float(first)/PAGE_SIZE),ceili(float(count)/PAGE_SIZE)],Vector2(288,422),21,210)
+		for side in [-1,1]:
+			var r := Rect2(246+side*186,404,84,38)
+			actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":"prev" if side<0 else "next"})
+			action_button(r,"<" if side<0 else ">",false,ui.pressed==actions.size()-1)
+	var hint:String = "Selected   •   "+profile.HEROES[profile.hero][0]
+	if ui.focus<count:
+		hint = "Choose your wizard" if profile.valid(ui.focus,mask) else "Locked   •   "+profile.BADGES[profile.HEROES[ui.focus][2]][0]
+	elif heat>highest: hint = "Win the previous heat to unlock this difficulty"
+	draw_set_transform(Vector2(0,size.y-47*zoom),0,Vector2.ONE*zoom)
+	draw_rect(Rect2(0,0,size.x/zoom,47),PLUM)
+	words(hint,40,23,20,CREAM,0,694)
+	words("D-PAD  MOVE      A  SELECT      B  BACK" if ui.pad else "↑ ↓ ← →  MOVE      ENTER  SELECT      ESC  BACK",size.x/zoom-40,23,20,MUSTARD,2,490)
+	draw_set_transform(Vector2.ZERO,0)
+
+func _roster_card(hero:Array,unlocked:bool):
+	plate(Rect2(628,550,574,102),CREAM)
+	if unlocked:
+		picture(spell(hero[1]),682,604,70)
+		sign_text("Starting spell",Vector2(733,585),19,150,MUSTARD,0)
+		words(Book.SPELLS[hero[1]].title,890,585,21,CREAM,0,295)
+		words(hero[3],733,621,18,CREAM,0,450)
+	else:
+		var badge:Array = game.profile.BADGES[hero[2]]
+		var progress = game.profile.value(hero[2])
+		sign_text("How to unlock",Vector2(652,583),23,210,MUSTARD,0)
+		meter(Rect2(882,575,183,16),float(progress)/badge[2],MINT)
+		words("%d / %d"%[progress,badge[2]],1178,583,19,CREAM,2,105)
+		words(badge[3],652,621,23,CREAM,0,526)
+	plate(Rect2(656,503,518,52),PLUM,RED)
+	sign_text(hero[0],Vector2(915,529),35,410)
+	if not unlocked:
+		draw_circle(Vector2(1141,529),16,CREAM)
+		picture(LOCK,1141,529,21)
 
 func _collection():
 	var profile = game.profile
@@ -635,7 +736,7 @@ func _collection():
 			heading(row[0],x+139,y-39,24,393,ink,0)
 			words(row[3],x+139,y,18,ink,0,400,false)
 			var count = mini(profile.value(key),row[2])
-			_meter(Rect2(x+139,y+32,239,13),float(count)/row[2],teal)
+			meter(Rect2(x+139,y+32,239,13),float(count)/row[2],teal)
 			centered("%d / %d"%[count,row[2]],x+456,y+38,16,teal,139)
 			continue
 		box(Rect2(o.x,y-39,1128,78),paper)

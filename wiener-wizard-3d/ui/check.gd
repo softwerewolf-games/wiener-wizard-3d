@@ -103,12 +103,34 @@ func _exercise():
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(ui)
 	ui.setup(self)
-	await _frame("menu",8)
+	await _frame("menu",7)
 	ui._activate("settings")
 	await _frame("settings",5)
 	ui._activate("roster")
 	await _frame("roster",12)
 	assert(ui.board.actions[4].action=="entry4")
+	assert(ui.board.actions[3].rect.position.y>ui.board.actions[0].rect.position.y)
+	assert(UI._grid_step(10,37,1,true)==15)
+	assert(UI._grid_step(34,37,1,true)==36)
+	assert(UI._grid_step(36,37,1,true)==37)
+	assert(UI._grid_step(36,37,1,false)==0)
+	_press(KEY_DOWN)
+	assert(ui.focus==3 and ui.preview==3)
+	_pad(JOY_BUTTON_DPAD_UP)
+	_press(KEY_RIGHT)
+	assert(ui.focus==1 and ui.preview==1 and profile.hero==0)
+	_press(KEY_ENTER)
+	assert(profile.hero==0 and ui.page=="roster")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	_pad(JOY_BUTTON_A)
+	assert(ui.board.actions[ui.focus].action=="heat0")
+	_pad(JOY_BUTTON_DPAD_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="heat1")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	_pad(JOY_BUTTON_A)
+	assert(ui.board.actions[ui.focus].action=="solo")
+	_pad(JOY_BUTTON_DPAD_LEFT)
+	assert(ui.board.actions[ui.focus].action=="back")
 	ui._activate("grimoire")
 	await _frame("grimoire",13)
 	ui._activate("records")
@@ -116,13 +138,16 @@ func _exercise():
 	ui._activate("counter")
 	await _frame("counter",9)
 	ui._activate("back")
-	await _frame("menu",8)
-	ui.focus = 4
-	_press(KEY_DOWN)
+	await _frame("menu",7)
+	assert(ui.focus==4)
+	_press(KEY_UP)
+	_press(KEY_UP)
+	_press(KEY_ENTER)
+	await _frame("coop",3)
 	_press(KEY_ENTER)
 	await _frame("host",4)
 	_press(KEY_ESCAPE)
-	await _frame("menu",8)
+	await _frame("coop",3)
 	_pad(JOY_BUTTON_DPAD_DOWN)
 	_pad(JOY_BUTTON_A)
 	await _frame("join",37)
@@ -136,9 +161,34 @@ func _exercise():
 	_pad(JOY_BUTTON_A)
 	await _frame("connecting",1)
 	_press(KEY_ESCAPE)
-	await _frame("menu",8)
+	await _frame("menu",7)
+	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
+	if pictures:
+		# Changing wizard must not change the compact progress panel.
+		var corner := Rect2i(0,0,260,100)
+		var before := root.get_texture().get_image().get_region(corner)
+		var hero:int = profile.hero
+		profile.hero = (hero+1)%profile.HEROES.size()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().get_region(corner).get_data()==before.get_data())
+		profile.hero = hero
+	# Stress the HUD with all status effects, a downed ally, boss and full loadout.
+	root.size = Vector2i(1024,768)
+	players[1].ail = 63
+	players[1].build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,5)]
+	players[1].build.aimed = [0,3]
+	combat.last_call = true
+	ui.pad = true
+	await _frame("playing",0)
+	assert(ui.board.size.x>=1280 and ui.board.size.y>=810)
+	ui.pad = false
+	players[1].ail = 0
+	players[1].build.aimed = [0,-1]
+	combat.last_call = false
+	root.size = Vector2i(1280,720)
 	for page in preload("res://combat/spellbook.gd").PAGES:
 		players[1].build.held = [Vector2i(page.start+page.count-1,3)]
 		await _frame("playing",0)
@@ -197,7 +247,7 @@ func _exercise():
 	await _frame("victory",3)
 	leave()
 	root.size = Vector2i(1024,768)
-	await _frame("menu",8)
+	await _frame("menu",7)
 	ui._activate("join")
 	await _frame("join",3)
 	ui._activate("back")
@@ -237,8 +287,32 @@ func _scene_check():
 	scene.fixed_seed = 0
 	root.add_child(scene)
 	ui = scene.ui
-	await _frame("menu",8)
-	var start:Vector2 = ui.board.actions[0].rect.get_center()*ui.board.scale
+	await _frame("menu",7)
+	assert(scene.preview.crew.size()==3 and scene.preview.camera.current)
+	_press(KEY_ENTER)
+	await _frame("roster",12)
+	var crew = scene.preview.crew
+	assert(crew[0].visible and not crew[1].visible and not crew[2].visible)
+	for i in range(1,5):
+		_press(KEY_RIGHT)
+		assert(crew[0]._index==i and scene.profile.hero==0)
+		assert(crew[0]._paint.albedo_color==Color.BLACK)
+		await _frame("roster",12)
+	_press(KEY_ESCAPE)
+	await _frame("menu",7)
+	assert(ui.focus==0 and crew[0]._index==0 and crew[1].visible and crew[2].visible)
+	scene.profile.apply({"acid_spray":300})
+	_press(KEY_ENTER)
+	await _frame("roster",12)
+	var moldy:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
+	_mouse(moldy,true)
+	_mouse(moldy,false)
+	assert(scene.profile.hero==1 and crew[0]._index==1)
+	assert(crew[0]._paint.albedo_color!=Color.BLACK)
+	_pad(JOY_BUTTON_B)
+	await _frame("menu",7)
+	assert(crew[0]._index==1 and crew[1]._index==0 and crew[2]._index==2)
+	var start:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
 	_mouse(start,true)
 	_mouse(start,false)
 	await _frame("playing",0)
@@ -250,7 +324,10 @@ func _scene_check():
 	var build = scene.players[1].build
 	build.held = [Vector2i(0,1),Vector2i(1,2),Vector2i(3,1),Vector2i(-1,5),Vector2i(4,1),Vector2i(5,1)]
 	build.aimed = [0,3]
-	scene.request_pause(true)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	scene._input(escape)
 	await _frame("pause",9)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
@@ -259,12 +336,15 @@ func _scene_check():
 	scene.resume_countdown = 0.0
 	ui._sync()
 	build.held[1] = Vector2i(6,2)
-	scene.request_pause(true)
+	var start_button := InputEventJoypadButton.new()
+	start_button.button_index = JOY_BUTTON_START
+	start_button.pressed = true
+	scene._input(start_button)
 	await _frame("pause",8) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()
-	await _frame("menu",8)
+	await _frame("menu",7)
 	await ui.audio.finish_playback()
 	scene.queue_free()
 	await process_frame
