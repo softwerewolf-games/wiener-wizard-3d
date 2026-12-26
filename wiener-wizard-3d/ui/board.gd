@@ -90,12 +90,13 @@ func action_at(point:Vector2) -> int:
 func _draw():
 	c = size/2
 	if ui.page not in ["upgrade","pause"]: actions.clear()
-	if ui.page not in ["playing","menu","roster"]:
-		var dialog:bool = ui.page in ["lobby","coop","host","join","host_password","quit","settings","guide"]
+	if ui.page not in ["playing","menu","roster","lobby"]:
+		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
 		"menu": _title()
 		"roster": _roster()
+		"lobby": _lobby()
 		"grimoire","records","counter": _collection()
 		"settings": _settings()
 		"playing": _hud()
@@ -106,7 +107,7 @@ func _draw():
 		"guide": _guide()
 		_: _dialog()
 	if ui.lifetime>0:
-		var y := 184.0 if ui.page=="playing" else size.y-26
+		var y := 184.0 if ui.page=="playing" else (40.0 if ui.page=="lobby" else size.y-26)
 		var width := minf(740,44+BODY.get_string_size(ui.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
 		plate(Rect2(c.x-width/2,y-22,width,44),MUSTARD)
 		centered(ui.toast,c.x,y,20,CREAM,width-25)
@@ -174,13 +175,9 @@ func _title():
 	for i in 10: star.append(Vector2.UP.rotated(i*PI/5)*(10 if i%2==0 else 4.5))
 	draw_colored_polygon(star,MUSTARD)
 	words(Book.SPELLS[hero[1]].title,216,0,24,CREAM,2,195)
-	draw_set_transform(Vector2(0,size.y-47*zoom),0,Vector2.ONE*zoom)
-	draw_rect(Rect2(0,0,size.x/zoom,47),PLUM)
 	var hint:String = HOME[ui.focus][2]
 	if HOME[ui.focus][0]=="solo": hint = hint % hero[0]
-	words(hint,40,23,21,CREAM,0,750)
-	words("D-PAD  MOVE      A  SELECT" if ui.pad else "↑ ↓  MOVE      ENTER  SELECT",size.x/zoom-40,23,21,MUSTARD,2,420)
-	draw_set_transform(Vector2.ZERO,0)
+	_hint_bar(hint,zoom)
 
 func _panel(width:float,height:float,title:String) -> Vector2:
 	var r := Rect2(c-Vector2(width,height)/2,Vector2(width,height))
@@ -246,8 +243,6 @@ func _dialog():
 			_panel(560,290,"Connecting"+".".repeat(int(t*3)%4))
 			_note("Starting the Steam host" if game.host else "Waiting for the host",c.y-7)
 			_button("leave","Cancel",Rect2(x,c.y+44,410,55),"back")
-		"lobby":
-			_lobby()
 		"quit":
 			_panel(560,296,"Leave the run?")
 			_button("back","Stay",Rect2(x,c.y-30,410,54),"back")
@@ -258,42 +253,63 @@ func _leave_label(label:String) -> String:
 	return "End party" if game.host and game.kind=="host" and game.party.size()>1 else label
 
 func _lobby():
-	var p := _panel(1000,640,"Party")
+	var zoom := minf(size.x/1280,size.y/720)
+	var origin := c-Vector2(640,360)*zoom
 	var steam_room:bool = game.steam.active
 	var guests:Array = game.party.values().filter(func(m): return m.slot>0)
 	var ready:int = guests.filter(func(m): return m.ready).size()
-	if steam_room: centered(game.steam.code,c.x,p.y+118,34,teal,540)
-	elif game.host: _note("LAN   •   "+(ui.lan if ui.lan else "UDP 28462"),p.y+118,510,teal)
-	else: _note("Local network",p.y+118,510,teal)
-	for i in 4:
-		var r := Rect2(p.x+50+i*229,p.y+150,213,258)
-		var seat:Array = game.party.keys().filter(func(id): return game.party[id].slot==i)
-		if seat.is_empty():
-			draw_rect(r,Color(edge,0.35))
-			centered("Open seat",r.get_center().x,r.get_center().y,20,muted,180)
-			continue
-		var m:Dictionary = game.party[seat[0]]
-		plate(r,game.colors[i],PLUM)
-		portrait(r.get_center().x,r.position.y+82,136,m.hero)
-		centered(m.name+("  (you)" if seat[0]==game.me else ""),r.get_center().x,r.position.y+170,19,CREAM,190)
-		centered(game.profile.HEROES[m.hero][0],r.get_center().x,r.position.y+197,16,MUSTARD,190)
-		var status := "Host" if i==0 else ("Ready" if m.ready else "Not ready")
-		sign_text(status,Vector2(r.get_center().x,r.position.y+232),23,190,MINT if i==0 or m.ready else CREAM)
-	if game.host:
-		var early:bool = ready<guests.size()
-		_button("launch","Start anyway" if early else "Start run",Rect2(c.x-450,p.y+436,440,58),"",false,true)
+	var all:bool = ready==guests.size()
+	_menu_shade(origin,zoom)
+	draw_set_transform(origin+Vector2(232,112)*zoom,deg_to_rad(-6),Vector2.ONE*zoom)
+	words("PARTY",0,11,103,RED,1,332,true,22,sign_font)
+	words("PARTY",0,0,103,MUSTARD,1,332,true,20,sign_font)
+	draw_set_transform(origin,0,Vector2.ONE*zoom)
+	var room:String = game.steam.code if steam_room else ("LAN  "+(ui.lan if ui.lan else "UDP 28462") if game.host else "Local network")
+	plate(Rect2(84,204,310,46),MUSTARD)
+	words(room,239,227,24,CREAM,1,290)
+	var signs := []
+	if game.host: signs.append(["launch","Start run" if all else "Start anyway"])
+	else: signs.append(["ready","Not ready" if game.party.has(game.me) and game.party[game.me].ready else "Ready"])
+	signs.append(["wizard","Change wizard"])
+	if steam_room: signs += [["copy","Copy code"],["invite","Invite friends"]]
+	signs.append(["leave",_leave_label("Leave party")])
+	for i in signs.size():
+		var active:bool = ui.focus==i
+		var pos := Vector2(92-6*i,290+61*i)
+		actions.append({"rect":Rect2(origin+pos*zoom,Vector2(340,52)*zoom),"action":signs[i][0]})
+		_menu_sign(pos,origin,zoom,active,326,52)
+		action_button(Rect2(0,0,326,52),signs[i][1],active,ui.pressed==i,i==0,false,30,true)
+	for i in 4: _seat_plate(i,origin,zoom)
+	var hint := "Friends can also join after you start"
+	if guests:
+		hint = "Everyone is ready" if all else "%d of %d ready"%[ready,guests.size()]
+		if not game.host: hint += "   •   The host starts the run"
+	_hint_bar(hint,zoom)
+
+# A name under each circle in the scene, see preview.gd.
+func _seat_plate(i:int,origin:Vector2,zoom:float):
+	var at := origin+Vector2(530+i*210,570)*zoom
+	var stage = game.get("preview")
+	if stage and stage.party!=null: at = stage.seat_label(i)/scale
+	draw_set_transform(at,0,Vector2.ONE*zoom)
+	var ids:Array = game.party.keys().filter(func(id): return game.party[id].slot==i)
+	if ids.is_empty():
+		plate(Rect2(-66,8,132,34),TRACK)
+		words("Open seat",0,25,17,CREAM,1,120)
 	else:
-		var mine:bool = game.party.has(game.me) and game.party[game.me].ready
-		_button("ready","Not ready" if mine else "Ready",Rect2(c.x-450,p.y+436,440,58),"",false,true)
-	_button("wizard","Change wizard",Rect2(c.x+10,p.y+436,440,58))
-	if steam_room:
-		_button("copy","Copy code",Rect2(c.x-450,p.y+510,213,50),"",true)
-		_button("invite","Invite friends",Rect2(c.x-223,p.y+510,213,50),"",true)
-	_button("leave",_leave_label("Leave party"),Rect2(c.x+10,p.y+510,440,50),"",true)
-	var note := "Everyone is ready" if guests and ready==guests.size() else "%d of %d ready"%[ready,guests.size()]
-	if guests.is_empty(): note = "Friends can also join after you start"
-	elif not game.host: note += "   •   The host starts the run"
-	_note(note,p.y+596,880)
+		var m:Dictionary = game.party[ids[0]]
+		plate(Rect2(-92,8,184,84),game.colors[i])
+		words(m.name,0,27,19,CREAM,1,170)
+		words(("You  •  " if ids[0]==game.me else "")+game.profile.HEROES[m.hero][0],0,49,15,MUSTARD,1,170)
+		sign_text("Host" if i==0 else ("Ready" if m.ready else "Not ready"),Vector2(0,74),20,170,MINT if i==0 or m.ready else CREAM)
+	draw_set_transform(Vector2.ZERO,0)
+
+func _hint_bar(hint:String,zoom:float):
+	draw_set_transform(Vector2(0,size.y-47*zoom),0,Vector2.ONE*zoom)
+	draw_rect(Rect2(0,0,size.x/zoom,47),PLUM)
+	words(hint,40,23,21,CREAM,0,750)
+	words("D-PAD  MOVE      A  SELECT" if ui.pad else "↑ ↓  MOVE      ENTER  SELECT",size.x/zoom-40,23,21,MUSTARD,2,420)
+	draw_set_transform(Vector2.ZERO,0)
 
 func _guide():
 	var p := _panel(1110,682,"How to play")

@@ -189,6 +189,7 @@ func _run():
 	guest.ui._activate("back")
 	await _frames(8)
 	check(guest.ui.page=="lobby" and friend.party[2].ready and not friend.party[3].ready and friend.party[2].hero==1,"readiness and wizard replicate")
+	check(host.preview.seats.map(func(seat): return seat.hero)==[0,1,1,-1] and guest.preview.seats[2].actor.visible and not host.preview.seats[3].actor,"each wizard stands on their circle and open seats stay empty")
 	host.ui._activate("launch")
 	await _frames(18)
 	check(guest.mode=="playing" and guest.players.size()==3 and guest.last_frame>0,"host starts without waiting for everyone")

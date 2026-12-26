@@ -110,7 +110,9 @@ func _open(next: String, initial := 0):
 	if next=="pause" and page!="pause": hand_page = 0
 	if next=="roster":
 		_preview_wizard(initial)
-	elif page=="roster" and game.get("preview"):
+	elif next=="lobby" and game.get("preview"):
+		game.preview.show_party(game.party,game.colors)
+	elif page in ["roster","lobby"] and game.get("preview"):
 		game.preview.show_crew(game.profile.hero)
 	page = next
 	board.layout_overlay()
