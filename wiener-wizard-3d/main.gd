@@ -73,6 +73,7 @@ var peak_height := 0.0
 const Progress = preload("res://progression.gd")
 var profile = Progress.new()
 var started := false
+var debug_run := false
 var heat := 0
 
 func _ready():
@@ -145,6 +146,7 @@ func start_run(style:String, address:String=""):
 	_refresh_mouse()
 
 func _begin():
+	debug_run = false
 	profile.payout = 0
 	heat = profile.heat if host else 0
 	squad_tickets = 0
@@ -382,6 +384,26 @@ func _sync_pause(is_paused:bool, by_slot:int, countdown:float):
 
 func resume():
 	request_pause(false)
+
+func can_debug_loadout() -> bool:
+	return (OS.is_debug_build() or OS.has_feature("internal")) and host and kind=="solo" \
+		and mode=="playing" and paused and not level_pause and players.has(me)
+
+# Local only. Never route these edits through trade() or the upgrade RPC.
+func debug_loadout(item:bool,code:int,delta:int) -> bool:
+	if not can_debug_loadout() or delta not in [-1,1]: return false
+	var p = players[me]
+	var previous_hp:float = p.hp
+	if item:
+		if not p.build.debug_item(p,code,delta): return false
+	else:
+		if not p.build.debug_spell(p,code,delta,combat.automatic.get(me,[])): return false
+		if code<0 and delta<0: combat.fusion.cancel(me,-1-code)
+	# Removing max health or a Gristle set must not kill a wounded wizard.
+	if previous_hp<=0: p.hp = 0.0
+	elif p.hp<=0: p.hp = minf(1.0,previous_hp)
+	debug_run = true
+	return true
 
 func _idle(p) -> Dictionary:
 	return {"move":Vector2.ZERO,"aim":p.aim,"jump":false,"dash":false,"slide":false,"cast":0,"interact":false}
@@ -786,7 +808,7 @@ func _act(id,action:String,index:int,version:int):
 			_send_level_offer(id, true)
 
 func _finish(result):
-	if not endless and mode=="playing":
+	if not debug_run and not endless and mode=="playing":
 		profile.finish(mini(20,combat.wave),heat,result=="victory")
 		if result=="defeat": profile.record_character({"deaths":1})
 	market = {}
@@ -820,6 +842,7 @@ func _credit():
 
 @rpc("authority","reliable")
 func _progress(delta:Dictionary):
+	if debug_run: return
 	var rewards = profile.apply(delta)
 	profile.record_character(delta)
 	if rewards:

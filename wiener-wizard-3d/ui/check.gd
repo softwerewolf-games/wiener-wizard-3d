@@ -26,6 +26,7 @@ var chosen := -1
 var pictures := "--pictures" in OS.get_cmdline_user_args()
 
 func slot(id): return id-1
+func can_debug_loadout(): return false
 func need(level,_actor): return 6+level*2
 func choose(index):
 	chosen = index
@@ -378,7 +379,34 @@ func _scene_check():
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
 	scene._input(escape)
-	await _frame("pause",9)
+	await _frame("pause",10)
+	_press(KEY_DOWN)
+	_press(KEY_DOWN)
+	_press(KEY_ENTER)
+	await _frame("debug",38)
+	assert(not scene.debug_run and scene.paused)
+	_pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _frame("debug",32)
+	assert(ui.loadout.leaf==3)
+	_press(KEY_PAGEDOWN)
+	await _frame("debug",38)
+	_click_action("+0")
+	assert(build.held[0]==Vector2i(0,2) and scene.debug_run)
+	_click_action("tab1")
+	await _frame("debug",10)
+	_click_action("master1")
+	assert(Vector2i(-2,5) in build.held)
+	_click_action("tab2")
+	await _frame("debug",38)
+	_click_action("+7")
+	assert(build.loot.count(7)==1)
+	_press(KEY_ESCAPE)
+	await _frame("pause",11)
+	_click_action("hand_page")
+	await _frame("pause",6)
+	_click_action("hand_page")
+	await _frame("pause",11)
+	assert(scene.paused and scene.resume_countdown==0.0)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
 	scene.resume()
@@ -390,7 +418,7 @@ func _scene_check():
 	start_button.button_index = JOY_BUTTON_START
 	start_button.pressed = true
 	scene._input(start_button)
-	await _frame("pause",8) # Melee shows a plain label instead of a button.
+	await _frame("pause",10) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
 	scene.leave()
@@ -400,3 +428,10 @@ func _scene_check():
 	await process_frame
 	await process_frame
 	print("UI_SCENE_CHECK ",seen," states")
+
+func _click_action(action:String):
+	var index:int = ui.board.actions.find_custom(func(button): return button.action==action)
+	assert(index>=0,action)
+	var point:Vector2 = ui.board.actions[index].rect.get_center()*ui.board.scale
+	_mouse(point,true)
+	_mouse(point,false)

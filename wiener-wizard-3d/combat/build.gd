@@ -169,6 +169,39 @@ func receive(p,index:int) -> String:
 	for key in item[3]: add(p,key,item[3][key])
 	return item[0]+"  ·  "+item[1]
 
+# Debug edits bypass prices, unlocks, merging and the normal six-slot limit.
+# Keep the slot order so the other spells retain their aim buttons and timers.
+func debug_spell(p,code:int,delta:int,timers:Array) -> bool:
+	if code < -RECIPES.size() or code >= B.SPELLS.size(): return false
+	var i := held.find_custom(func(slot): return slot.x==code)
+	var tier:int = held[i].y if i>=0 else 0
+	var target := tier+delta*(5 if code<0 else 1)
+	if target<0 or target>5: return false
+	if target==0:
+		_drop(i)
+		if i<timers.size(): timers.remove_at(i)
+	elif i<0:
+		held.append(Vector2i(code,target))
+		if held.size()<=timers.size(): timers[held.size()-1] = 0.0
+	else:
+		held[i] = Vector2i(code,target)
+	update_sets(p)
+	return true
+
+func debug_item(p,code:int,delta:int) -> bool:
+	if code<0 or code>=ITEMS.size(): return false
+	if delta>0:
+		if loot.count(code)>=9: return false
+		receive(p,code)
+	else:
+		if code not in loot: return false
+		loot.erase(code)
+		# Undo only this copy, leaving level rewards and set bonuses intact.
+		for key in ITEMS[code][3]:
+			add(p,key,-ITEMS[code][3][key])
+			if stats[key]==0: stats.erase(key)
+	return true
+
 func add(p,key:String,amount:int):
 	stats[key] = stats.get(key,0)+amount
 	match key:

@@ -15,6 +15,8 @@ var focus := 0
 var preview := 0
 var dark := false
 var display := Display.new()
+var loadout = preload("res://ui/debug_loadout.gd").new()
+var hand_page := 0
 var pressed := -1
 var pad := false
 var keypad := false
@@ -104,6 +106,7 @@ func _preview_wizard(index:int):
 		game.preview.show_roster(preview,game.profile.valid(preview,game.profile.earned_mask()))
 
 func _open(next: String, initial := 0):
+	if next=="pause" and page!="pause": hand_page = 0
 	if next=="roster":
 		_preview_wizard(initial)
 	elif page=="roster" and game.get("preview"):
@@ -137,6 +140,12 @@ var pages := 1
 
 func _activate(action: String):
 	pressed = -1
+	if page=="debug":
+		if action=="locked": return
+		if action=="back": _open("pause",2)
+		else: loadout.activate(self,action)
+		play_sound("select")
+		return
 	if page=="roster" and action in ["prev","next"]:
 		_roster_page(-1 if action=="prev" else 1)
 		return
@@ -169,6 +178,13 @@ func _activate(action: String):
 		return
 	play_sound("select")
 	match action:
+		"debug":
+			if page=="pause" and game.can_debug_loadout():
+				_open("debug",loadout.tab+1)
+		"hand_page":
+			var count:int = game.players[game.me].build.held.size()
+			hand_page = (hand_page+1)%ceili(count/6.0)
+			board.layout_overlay()
 		"roster","grimoire","records","counter":
 			leaf = 0
 			preview = game.profile.hero
@@ -294,6 +310,9 @@ func _roster_step(direction:int,vertical:bool):
 
 func _step(direction: int,vertical: bool):
 	if board.actions.is_empty(): return
+	if page=="debug":
+		loadout.step(self,direction,vertical)
+		return
 	if page=="roster":
 		_roster_step(direction,vertical)
 		return
@@ -336,6 +355,8 @@ func _input(event):
 			if not pager and (not pad or event.relative.length_squared()>0): _highlight(hit)
 		elif page=="roster" and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			_roster_page(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
+		elif page=="debug" and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			loadout.turn(self,-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
 		elif event.button_index==MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				pressed = hit
@@ -353,6 +374,7 @@ func _input(event):
 	elif event is InputEventJoypadButton:
 		if not event.pressed: return
 		key = {JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,
+			JOY_BUTTON_LEFT_SHOULDER:KEY_PAGEUP,JOY_BUTTON_RIGHT_SHOULDER:KEY_PAGEDOWN,
 			JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,
 			JOY_BUTTON_START:KEY_ESCAPE}.get(event.button_index,KEY_NONE)
 	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
@@ -360,10 +382,12 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["coop","roster","grimoire","records","counter","settings","guide","join","host","quit","host_password","password"]: _activate("back")
+		if page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
 		elif page in ["connecting","lobby"]: _activate("leave")
 		elif page=="pause": _activate("resume")
 		else: return
+	elif page=="debug" and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		loadout.turn(self,-1 if key==KEY_PAGEUP else 1)
 	elif board.actions.is_empty(): return
 	elif page=="upgrade":
 		# Never let combat WASD/Space keys accidentally pick a level-up card.

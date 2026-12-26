@@ -57,16 +57,23 @@ func layout_overlay():
 			actions.append({"rect":Rect2(start_x + i * width, c.y - 280, width - 12, 536),"action":"pick"+str(i)})
 	elif ui.page=="pause":
 		var x := c.x-590
-		for pair in [["resume","Resume"],["guide","How to play"],["leave","Exit to menu"]]:
+		var buttons := [["resume","Resume"],["guide","How to play"],["leave","Exit to menu"]]
+		if game.can_debug_loadout():
+			buttons.insert(2,["debug","Debug loadout"])
+		for pair in buttons:
 			actions.append({"rect":Rect2(x,c.y+98+actions.size()*65,300,53),"action":pair[0],"label":pair[1]})
 		if game.steam.active:
 			for id in ["copy","invite"]:
 				actions.append({"rect":Rect2(x,c.y+294,144,48),"action":id,"label":"Copy code" if id=="copy" else "Invite"})
 				x += 156
 		var held = game.players[game.me].build.held
-		for i in held.size():
+		var first:int = ui.hand_page*6
+		if held.size()>6:
+			actions.append({"rect":Rect2(c.x-56,c.y-323,109,37),"action":"hand_page",
+				"label":"%d/%d >"%[ui.hand_page+1,ceili(held.size()/6.0)]})
+		for i in range(first,mini(first+6,held.size())):
 			if Build.aimable(held[i]):
-				actions.append({"rect":_aim_rect(c+Vector2(-188,-306),i,122),"action":"shop_aim_"+str(i)})
+				actions.append({"rect":_aim_rect(c+Vector2(-188,-306),i-first,122),"action":"shop_aim_"+str(i)})
 
 func _aim_rect(o:Vector2,i:int,pitch:int) -> Rect2:
 	return Rect2(o.x-1+81*(i%3),o.y+132+pitch*floori(i/3.0),76,32)
@@ -90,6 +97,7 @@ func _draw():
 		"playing": _hud()
 		"shop","upgrade": _counter()
 		"pause": _pause()
+		"debug": ui.loadout.draw(self,game.players[game.me].build)
 		"defeat","victory": _result()
 		"guide": _guide()
 		_: _dialog()
@@ -556,7 +564,11 @@ func _vitals(p,enemies:int):
 		centered(tags[i][0],x,bottom-99,14,PLUM,88)
 	plate(Rect2(26,bottom-103,148,34),RED,RED,2)
 	sign_text("Hungries  %02d"%enemies,Vector2(100,bottom-86),19,134)
-	for i in p.build.held.size():
+	var total:int = p.build.held.size()
+	if total>6:
+		plate(Rect2(326,bottom-50,50,50),MUSTARD)
+		centered("+%d"%(total-5),351,bottom-25,20,CREAM,44)
+	for i in (5 if total>6 else total):
 		var spot := Vector2(51+i*60,bottom-25)
 		_slot(p.build.held[i],spot.x,spot.y,50)
 		var hand:int = p.build.aimed.find(i)
@@ -581,15 +593,17 @@ func _slot(slot:Vector2i,x:float,y:float,d:float):
 func _inventory(o:Vector2,kit,sell:bool,aim:=false):
 	var pitch := 148 if sell else (122 if aim else 84)
 	heading("Loadout",o.x,o.y,29,240,ink,0)
-	words("SPELLS  %d / 6"%kit.held.size(),o.x,o.y+35,14,muted)
-	for i in kit.held.size():
+	var total:int = kit.held.size()
+	words("SPELLS  %d / 6"%total if total<=6 else "SPELLS  %d  ·  DEBUG"%total,o.x,o.y+35,14,muted)
+	var first:int = ui.hand_page*6 if aim else 0
+	for i in range(first,mini(first+6,total)):
 		var x = o.x+37+81*(i%3)
-		var y = o.y+94+pitch*floori(i/3.0)
+		var y = o.y+94+pitch*floori((i-first)/3.0)
 		_slot(kit.held[i],x,y,66)
 		if sell and kit.sales[i]>0:
 			_button("shop_sell_"+str(i),"Sell (%d)"%kit.sales[i],Rect2(x-38,y+74,76,36),"",true)
 		if aim and not Build.aimable(kit.held[i]):
-			var note := _aim_rect(o,i,pitch).get_center()
+			var note := _aim_rect(o,i-first,pitch).get_center()
 			heading("Auto",note.x,note.y,16,60,muted)
 		elif aim:
 			var hand:int = kit.aimed.find(i)
@@ -607,6 +621,9 @@ func _inventory(o:Vector2,kit,sell:bool,aim:=false):
 	for item in counts:
 		var x = o.x+21+j%5*48
 		var y = top+48+floori(j/5.0)*46
+		if ui.page in ["victory","defeat"] and j==9 and counts.size()>10:
+			centered("+%d"%(counts.size()-j),x,y,17,ink)
+			break
 		picture(art("items/"+ITEM_ART[item]),x,y,38)
 		if counts[item]>1: centered(str(counts[item]),x+15,y+13,14,WHITE,26,3)
 		j += 1
@@ -616,7 +633,7 @@ func _sets(o:Vector2,kit):
 	var i = 0
 	for school in depth:
 		if depth[school]<2: continue
-		words("%s set  ×%d"%[school,depth[school]],o.x,o.y+i*23,17,teal)
+		words("%s set  ×%d"%[school,depth[school]],o.x,o.y+i*minf(23,160.0/depth.size()),17,teal)
 		i += 1
 
 func _copy(s:String,x:float,y:float,width:int):
