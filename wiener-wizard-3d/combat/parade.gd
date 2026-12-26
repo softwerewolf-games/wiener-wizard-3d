@@ -164,7 +164,7 @@ func draw_frame(dt:float):
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
 
-# Enemies cross walls in one step. Show them scrambling up or dropping down.
+# Smooth sudden drops and large corrections between snapshots.
 func _climb(e,dt:float) -> float:
 	var y:float = e.pos.y
 	if climbs.has(e.id):
@@ -297,9 +297,10 @@ func spill(e):
 	spell_fx.gore.spill(e.pos,R.SIZE[e.type],director._height,director.ground.standing)
 
 func damage_number(pos:Vector3,amount:float,lethal:bool):
+	var shown := roundi(amount)
+	if shown<=0: return
 	if numbers.size()>=MAX_NUMBERS: numbers.pop_front()
-	var label := str(roundi(amount)) if amount>=0.5 else "<1"
-	numbers.append({"pos":pos,"label":label,"lethal":lethal,"start":clock,"rise":0.0})
+	numbers.append({"pos":pos,"label":str(shown),"lethal":lethal,"start":clock,"rise":0.0})
 
 func caption(message:String,pos:Vector3):
 	caption_node.text = message

@@ -205,6 +205,7 @@ func _run():
 		if i%8==0: combat.parade.draw_frame(8.0/60)
 	_check(xp>=8 and combat.kills>=8,"auto attack and XP pickup in opening 18s")
 	print("COMBAT_TEST kills=",combat.kills," xp=",xp," damage=",damage," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
+	_wall_climb()
 	_outer_combat()
 	_swept_hit()
 	_packed_snapshot()
@@ -468,6 +469,44 @@ func _packed_snapshot():
 	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
 	replica.free()
 	host = true
+
+func _wall_climb():
+	for type in [R.GRUNT,R.BRUTE,R.CHARGER,R.SPITTER,R.BILL,R.COOK]:
+		_reset()
+		combat.next_spawn = INF
+		combat.terrain = func(pos): return 8.0 if pos.x>=0 and pos.z>=0 else 0.0
+		players.erase(2)
+		players[1].position = Vector3(0.25,8,0.25)
+		players[1].build.held.clear()
+		var e = combat._spawn(type,Vector3(-0.5,0,-0.5))
+		e.wait = 0
+		var climbed := false
+		for i in 150:
+			combat.tick(1.0/60,{})
+			if e.pos.y>=8: break
+			_check(damage.is_empty() and e.wind==0,"no attacks through the corner")
+			if e.pos.y<2 or climbed: continue
+			climbed = true
+			if type!=R.GRUNT: continue
+			var replica = Director.new()
+			root.add_child(replica)
+			replica.setup(self)
+			replica.terrain = combat.terrain
+			e.elite = true
+			host = false
+			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+			host = true
+			_check(absf(replica.enemies[e.id].goal.y-e.pos.y)<0.02,"peer sees the climb")
+			_check(replica.enemies[e.id].elite,"a climbing elite keeps its skull")
+			replica.free()
+			e.stuck = 0.1
+			var held:Vector3 = e.pos
+			combat.tick(1.0/60,{})
+			_check(e.pos==held,"stuck climber holds its position")
+		_check(climbed and e.pos.y==8 and e.pos.x>=0 and e.pos.z>=0,"enemy %d scales a corner"%type)
+		if type==R.GRUNT:
+			for i in 20: combat.tick(1.0/60,{})
+			_check(damage.has(1),"grunt bites after cresting")
 
 func _outer_combat():
 	_reset()
@@ -1372,7 +1411,52 @@ func _test_damage_numbers():
 	_check(numbers.size()==2 and numbers.back().label=="2" and not numbers.back().lethal and combat.damage_dealt==19,"burn totals a quarter second without granting direct-hit healing")
 	brute.hp = 0.1
 	combat.tick(DT,{})
-	_check(numbers.size()==3 and numbers.back().label=="<1" and numbers.back().lethal,"fractional lethal burn is visible immediately")
+	_check(numbers.size()==2 and not combat.enemies.has(brute.id),"a lethal burn that rounds to zero shows no number")
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	brute.burn = 1.0
+	brute.heat = 60.0
+	brute.hp = 0.6
+	combat.tick(DT,{})
+	_check(numbers.size()==3 and numbers.back().label=="1" and numbers.back().lethal,"a lethal burn that rounds to one shows at once")
+	# Solo, host and client all draw through effect().
+	for row in [[0.01,""],[0.49,""],[0.5,"1"],[0.51,"1"],[1.49,"1"],[1.5,"2"]]:
+		for lethal in [false,true]:
+			numbers.clear()
+			combat.effect([["damage",Vector3.ZERO,row[0],lethal]])
+			_check(numbers.is_empty() if row[1]=="" else numbers.size()==1 and numbers[0].label==row[1],"%s damage shows '%s'"%[row[0],row[1]])
+	_reset()
+	numbers = combat.parade.numbers
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	var full:float = brute.hp
+	combat._damage(brute,0.3,brute.pos)
+	last_fx = []
+	combat.tick(DT,{})
+	_check(numbers.is_empty() and not last_fx.any(func(event): return event[0]=="damage") and is_equal_approx(brute.hp,full-0.3),"a 0.3 hit still hurts but sends no number")
+	combat._damage(brute,0.3,brute.pos)
+	combat.tick(DT,{})
+	_check(numbers.size()==1 and numbers[0].label=="1" and is_equal_approx(brute.hp,full-0.6),"two 0.3 hits add up to 1")
+	combat._damage(brute,0.3,brute.pos)
+	combat.tick(DT,{})
+	_check(numbers.size()==1,"a shown total starts over")
+	# A leftover fraction joins the next quarter second of burn.
+	for i in 20: combat.tick(DT,{})
+	brute.burn = 1.0
+	brute.heat = 5.0
+	for i in 14: combat.tick(DT,{})
+	_check(numbers.size()==1,"a leftover fraction does not cut the burn total short")
+	combat.tick(DT,{})
+	_check(numbers.size()==2 and numbers.back().label=="2","0.3 left over plus 1.25 of burn shows 2")
+	# Burn too weak for one window still shows once it adds up.
+	_reset()
+	numbers = combat.parade.numbers
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	full = brute.hp
+	brute.burn = 1.0
+	brute.heat = 1.2
+	for i in 15: combat.tick(DT,{})
+	_check(numbers.is_empty(),"0.3 of burn shows nothing")
+	for i in 15: combat.tick(DT,{})
+	_check(numbers.size()==1 and numbers[0].label=="1" and is_equal_approx(brute.hp,full-0.6),"weak burn adds up across windows")
 
 func _test_chain():
 	const DT = 1.0/60
