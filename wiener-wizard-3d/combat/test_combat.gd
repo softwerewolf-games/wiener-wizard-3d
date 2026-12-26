@@ -325,6 +325,39 @@ func _stages():
 	players.erase(2)
 	combat._direct()
 	_check(horde==11 and combat.trial_left(7)==horde,"a rung horde never gets culled")
+	_elites()
+
+func _elites():
+	const DT = 1.0/60
+	_reset()
+	combat._spawn(R.GRUNT,Vector3(4,0,4))
+	combat.parade.draw_frame(DT)
+	var props = combat.parade.spell_fx.props
+	_check(props.drawn("skull")==0 and combat.snapshot()[8].is_empty(),"no skulls or traffic without elites")
+	combat.trigger_rush_horde(Vector3.ZERO,7)
+	# Mix plain enemies between the elites so the bits must line up.
+	combat._spawn(R.BRUTE,Vector3(6,0,6))
+	combat._spawn(R.CHARGER,Vector3(8,0,6)).elite = true
+	combat.parade.draw_frame(DT)
+	_check(props.drawn("skull")==12,"a skull over each elite and nobody else")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	var same := func(): return combat.enemies.values().all(func(e): return replica.enemies[e.id].elite==e.elite)
+	_check(replica.enemies.size()==14 and same.call(),"clients know every elite")
+	replica.parade.draw_frame(DT)
+	_check(replica.parade.spell_fx.props.drawn("skull")==12,"clients draw the same skulls")
+	host = true
+	for e in combat.enemies.values().filter(func(e): return e.elite).slice(0,5): combat.enemies.erase(e.id)
+	host = false
+	replica.apply_snapshot(combat.snapshot())
+	replica.parade.draw_frame(DT)
+	_check(same.call() and replica.parade.spell_fx.props.drawn("skull")==7,"a skull leaves with its elite")
+	host = true
+	replica.free()
+	_reset()
 
 func _crowd():
 	_reset()

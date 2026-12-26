@@ -322,6 +322,7 @@ func trigger_rush_horde(pos:Vector3,trial:=-1):
 		var e := _spawn(types[i], at)
 		if trial<0: continue
 		e.trial = trial
+		e.elite = true
 		e.hp *= TRIAL_HP
 		e.full = e.hp
 
@@ -396,7 +397,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 	hp *= STAGE_HP[stage-1]*(1+SPICE_HP*spice)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
-		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
+		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,"elite":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
 		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
 		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1,"pending_damage":0.0,"show_at":0}
@@ -1282,7 +1283,20 @@ func snapshot() -> Array:
 					buf.encode_half(7*n+2*i,obj.radius)
 			i += 1
 		data.append(buf)
+	data.append(_elite_bits())
 	return data
+
+# The enemy record has no spare bit. One bit each in snapshot order marks the
+# elites, and nothing is sent while there are none.
+func _elite_bits() -> PackedByteArray:
+	var bits := PackedByteArray()
+	var i := 0
+	for e in enemies.values():
+		if e.elite:
+			if bits.is_empty(): bits.resize((enemies.size()+7)/8)
+			bits[i>>3] |= 1<<(i&7)
+		i += 1
+	return bits
 
 func apply_snapshot(data:Array):
 	if game.host: return
@@ -1291,6 +1305,7 @@ func apply_snapshot(data:Array):
 	boss_name = data[1]
 	boss_ratio = data[2]
 	boss_id = data[3]
+	var elites:PackedByteArray = data[8]
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf:PackedByteArray = data[k+4]
@@ -1313,6 +1328,7 @@ func apply_snapshot(data:Array):
 				0:
 					obj.action = obj.type>>3
 					obj.type &= 7
+					obj.elite = not elites.is_empty() and bool(elites[i>>3]&(1<<(i&7)))
 					obj.face = buf[6*n+i]*TAU/256
 					obj.hop = 0.0
 					obj.wind = (buf[7*n+i]&127)/120.0
