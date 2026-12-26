@@ -107,7 +107,7 @@ func _draw():
 		"guide": _guide()
 		_: _dialog()
 	if ui.lifetime>0:
-		var y := 184.0 if ui.page=="playing" else (40.0 if ui.page=="lobby" else size.y-26)
+		var y := 40.0 if ui.page=="lobby" else size.y-26
 		var width := minf(740,44+BODY.get_string_size(ui.toast,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x)
 		plate(Rect2(c.x-width/2,y-22,width,44),MUSTARD)
 		centered(ui.toast,c.x,y,20,CREAM,width-25)
@@ -557,8 +557,6 @@ func _hud():
 			var index:int = game.slot(id)
 			_marker(p.camera,ally.position+Vector3.UP*3.3,"+" if ally.hp<=0 else "P%d"%(index+1),Color("ff7272") if ally.hp<=0 else game.colors[index])
 		if has_prizes:
-			var nearest = null
-			var distance := INF
 			var boss_bell = null
 			var st_list:Array = game.park.grounds.stations
 			for i in mini(game.prizes.nodes.size(), st_list.size()):
@@ -568,13 +566,6 @@ func _hud():
 				if not node.visible: continue
 				if st.kind == game.park.Grounds.STATION_BOSS_BELL:
 					if game.prizes.bell_discovered: boss_bell = node
-					continue
-				if st.kind in [game.park.Grounds.STATION_RELIC, game.park.Grounds.STATION_CHEST]:
-					var d = node.position.distance_squared_to(p.position)
-					if d < distance:
-						distance = d
-						nearest = node
-			if nearest: _marker(p.camera,nearest.position+Vector3.UP*2.4,"Loot",Color("55d7b5"))
 			var boss = director.enemies.get(director.boss_id)
 			if boss and boss.type == director.Rules.COOK and not game.prizes.gate_open: boss_bell = null
 			var title := "Gate" if game.prizes.gate_open else "Bell"
@@ -594,14 +585,6 @@ func _hud():
 		plate(Rect2(c.x-225,c.y+76,450,70),HEALTH)
 		centered("Down! A teammate can revive you.",c.x,c.y+98,22,CREAM,420)
 		meter(Rect2(c.x-190,c.y+120,380,16),p.revive,MINT)
-	elif has_prizes and p is CharacterBody3D:
-		var prompt:Dictionary = game.prizes.nearby_prompt(p.position)
-		if not prompt.is_empty():
-			var pw := minf(620,56+BOLD.get_string_size(prompt.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x)
-			var py := size.y-172
-			plate(Rect2(c.x-pw/2,py-22,pw,58 if prompt.has("ratio") else 44),prompt.color)
-			centered(prompt.text,c.x,py,19,CREAM if prompt.get("affordable",true) else Color("ff8791"),pw-24)
-			if prompt.has("ratio"): meter(Rect2(c.x-pw*0.42,py+15,pw*0.84,13),prompt.ratio,prompt.color)
 	if p.hp>0 and p.build.aimed.any(func(i): return i>=0): _reticle()
 	var cd := float(game.get("resume_countdown") if game.get("resume_countdown") != null else 0.0)
 	if cd>0:
@@ -633,9 +616,6 @@ func _run_header(p,director):
 		plate(Rect2(c.x-210,88,420,62),HEALTH)
 		sign_text(director.boss_name,Vector2(c.x,108),23,390)
 		meter(Rect2(c.x-194,126,388,14),director.boss_ratio,HEALTH)
-	elif "prizes" in game and game.prizes and game.prizes.boss_countdown>0:
-		plate(Rect2(c.x-210,88,420,44),MUSTARD,RED)
-		sign_text("The Cook arrives in %d..."%ceili(game.prizes.boss_countdown),Vector2(c.x,110),23,390)
 
 func _team():
 	var y := 126

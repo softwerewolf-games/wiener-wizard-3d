@@ -12,6 +12,15 @@ This checkout contains the standalone Godot 4.8 game. The mobile prototype lives
 
 After moving anything in the park, or changing how slides move, run `tests/flow.gd` with `-- --out=<folder>`. It rides production wizards between every pair of nearby runs, lists each hand-off that breaks and where, and draws `flow.png` and `tour.png`. Add new runs through `courses()` in `arena/grounds.gd` so it knows about them.
 
+## Follow-up for in-game feedback
+
+Run toasts and station prompts are intentionally hidden while interactions change. Reintroduce feedback one flow at a time. Keep top-center instructions sparse. The old triggers remain in `main.gd`, `arena/prizes.gd` and `combat/director.gd`. The UI currently filters messages in `ui/interface.gd`.
+
+- [ ] Show small floating prices over chests and present rewards on a chest-opening screen with an opening animation.
+- [ ] Show shrine charge progress and offer a choice when the High-Striker finishes charging.
+- [ ] Queue bottom-right unlocks for badges, wizards and spells. Decide separately how to show temporary rewards.
+- [ ] Revisit station actions, costs, failed actions, Rush Bell progress, stage and boss transitions, co-op alerts and countdowns during playtests.
+
 ## Windows playtests via Dropbox
 
 For a requested Windows playtest or Dropbox refresh, run `python3 tools/ship.py` from the repo root after the relevant iteration checks. This is the normal remote playtest handoff. Prefer a clean commit so the build is identifiable. The command builds the normal Steam libraries, runs `check --network`, exports a fresh Windows release, and verifies the files in `~/Dropbox/ww-builds/`. Keep the stable filenames and preserve unrelated files and playtest results. Always include both DLLs with the executable.
