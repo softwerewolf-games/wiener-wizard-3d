@@ -2,6 +2,7 @@ extends SceneTree
 
 const P = preload("res://progression.gd")
 const Dog = preload("res://actors/costume.gd")
+const TILE := Vector2i(720,816)
 
 func _initialize():
 	call_deferred("_render")
@@ -10,7 +11,7 @@ var rows := ceili(P.HEROES.size()/5.0)
 
 func _render():
 	var view = SubViewport.new()
-	view.size = Vector2i(1500,340*rows)
+	view.size = TILE * Vector2i(5,rows)
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.msaa_3d = Viewport.MSAA_4X
@@ -32,9 +33,10 @@ func _render():
 	for frame in 4: await process_frame
 	await RenderingServer.frame_post_draw
 	var img = view.get_texture().get_image()
-	await _sheet(img)
-	img.resize(600,136*rows,Image.INTERPOLATE_LANCZOS)
 	img.save_png("res://ui/dogs.png")
+	# Only the contact sheet needs smaller artwork.
+	img.resize(1500,340*rows,Image.INTERPOLATE_LANCZOS)
+	await _sheet(img)
 	quit()
 
 func _sheet(img: Image):

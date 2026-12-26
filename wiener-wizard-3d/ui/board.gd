@@ -9,6 +9,8 @@ var t := 0.0
 var c: Vector2
 var last_hp := 0.0
 var hurt := 0.0
+var hover_point := Vector2.INF
+var hover_name := ""
 
 const TICKET = preload("res://ui/mobile/characters/ticket.png")
 const COLORS := {
@@ -45,6 +47,9 @@ static func prize_icon(prize_name: String) -> String:
 func spell(id:int) -> Texture2D:
 	return art("spells/"+Book.SPELLS[id].id)
 
+const PAUSE_LOADOUT := Vector2(-184,-245)
+const PAUSE_HERO := Vector2(-556,-275)
+
 func layout_overlay():
 	actions.clear()
 	c = size/2
@@ -58,7 +63,7 @@ func layout_overlay():
 		if game.rerolls_left()>0:
 			actions.append({"rect":Rect2(c.x-120,c.y+290,412,56),"action":"reroll"})
 	elif ui.page=="pause":
-		var x := c.x-590
+		var x := c.x+PAUSE_HERO.x
 		var buttons := [["resume","Resume"],["guide","How to play"],["leave",_leave_label("Exit to menu")]]
 		if game.can_debug_loadout():
 			buttons.insert(2,["debug","Debug loadout"])
@@ -73,11 +78,11 @@ func layout_overlay():
 		var held = game.players[game.me].build.held
 		var first:int = ui.hand_page*6
 		if held.size()>6:
-			actions.append({"rect":Rect2(c.x-56,c.y-323,109,37),"action":"hand_page",
+			actions.append({"rect":Rect2(c+PAUSE_LOADOUT+Vector2(143,-19),Vector2(109,39)),"action":"hand_page",
 				"label":"%d/%d >"%[ui.hand_page+1,ceili(held.size()/6.0)]})
 		for i in range(first,mini(first+6,held.size())):
 			if Build.aimable(held[i]):
-				actions.append({"rect":_aim_rect(c+Vector2(-188,-306),i-first,122),"action":"shop_aim_"+str(i)})
+				actions.append({"rect":_aim_rect(c+PAUSE_LOADOUT,i-first,122),"action":"shop_aim_"+str(i)})
 
 func _aim_rect(o:Vector2,i:int,pitch:int) -> Rect2:
 	return Rect2(o.x-1+81*(i%3),o.y+132+pitch*floori(i/3.0),76,32)
@@ -89,9 +94,10 @@ func action_at(point:Vector2) -> int:
 
 func _draw():
 	c = size/2
+	hover_name = ""
 	if ui.page not in ["upgrade","pause"]: actions.clear()
 	var choosing:bool = ui.page=="upgrade" and game.get("waiting_level") != true
-	if not choosing and ui.page not in ["playing","menu","roster","lobby"]:
+	if not choosing and ui.page not in ["playing","menu","roster","lobby","pause","defeat","victory"]:
 		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
@@ -693,34 +699,51 @@ func _slot(slot:Vector2i,x:float,y:float,d:float):
 	for code in Build.components(slot): icons.append(spell(code))
 	spell_tile(Rect2(x-d/2,y-d/2,d,d),icons,"M" if slot.x<0 else str(slot.y),slot.y==5)
 
+func _hover_label(tile:Rect2,at:Vector2,label:String):
+	hover_name = label
+	draw_rect(tile.grow(1),MUSTARD,false,3)
+	draw_rect(Rect2(at-Vector2(127,13),Vector2(254,26)),MUSTARD)
+	centered(label,at.x,at.y,19,PLUM,240)
+
 func _inventory(o:Vector2,kit,sell:bool,aim:=false):
+	var pointer := hover_point/scale
 	var pitch := 148 if sell else (122 if aim else 84)
 	var counts = {}
 	for item in kit.loot: counts[item] = counts.get(item,0)+1
-	var upgrade:bool = ui.page=="upgrade"
-	if upgrade:
-		var rows := ceili(counts.size()/5.0)
-		var depth := Build.schools(kit.held) if rows<=2 else {}
-		var sets := depth.values().filter(func(n): return n>=2)
-		var height := 366+rows*46
-		if sets: height += 20+mini(160,sets.size()*23)
-		var pane := o-Vector2(16,30)
-		plate(Rect2(pane,Vector2(270,height)),ink,paper)
-		plate(Rect2(pane,Vector2(270,60)),MUSTARD)
-		if sets: _sets(pane+Vector2(16,376+rows*46),depth)
-		for i in range(kit.held.size(),6):
+	var first:int = ui.hand_page*6 if aim else 0
+	var rows := ceili(counts.size()/5.0)
+	var framed:bool = ui.page in ["upgrade","pause","defeat","victory"]
+	if framed:
+		var pane := o-Vector2(30,30)
+		var width := 300
+		var height := 468
+		if ui.page=="upgrade":
+			var depth := Build.schools(kit.held) if rows<=2 else {}
+			var sets := depth.values().filter(func(n): return n>=2)
+			height = 366+rows*46
+			if sets: height += 20+mini(160,sets.size()*23)
+			pane.x += 14
+			width = 270
+			_panel_header(pane,width,height)
+			if sets: _sets(pane+Vector2(16,376+rows*46),depth)
+		else:
+			if aim: height = 410+rows*42
+			_panel_header(pane,width,height)
+		for i in range(maxi(0,kit.held.size()-first),6):
 			var slot := Rect2(o.x+4+81*(i%3),o.y+61+pitch*floori(i/3.0),66,66)
 			draw_rect(slot,edge)
 			draw_rect(slot.grow(-2),background)
 			centered("+",slot.get_center().x,slot.get_center().y,22,edge)
-	heading("Loadout",o.x,o.y,29,240,CREAM if upgrade else ink,0)
+	heading("Loadout",o.x,o.y,29,140 if aim else 240,CREAM if framed else ink,0)
 	var total:int = kit.held.size()
-	words("SPELLS  %d / 6"%total if total<=6 else "SPELLS  %d  ·  DEBUG"%total,o.x,o.y+(45 if upgrade else 35),14,muted)
-	var first:int = ui.hand_page*6 if aim else 0
 	for i in range(first,mini(first+6,total)):
 		var x = o.x+37+81*(i%3)
 		var y = o.y+94+pitch*floori((i-first)/3.0)
 		_slot(kit.held[i],x,y,66)
+		var tile := Rect2(x-33,y-33,66,66)
+		if tile.has_point(pointer):
+			var code:int = kit.held[i].x
+			_hover_label(tile,o+Vector2(119,46),Book.SPELLS[code].title if code>=0 else Build.label(kit.held[i]))
 		if sell and kit.sales[i]>0:
 			_button("shop_sell_"+str(i),"Sell (%d)"%kit.sales[i],Rect2(x-38,y+74,76,36),"",true)
 		if aim and not Build.aimable(kit.held[i]):
@@ -733,18 +756,24 @@ func _inventory(o:Vector2,kit,sell:bool,aim:=false):
 			else: # The overlay already registered these buttons.
 				for j in actions.size():
 					if actions[j].action=="shop_aim_"+str(i): _paint(j,label,hand>=0,true)
+	# Show spell names in the space above the grid, clear of the aim buttons.
+	if hover_name.is_empty():
+		words("SPELLS  %d / 6"%total if total<=6 else "SPELLS  %d  ·  DEBUG"%total,o.x,o.y+(45 if framed else 35),14,muted)
 	var top = o.y+(370 if sell else (322 if aim else 265))
-	if upgrade: draw_dashed_line(Vector2(o.x,top-24),Vector2(o.x+238,top-24),edge,2,6)
+	if framed: draw_dashed_line(Vector2(o.x,top-24),Vector2(o.x+238,top-24),edge,2,6)
 	heading("Items",o.x,top,23,240,ink,0)
 	if not kit.loot: words("NO ITEMS YET",o.x,top+32,14,muted)
 	var j = 0
 	for item in counts:
 		var x = o.x+21+j%5*48
-		var y = top+48+floori(j/5.0)*46
+		var y = top+48+floori(j/5.0)*(42 if aim else 46)
 		if ui.page in ["victory","defeat"] and j==9 and counts.size()>10:
 			centered("+%d"%(counts.size()-j),x,y,17,ink)
 			break
 		picture(art("items/"+ITEM_ART[item]),x,y,38)
+		var icon := Rect2(x-21,y-21,42,42)
+		if icon.has_point(pointer):
+			_hover_label(icon,Vector2(o.x+119,top),Build.ITEMS[item][0])
 		if counts[item]>1: centered(str(counts[item]),x+15,y+13,14,WHITE,26,3)
 		j += 1
 
@@ -824,6 +853,18 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 	draw_dashed_line(Vector2(inner.position.x+7,y+445),Vector2(inner.end.x-7,y+445),edge,2,7)
 	action_button(Rect2(inner.position.x+10,y+461,inner.size.x-20,58),"Take",selected,ui.pressed==i,true,false,30)
 
+func _marquee(title:String,banner:Vector2):
+	words(title.to_upper(),banner.x+3,banner.y+4,49,PLUM,1,436,true,9,DISPLAY)
+	words(title.to_upper(),banner.x,banner.y,49,MUSTARD,1,436,true,6,DISPLAY)
+	var span := minf(436,DISPLAY.get_string_size(title.to_upper(),0,-1,49).x)*0.5+38
+	for side in [-1,1]:
+		_spark(banner+Vector2(side*span,0),18,PLUM)
+		_spark(banner+Vector2(side*span,0),12,MUSTARD)
+
+func _panel_header(at:Vector2,width:float,height:float):
+	plate(Rect2(at,Vector2(width,height)),ink,paper)
+	plate(Rect2(at,Vector2(width,60)),MUSTARD)
+
 func _counter():
 	if game.get("waiting_level") == true:
 		var rows:int = game.order.size()
@@ -843,12 +884,7 @@ func _counter():
 	var o := c-Vector2(616,358)
 	var title:String = {"boon":"High-Striker Boon!","golden":"Golden Boon!"}.get(game.get("offer_kind"),"Level Up!")
 	var banner := o+Vector2(468,33)
-	words(title.to_upper(),banner.x+3,banner.y+4,49,PLUM,1,436,true,9,DISPLAY)
-	words(title.to_upper(),banner.x,banner.y,49,MUSTARD,1,436,true,6,DISPLAY)
-	var span := minf(436,DISPLAY.get_string_size(title.to_upper(),0,-1,49).x)*0.5+38
-	for side in [-1,1]:
-		_spark(banner+Vector2(side*span,0),18,PLUM)
-		_spark(banner+Vector2(side*span,0),12,MUSTARD)
+	_marquee(title,banner)
 	plate(Rect2(o.x+28,o.y+11,130,42),CREAM)
 	sign_text("Stage %d"%_stage(),o+Vector2(93,32),23,110)
 	var lt := float(game.get("level_timer") if game.get("level_timer") != null else 0.0)
@@ -870,56 +906,83 @@ func _counter():
 		action_button(actions[count].rect,button,ui.focus==count,ui.pressed==count,false,kit.tickets<cost,21)
 	else: centered("No rerolls left this run",o.x+722,o.y+675,18,CREAM,400,4)
 
+func _hero_card(at:Vector2,dims:Vector2,tint:Color):
+	plate(Rect2(at,dims),MUSTARD)
+	var art_rect := Rect2(at+Vector2(5,5),dims-Vector2(10,63))
+	_prize_art(art_rect,tint)
+	var pos := art_rect.get_center()
+	portrait(pos.x,pos.y,minf(art_rect.size.y-12,art_rect.size.x*1.1),game.profile.hero)
+	heading(game.profile.HEROES[game.profile.hero][0],pos.x,at.y+dims.y-29,28,dims.x-22,CREAM)
+
+func _stat_row(at:Vector2,width:float,label:String,value:String):
+	words(label,at.x,at.y,20,ink,0,width*0.53)
+	words(value,at.x+width,at.y,22,teal,2,width*0.46)
+
 func _pause():
-	var o := c-Vector2(590,340)
 	var p = game.players[game.me]
-	heading("Paused" if game.kind=="solo" else "Team Paused",o.x+150,o.y+34,34,310)
-	centered("HP   %d / %d  ·  3s countdown on resume"%[ceili(p.hp),ceili(p.max_hp)],o.x+150,o.y+80,15)
-	portrait(o.x+150,o.y+236,277,game.profile.hero)
-	heading(game.profile.HEROES[game.profile.hero][0],o.x+150,o.y+396,28,285)
+	_marquee("Paused" if game.kind=="solo" else "Team Paused",c-Vector2(0,337))
+	var hero := c+PAUSE_HERO
+	_hero_card(hero,Vector2(300,262),PRIZE_COLORS[0])
+	plate(Rect2(hero+Vector2(0,276),Vector2(300,82)),CREAM)
+	centered("HP  %d / %d"%[ceili(p.hp),ceili(p.max_hp)],hero.x+150,hero.y+294,18,CREAM)
+	meter(Rect2(hero.x+14,hero.y+308,272,18),p.hp/maxf(1,p.max_hp),HEALTH)
+	centered("3s countdown on resume",hero.x+150,hero.y+341,16,CREAM)
+	_inventory(c+PAUSE_LOADOUT,p.build,false,true)
 	for i in actions.size():
 		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
-	_inventory(o+Vector2(402,34),p.build,false,true)
-	heading("Run stats",o.x+836,o.y+34,30,280)
-	var rows = [["Stage","%d / 3"%_stage()],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
+	var at := c+Vector2(128,-275)
+	var rows := [["Stage","%d / 3"%_stage()],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
 	if game.steam.active: rows.append(["Code",game.steam.code])
 	elif game.kind=="host": rows.append(["LAN",ui.lan])
-	for stat in p.build.stats: rows.append([stat.capitalize(),"+%d"%p.build.stats[stat]])
+	var bonuses:Array = p.build.stats.keys()
+	var lines := ceili(bonuses.size()/2.0)
+	var row_height := 42 if lines>9 else 48
+	var base := 86+rows.size()*row_height
+	var pitch := minf(34, (608.0-base)/maxi(1,lines))
+	_panel_header(at,428,base+(42+pitch*lines if lines else 0))
+	heading("Run stats",at.x+24,at.y+30,29,380,CREAM,0)
 	for i in rows.size():
-		var y = o.y+94+i*minf(46,570.0/rows.size())
-		words(rows[i][0],o.x+755,y,17,ink,0,220)
-		words(str(rows[i][1]),o.x+1170,y,17,teal,2,180)
-	for dx in [346,716]: draw_line(o+Vector2(dx,0),o+Vector2(dx,680),edge,2)
+		var pos := at+Vector2(24,93+i*row_height)
+		if i%2==0: draw_rect(Rect2(pos-Vector2(12,row_height/2.0-2),Vector2(404,row_height-4)),background)
+		_stat_row(pos,380,rows[i][0],str(rows[i][1]))
+	if lines:
+		draw_dashed_line(at+Vector2(20,base),at+Vector2(408,base),edge,2,7)
+		for i in bonuses.size():
+			var stat:String = bonuses[i]
+			var pos := at+Vector2(22+198*(i%2),base+30+floori(i/2.0)*pitch)
+			words(stat.capitalize(),pos.x,pos.y,17,ink,0,124)
+			words("+%d"%p.build.stats[stat],pos.x+184,pos.y,17,teal,2,57)
 
 func _result():
-	var won = ui.page=="victory"
+	var won:bool = ui.page=="victory"
 	var p = game.players[game.me]
-	var o := c-Vector2(580,335)
-	portrait(o.x+184,o.y+245,440,game.profile.hero)
-	heading(game.profile.HEROES[game.profile.hero][0],o.x+184,o.y+505,30,300)
-	box(Rect2(o.x+401,o.y,756,145),paper)
-	heading("Run complete" if won else "Game over",o.x+780,o.y+54,48,680)
-	_note_result(o+Vector2(780,111))
-	box(Rect2(o.x+401,o.y+160,756,407),paper)
-	_inventory(o+Vector2(436,195),p.build,false)
-	var y := o.y+228
-	for pair in [["Kills",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets],["Tokens gained",game.profile.payout],["Total tokens",game.profile.totals.get("tokens",0)]]:
-		words(pair[0],o.x+785,y,22)
-		words(str(pair[1]),o.x+1110,y,22,teal,2)
-		y += 61
+	_marquee("Run complete!" if won else "Game over",c-Vector2(0,343))
+	plate(Rect2(c-Vector2(239,302),Vector2(478,45)),MUSTARD)
+	centered("Stage %d    ·    %s    ·    %s"%[_stage(),_clock(),game.profile.HEATS[game.heat]],c.x,c.y-280,21,CREAM,450)
+	_hero_card(c+Vector2(-580,-231),Vector2(370,468),MINT if won else Color("ff9278"))
+	_inventory(c+Vector2(-130,-201),p.build,false)
+	var at := c+Vector2(190,-231)
+	_panel_header(at,390,468)
+	heading("Run stats",at.x+26,at.y+30,29,338,CREAM,0)
+	_stat_row(at+Vector2(26,104),338,"Hungries killed",str(game.combat.kills))
+	_stat_row(at+Vector2(26,162),338,"Level",str(p.level))
+	_stat_row(at+Vector2(26,220),338,"Tickets",str(p.build.tickets))
+	draw_dashed_line(at+Vector2(20,263),at+Vector2(370,263),edge,2,7)
+	plate(Rect2(at+Vector2(20,290),Vector2(350,94)),MUSTARD)
+	picture(art("ui/power-up-token"),at.x+74,at.y+337,68)
+	sign_text("Tokens gained",at+Vector2(232,315),22,210)
+	centered("+%d"%game.profile.payout,at.x+232,at.y+355,40,MUSTARD,210)
+	_stat_row(at+Vector2(26,426),338,"Total tokens",str(game.profile.totals.get("tokens",0)))
 	var team:bool = game.kind!="solo"
 	var buttons := [["leave",_leave_label("Leave party" if team else "Return to menu")]]
 	if game.host:
 		if team: buttons.push_front(["party","Back to party"])
 		elif not won: buttons.push_front(["again","Run again"])
 		if won: buttons.push_front(["endless","Play endless"])
-	else: centered("Waiting for the host",c.x-395,c.y+301,24,ink,360)
+	else: centered("Waiting for the host",c.x-395,c.y+301,24,CREAM,360,5)
 	if buttons.size()<3: buttons.append(["exit","Exit game"])
 	for i in buttons.size():
 		_button(buttons[i][0],buttons[i][1],Rect2(c.x+210-395*(buttons.size()-1-i),c.y+270,370,62),"",false,i==0 and game.host)
-
-func _note_result(at:Vector2):
-	centered("Stage %d    ·    %s    ·    %s"%[_stage(),_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
 
 const PAGE_SIZE := 15
 
@@ -934,7 +997,7 @@ func _roster_tile(r:Rect2,index:int,unlocked:bool,large:bool):
 	if selected and not active: draw_rect(r.grow(-3),MUSTARD,false,3)
 	var height := r.size.y-46 if large else r.size.y-15
 	var y := center.y-(17 if large else 2)
-	if index*136<PORTRAITS.get_height()*5:
+	if index*portrait_tile.y<PORTRAITS.get_height()*PORTRAIT_COLUMNS:
 		if not unlocked and not active:
 			draw_rect(r.grow(-4).grow_side(SIDE_BOTTOM,-5),TRACK)
 		portrait(center.x,y,height,index,unlocked)

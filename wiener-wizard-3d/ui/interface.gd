@@ -115,6 +115,7 @@ func _open(next: String, initial := 0):
 	elif page in ["roster","lobby"] and game.get("preview"):
 		game.preview.show_crew(game.profile.hero)
 	page = next
+	board.hover_point = Vector2.INF
 	board.layout_overlay()
 	pressed = -1
 	focus = initial
@@ -349,6 +350,11 @@ func _input(event):
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
 	if page=="playing": return
+	if page in ["pause","defeat","victory"]:
+		if event is InputEventMouseMotion:
+			board.hover_point = event.position
+		elif pad:
+			board.hover_point = Vector2.INF
 	if page=="upgrade" and choice_lock > 0.0:
 		# Ignore combat inputs held as the level-up menu appears.
 		if event is InputEventMouseMotion:

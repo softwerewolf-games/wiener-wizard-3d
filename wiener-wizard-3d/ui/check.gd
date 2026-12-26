@@ -86,6 +86,17 @@ func _mouse(point:Vector2,down:bool):
 	event.pressed = down
 	ui._input(event)
 
+func _hover_icon(offset:Vector2,expected:String):
+	var motion := InputEventMouseMotion.new()
+	motion.position = (ui.board.size/2+offset)*ui.board.scale
+	root.push_input(motion,true)
+	await process_frame
+	await process_frame
+	assert(ui.board.hover_name==expected,"Expected '%s', got '%s'"%[expected,ui.board.hover_name])
+	if pictures and expected:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("user://hover-%s-%s.png"%[ui.page,expected])
+
 func _check_icon(id: String, side := 128):
 	var path := "res://ui/mobile/icons/" + id + ".png"
 	var icon := Image.new()
@@ -121,6 +132,18 @@ func _check_display():
 	root.size = Vector2i(1280,720)
 
 func _exercise():
+	# The results card uses the same atlas as the small roster buttons.
+	var portraits = UI.Board.PORTRAITS
+	var columns := UI.Board.PORTRAIT_COLUMNS
+	var cell := Vector2i(720,816)
+	assert(portraits.get_size()==Vector2(cell*Vector2i(columns,ceili(float(profile.HEROES.size())/columns))))
+	if pictures:
+		var sheet:Image = portraits.get_image()
+		assert(sheet.has_mipmaps())
+		for i in profile.HEROES.size():
+			var at := Vector2i(i%columns,floori(float(i)/columns))*cell
+			var bounds := sheet.get_region(Rect2i(at,cell)).get_used_rect()
+			assert(bounds.size.y>cell.y*0.6 and Rect2i(Vector2i.ONE,cell-Vector2i(2,2)).encloses(bounds))
 	# Facing west puts west straight ahead and north to the right.
 	var player := Vector3(40,10,50)
 	var frame := UI.Board.map_frame(Vector3.FORWARD,Vector2.ZERO,player)
@@ -378,7 +401,17 @@ func _exercise():
 	assert(mode=="lobby" and ui.board.actions[ui.focus].action=="leave")
 	mode = "playing"
 	paused = true
+	# Stress the narrow team layout with every bonus and item.
+	full.held = saved.held
+	full.loot = range(UI.Board.ITEM_ART.size())
+	for perk in UI.Board.Build.PERKS: full.stats[perk] = 100
+	players[1].build = full
+	ui.dark = true
 	await _frame("pause",7)
+	for i in ui.board.actions.size():
+		assert(ui.board.action_at(ui.board.actions[i].rect.get_center())==i)
+	players[1].build = saved
+	ui.dark = dark
 	paused = false
 	for ending in ["defeat","victory"]:
 		mode = ending
@@ -462,6 +495,9 @@ func _scene_check():
 	escape.pressed = true
 	scene._input(escape)
 	await _frame("pause",10)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,94),"Chili Blast")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,216),"Triple Fried")
+	await _hover_icon(Vector2(0,-330),"")
 	_press(KEY_DOWN)
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
@@ -486,8 +522,12 @@ func _scene_check():
 	await _frame("pause",11)
 	_click_action("hand_page")
 	await _frame("pause",6)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,94),"Mustard Monsoon")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(118,94),"")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(21,370),"All Beef")
 	_click_action("hand_page")
 	await _frame("pause",11)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,150),"")
 	assert(scene.paused and scene.resume_countdown==0.0)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
@@ -503,6 +543,17 @@ func _scene_check():
 	await _frame("pause",10) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
+	# Capture both run summaries over the park without awarding progression.
+	assert(scene.debug_run)
+	build.held.resize(6)
+	scene._finish("defeat")
+	await _frame("defeat",3)
+	assert(ui.board.actions[0].action=="again")
+	await _hover_icon(Vector2(-93,-107),"Chili Blast")
+	await _hover_icon(Vector2(-109,112),"All Beef")
+	scene._finish("victory")
+	await _frame("victory",3)
+	assert(ui.board.actions[0].action=="endless")
 	scene.leave()
 	await _frame("menu",7)
 	await ui.audio.finish_playback()
