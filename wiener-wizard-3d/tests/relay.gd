@@ -51,6 +51,6 @@ func _start():
 			push_error("Failed to fill lobby "+game.ui.toast)
 			quit(1)
 			return
-		if hosting and game.lobby_count==4: game.launch_lobby()
+		if hosting and game.party.size()==4: game.launch_party()
 		await process_frame
 	game.test_flags = PackedStringArray(["--bot"])

@@ -59,14 +59,16 @@ func layout_overlay():
 			actions.append({"rect":Rect2(c.x-100,c.y+290,412,56),"action":"reroll"})
 	elif ui.page=="pause":
 		var x := c.x-590
-		var buttons := [["resume","Resume"],["guide","How to play"],["leave","Exit to menu"]]
+		var buttons := [["resume","Resume"],["guide","How to play"],["leave",_leave_label("Exit to menu")]]
 		if game.can_debug_loadout():
 			buttons.insert(2,["debug","Debug loadout"])
+		var team_host:bool = game.host and game.kind=="host"
+		if team_host: buttons.insert(2,["party","Back to party"])
 		for pair in buttons:
-			actions.append({"rect":Rect2(x,c.y+98+actions.size()*65,300,53),"action":pair[0],"label":pair[1]})
+			actions.append({"rect":Rect2(x,c.y+98+actions.size()*(58 if team_host else 65),300,48 if team_host else 53),"action":pair[0],"label":pair[1]})
 		if game.steam.active:
 			for id in ["copy","invite"]:
-				actions.append({"rect":Rect2(x,c.y+294,144,48),"action":id,"label":"Copy code" if id=="copy" else "Invite"})
+				actions.append({"rect":Rect2(x,c.y+(332 if team_host else 294),144,48),"action":id,"label":"Copy code" if id=="copy" else "Invite"})
 				x += 156
 		var held = game.players[game.me].build.held
 		var first:int = ui.hand_page*6
@@ -89,7 +91,7 @@ func _draw():
 	c = size/2
 	if ui.page not in ["upgrade","pause"]: actions.clear()
 	if ui.page not in ["playing","menu","roster"]:
-		var dialog:bool = ui.section=="menu" and ui.page in ["coop","host","join","host_password","quit","settings","guide"]
+		var dialog:bool = ui.page in ["lobby","coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
 		"menu": _title()
@@ -217,8 +219,8 @@ func _dialog():
 			_button("back","Back",Rect2(x,p.y+264,410,54))
 		"host":
 			var p := _panel(640,564,"Host co-op")
-			_note("Invite up to three friends with a Steam code.",p.y+124)
-			_button("steam","Create Steam lobby",Rect2(x,p.y+163,410,58),"host")
+			_note("Up to four wizards. Stay together between runs.",p.y+124)
+			_button("steam","Create Steam party",Rect2(x,p.y+163,410,58),"host")
 			_button("host_password","Edit Steam password" if ui.host_password else "Set password (optional)",Rect2(x,p.y+240,410,52))
 			_note("LAN   •   "+ui.lan if ui.lan else "Local network   •   UDP 28462",p.y+340,510,teal)
 			_button("start","Host on LAN",Rect2(x,p.y+372,410,56),"host")
@@ -245,20 +247,53 @@ func _dialog():
 			_note("Starting the Steam host" if game.host else "Waiting for the host",c.y-7)
 			_button("leave","Cancel",Rect2(x,c.y+44,410,55),"back")
 		"lobby":
-			var p := _panel(660,493,"Steam co-op")
-			_note("Wizards ready   •   %d / 4"%game.lobby_count,p.y+125)
-			centered(game.steam.code,c.x,p.y+187,40,teal,540)
-			_button("copy","Copy code",Rect2(x-30,p.y+238,221,54))
-			_button("invite","Invite friends",Rect2(x+223,p.y+238,221,54))
-			if game.host:
-				_button("launch","Start run",Rect2(x,p.y+320,410,55),"solo")
-			else:
-				_note("Waiting for the host to start",p.y+346)
-			_button("leave","Leave lobby",Rect2(x,p.y+391,410,55),"back")
+			_lobby()
 		"quit":
 			_panel(560,296,"Leave the run?")
 			_button("back","Stay",Rect2(x,c.y-30,410,54),"back")
 			_button("exit","Quit game",Rect2(x,c.y+43,410,54),"quit")
+
+# The party lives on the host's computer.
+func _leave_label(label:String) -> String:
+	return "End party" if game.host and game.kind=="host" and game.party.size()>1 else label
+
+func _lobby():
+	var p := _panel(1000,640,"Party")
+	var steam_room:bool = game.steam.active
+	var guests:Array = game.party.values().filter(func(m): return m.slot>0)
+	var ready:int = guests.filter(func(m): return m.ready).size()
+	if steam_room: centered(game.steam.code,c.x,p.y+118,34,teal,540)
+	elif game.host: _note("LAN   •   "+(ui.lan if ui.lan else "UDP 28462"),p.y+118,510,teal)
+	else: _note("Local network",p.y+118,510,teal)
+	for i in 4:
+		var r := Rect2(p.x+50+i*229,p.y+150,213,258)
+		var seat:Array = game.party.keys().filter(func(id): return game.party[id].slot==i)
+		if seat.is_empty():
+			draw_rect(r,Color(edge,0.35))
+			centered("Open seat",r.get_center().x,r.get_center().y,20,muted,180)
+			continue
+		var m:Dictionary = game.party[seat[0]]
+		plate(r,game.colors[i],PLUM)
+		portrait(r.get_center().x,r.position.y+82,136,m.hero)
+		centered(m.name+("  (you)" if seat[0]==game.me else ""),r.get_center().x,r.position.y+170,19,CREAM,190)
+		centered(game.profile.HEROES[m.hero][0],r.get_center().x,r.position.y+197,16,MUSTARD,190)
+		var status := "Host" if i==0 else ("Ready" if m.ready else "Not ready")
+		sign_text(status,Vector2(r.get_center().x,r.position.y+232),23,190,MINT if i==0 or m.ready else CREAM)
+	if game.host:
+		var early:bool = ready<guests.size()
+		_button("launch","Start anyway" if early else "Start run",Rect2(c.x-450,p.y+436,440,58),"",false,true)
+	else:
+		var mine:bool = game.party.has(game.me) and game.party[game.me].ready
+		_button("ready","Not ready" if mine else "Ready",Rect2(c.x-450,p.y+436,440,58),"",false,true)
+	_button("wizard","Change wizard",Rect2(c.x+10,p.y+436,440,58))
+	if steam_room:
+		_button("copy","Copy code",Rect2(c.x-450,p.y+510,213,50),"",true)
+		_button("invite","Invite friends",Rect2(c.x-223,p.y+510,213,50),"",true)
+	_button("leave",_leave_label("Leave party"),Rect2(c.x+10,p.y+510,440,50),"",true)
+	var note := "Everyone is ready" if guests and ready==guests.size() else "%d of %d ready"%[ready,guests.size()]
+	if guests.is_empty(): note = "Friends can also join after you start"
+	elif not game.host: note += "   •   The host starts the run"
+	_note(note,p.y+596,880)
 
 func _guide():
 	var p := _panel(1110,682,"How to play")
@@ -801,10 +836,16 @@ func _result():
 		words(pair[0],o.x+785,y,22)
 		words(str(pair[1]),o.x+1110,y,22,teal,2)
 		y += 61
+	var team:bool = game.kind!="solo"
+	var buttons := [["leave",_leave_label("Leave party" if team else "Return to menu")]]
 	if game.host:
-		_button("endless" if won else "again","Play endless" if won else "Run again",Rect2(c.x-580,c.y+270,370,62),"",false,true)
-	_button("leave","Return to menu",Rect2(c.x-185,c.y+270,370,62))
-	_button("exit","Exit game",Rect2(c.x+210,c.y+270,370,62))
+		if team: buttons.push_front(["party","Back to party"])
+		elif not won: buttons.push_front(["again","Run again"])
+		if won: buttons.push_front(["endless","Play endless"])
+	else: centered("Waiting for the host",c.x-395,c.y+301,24,ink,360)
+	if buttons.size()<3: buttons.append(["exit","Exit game"])
+	for i in buttons.size():
+		_button(buttons[i][0],buttons[i][1],Rect2(c.x+210-395*(buttons.size()-1-i),c.y+270,370,62),"",false,i==0 and game.host)
 
 func _note_result(at:Vector2):
 	centered("Stage %d    ·    %s    ·    %s"%[_stage(),_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
@@ -889,11 +930,11 @@ func _roster():
 		if selected: draw_rect(Rect2(r.position.x,r.end.y-5,r.size.x,5),HEALTH)
 
 	_roster_card(profile.HEROES[ui.preview],profile.valid(ui.preview,mask))
-	for pair in [["solo","Run as "+profile.HEROES[profile.hero][0],Rect2(203,594,313,58)],["back","Back",Rect2(60,594,130,58)]]:
+	for pair in [["back","Done",Rect2(203,594,313,58)] if ui.section=="lobby" else ["solo","Run as "+profile.HEROES[profile.hero][0],Rect2(203,594,313,58)],["back","Back",Rect2(60,594,130,58)]]:
 		var r:Rect2 = pair[2]
 		var i := actions.size()
 		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":pair[0]})
-		action_button(r,pair[1],ui.focus==i,ui.pressed==i,pair[0]=="solo")
+		action_button(r,pair[1],ui.focus==i,ui.pressed==i,r.position.x>200)
 	if paged:
 		plate(Rect2(60,405,456,35),PLUM,PLUM,0)
 		sign_text("Page %d / %d"%[1+floori(float(first)/PAGE_SIZE),ceili(float(count)/PAGE_SIZE)],Vector2(288,422),21,210)

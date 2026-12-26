@@ -14,7 +14,8 @@ var market := {}
 var me := 1
 var host := true
 var steam := {"active":false, "code":"02G0-0000-00001"}
-var lobby_count := 3
+var party := {}
+func refresh_seat(): pass
 var endless := false
 var elapsed := 126.6
 var duration := 1200.0
@@ -322,10 +323,33 @@ func _exercise():
 	ui._activate("quit")
 	await _frame("quit",2)
 	steam.active = true
+	kind = "host"
+	for i in 3: party[i+1] = {"slot":i,"name":["Wyatt","A very long name wow","Player 3"][i],"hero":i,"ready":i==1}
 	mode = "lobby"
-	await _frame("lobby",4)
+	await _frame("lobby",5)
+	ui._activate("wizard")
+	await _frame("roster",12)
+	_press(KEY_ESCAPE)
+	await _frame("lobby",5)
+	_press(KEY_ESCAPE)
+	assert(mode=="lobby" and ui.board.actions[ui.focus].action=="leave")
+	mode = "playing"
+	paused = true
+	await _frame("pause",7)
+	paused = false
+	for ending in ["defeat","victory"]:
+		mode = ending
+		await _frame(ending,3)
 	host = false
+	me = 2
+	mode = "lobby"
+	await _frame("lobby",5)
+	steam.active = false
 	await _frame("lobby",3)
+	steam.active = true
+	mode = "defeat"
+	await _frame("defeat",2)
+	me = 1
 	mode = "playing"
 	paused = true
 	await _frame("pause",6)

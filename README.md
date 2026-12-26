@@ -38,9 +38,12 @@ Use `--dest artifacts/ship-preview` to exercise the workflow locally, or set `WW
 
 Use the same build on all devices. Unzip the entire package so the Steam libraries stay with the game.
 
-1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam lobby**.
+1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam party**.
 2. Use **Copy code** to share the 13-character code with up to three friends. They select **Co-op → Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
-3. Choose **Start run** when everyone is ready. Friends can join mid-run if a seat is open. The pause menu shows the code again. A new lobby gets a new code.
+3. The party screen shows everyone's name, wizard and whether they are ready. Use **Change wizard** to switch. The host chooses **Start run**, or **Start anyway** if someone is not ready.
+4. After a win or a loss the host chooses **Back to party**. Everyone returns to the same room, with the same code, for another run. The host can also do this from the pause menu to abandon a run.
+
+Friends can join at any time if a seat is open. The pause menu shows the code again. The party ends when the host leaves, and a new one gets a new code.
 
 This development build uses Steam test App ID 480. For playtests, have everyone launch Wiener Wizard first and use the code. See [Steam setup and testing](steam/README.md) for the native build and invite limitations.
 

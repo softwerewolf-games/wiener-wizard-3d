@@ -20,6 +20,7 @@ class Wire:
 		id = number
 
 	func initialize(_app): return true
+	func user_name(): return "" if id==3 else "Wiener%d\n"%id
 	func pump(): return "Host closed" if closed else ""
 	func server_id(): return HOST_ID
 	func start_host():
@@ -86,7 +87,55 @@ func _player(i):
 	return game
 
 func _frames(count):
-	for i in count: await process_frame
+	for i in count:
+		await physics_frame # Snapshots leave on physics ticks.
+		await process_frame
+
+# One party, several runs: same room, nobody rejoins.
+func _rounds(host):
+	var guest = _player(6)
+	guest.steam.begin(false,CODE)
+	await _frames(6)
+	guest.steam.submit_password("BUNS")
+	await _frames(12)
+	check(guest.mode=="lobby" and host.party.size()==2,"join between runs")
+	var ticks := 0
+	for ending in ["defeat","victory","quit"]:
+		guest.ui._activate("ready")
+		await _frames(4)
+		check(host.party[6].ready if host.party.has(6) else false,"ready before "+ending)
+		host.ui._activate("launch")
+		await _frames(30)
+		check(guest.mode=="playing" and guest.players.size()==2 and guest.last_frame>ticks and guest.elapsed>0 and guest.elapsed<5,"fresh run before "+ending)
+		check(host.last_input.has(6) and host.squad_tickets==0 and host.combat.stage==1,"inputs flow and nothing carries over before "+ending)
+		ticks = guest.last_frame
+		if ending!="quit":
+			host.squad_tickets = 50
+			host._finish(ending)
+			host._broadcast()
+			await _frames(6)
+			check(guest.mode==ending and guest.ui.board.actions.size()==2,"guest sees "+ending+" and waits")
+		if ending=="victory":
+			var other = _player(7)
+			other.steam.begin(false,CODE)
+			await _frames(6)
+			other.steam.submit_password("BUNS")
+			await _frames(12)
+			check(other.mode=="lobby" and guest.mode=="victory","join during the results")
+			host.ui._activate("endless")
+			await _frames(20)
+			check(other.mode=="playing" and other.players.size()==3 and guest.mode=="playing" and guest.endless,"overtime takes everyone along")
+			other.leave()
+			await _frames(6)
+			check(host.party.size()==2 and guest.party.size()==2,"leaving frees the seat for everyone")
+		host.ui._activate("party")
+		await _frames(8)
+		guest._receive(ticks+1,0,1,PackedByteArray([1])) # Late packets from the old run change nothing.
+		check(host.mode=="lobby" and guest.mode=="lobby" and guest.combat==null and guest.players.is_empty() and not host.party[6].ready,"back together after "+ending)
+	check(host.steam.code==CODE and host.steam.api.published==CODE,"the code stays the same")
+	guest.leave()
+	await _frames(6)
+	check(host.party.size()==1,"empty seat")
 
 func _run():
 	check(Code.encode(HOST_ID)==CODE and Code.decode("o2go oooo ooool")==HOST_ID,"Boxel join code")
@@ -103,6 +152,7 @@ func _run():
 			print("Steam signed in: ", native.initialize(480))
 			native.stop_session()
 	var host = _player(1)
+	host.fixed_seed = 4711
 	host.ui._activate("host_password")
 	host.ui.address.text = "BUNS"
 	host.ui._activate("connect")
@@ -116,24 +166,37 @@ func _run():
 	guest.ui.address.text = CODE.to_lower()
 	guest.ui._activate("connect")
 	var friend = _player(3)
+	for seat in [guest,friend]: seat.profile.apply({"acid_spray":300})
+	friend.profile.hero = 1 # The bot below expects every guest to bring this one.
 	friend.steam._initialize()
 	friend.steam.api.request = "+connect "+CODE
 	await _frames(6)
-	check(guest.mode=="password" and friend.mode=="password" and host.players.size()==1,"password precedes any game traffic")
+	check(guest.mode=="password" and friend.mode=="password" and host.party.size()==1,"password precedes any game traffic")
 	guest.ui.address.text = "WRONG"
 	guest.ui._activate("connect")
 	await _frames(5)
-	check(guest.mode=="password" and guest.ui.address.text.is_empty() and host.players.size()==1,"wrong password denied")
+	check(guest.mode=="password" and guest.ui.address.text.is_empty() and host.party.size()==1,"wrong password denied")
 	for player in [guest,friend]:
 		player.ui.address.text = "BUNS"
 		player.ui._activate("connect")
 	await _frames(15)
-	check(host.order.size()==3 and friend.lobby_count==3 and guest.mode=="lobby" and host.elapsed==0,"code and friend request join waiting room")
+	check(host.party.size()==3 and friend.party.size()==3 and guest.mode=="lobby" and host.players.is_empty(),"code and friend request join the party")
+	check(friend.party.values().map(func(m): return m.name)==["Wiener1","Wiener2","Player 3"],"party names replicate, clean and never blank")
+	guest.ui._activate("ready")
+	guest.ui._activate("wizard")
+	check(guest.ui.page=="roster","wizards can be changed in the lobby")
+	guest.ui._activate("entry1")
+	guest.ui._activate("back")
+	await _frames(8)
+	check(guest.ui.page=="lobby" and friend.party[2].ready and not friend.party[3].ready and friend.party[2].hero==1,"readiness and wizard replicate")
 	host.ui._activate("launch")
 	await _frames(18)
-	check(guest.mode=="playing" and guest.players.size()==3 and guest.last_frame>0,"start and replicate")
+	check(guest.mode=="playing" and guest.players.size()==3 and guest.last_frame>0,"host starts without waiting for everyone")
+	check(host.players[2].hero==1 and friend.players[2].hero==1 and host.map_seed==4711,"chosen wizard and layout reach the run")
 	check(guest.map_seed==host.map_seed and guest.park.current_seed==host.map_seed,"procedural map seed synced to peers")
 	var late = _player(4)
+	late.profile.apply({"acid_spray":300})
+	late.profile.hero = 1
 	late.steam.begin(false,CODE)
 	await _frames(6)
 	late.steam.submit_password("BUNS")
@@ -215,9 +278,10 @@ func _run():
 	late.leave()
 	await _frames(4)
 	host.mode = "defeat"
-	host.ui._activate("again")
+	host.ui._activate("party")
 	await _frames(4)
-	check(host.mode=="lobby" and host.steam.peer.password=="BUNS" and host.lobby_count==1,"host again retains room password")
+	check(host.mode=="lobby" and host.steam.peer.password=="BUNS" and host.party.size()==1 and host.combat==null,"host returns to the same room")
+	await _rounds(host)
 	host.leave()
 	check(host.steam.api.published=="" and host.steam.code=="","presence cleared")
 	for child in root.get_children(): child.queue_free()

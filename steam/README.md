@@ -6,7 +6,7 @@ Follow [Play together](../README.md#play-together) to start a room. The project 
 
 The flow follows Boxel's `crates/app/boxel-steam`. A signed-in Steam client handles rich presence, overlay invitations and outbound joins. Hosting also starts an anonymous Steam game server. Its public Steam ID becomes a 13-digit Crockford Base32 code grouped as `XXXX-XXXX-XXXXX`. Input accepts lowercase, spaces and common substitutions for zero and one. Steam Networking Sockets routes direct or relayed traffic on virtual port 28462. No separate code directory is needed.
 
-Wiener Wizard runs the server in the host game process. The lobby is a waiting room for one run. Closing the host disconnects the party. A fresh host session gets a fresh server identity. Boxel's persistent world process and game protocol are separate.
+Wiener Wizard runs the server in the host game process. The room is a party that lasts for any number of runs. Closing the host disconnects it. A fresh host session gets a fresh server identity. Boxel's persistent world process and game protocol are separate.
 
 - `src/bridge.rs` binds Steamworks to Godot, polls callbacks and sockets, limits the host to three guest connections and publishes `+connect <code>`. Passwords stay out of invites and presence.
 - `net/join_code.gd` handles the code and launch arguments. `net/steam_room.gd` handles sign-in, invitations and room transitions. An invite received during a run leaves that run intact.
