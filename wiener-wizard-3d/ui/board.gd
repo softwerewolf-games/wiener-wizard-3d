@@ -262,7 +262,7 @@ func _dialog():
 
 func _guide():
 	var p := _panel(1110,682,"How to play")
-	_note("Zoom the fairground for Prize Chests, Shrines & Sizzle Presses. Ring the Last Call Bell to summon The Cook!",p.y+115,1010)
+	_note("Zoom the fairground for chests, High-Strikers and Rush Bells. Ring the Last Call Bell, beat The Cook and take the gate. Clear 3 stages!",p.y+115,1010)
 	var x := p.x+54
 	var y := p.y+179
 	words("CONTROLS",x,y,21,teal)
@@ -390,7 +390,7 @@ func _bell_icon(center:Vector2, delta:Vector2, at:Vector2):
 		draw_rect(Rect2(at+Vector2(side*2-1,5),Vector2(2,2)),PLUM)
 	draw_rect(Rect2(at+Vector2(-1,1),Vector2(2,2)),PLUM)
 
-func _minimap(p, bell, boss):
+func _minimap(p, bell, boss, title := "Bell"):
 	var grounds = game.park.grounds
 	var center := Vector2(size.x-128,190)
 	var frame := map_frame(p.camera.global_basis.x,center,p.position)
@@ -414,6 +414,8 @@ func _minimap(p, bell, boss):
 			Grounds.STATION_RUSH_BELL: _dot(at,3,HEALTH)
 			Grounds.STATION_SHRINE: _dot(at,3,Color("d1a4ff"))
 			Grounds.STATION_SIZZLE_PRESS: _dot(at,3,Color("ff914f"))
+			Grounds.STATION_PEPPER: _dot(at,3,Color("ff6fa8"))
+			Grounds.STATION_ORDER: _dot(at,3,CREAM)
 	for id in game.order:
 		if id == game.me: continue
 		var ally = game.players[id]
@@ -436,7 +438,10 @@ func _minimap(p, bell, boss):
 		var close := delta.length()<SKULL_RADIUS+10
 		_bell_icon(center,delta,label-Vector2(57,0) if close else center+bell_offset(delta))
 		if close: label.x += 12
-		centered("Bell  %d m" % roundi(p.position.distance_to(bell.position)),label.x,label.y,18,MUSTARD,120)
+		centered("%s  %d m" % [title,roundi(p.position.distance_to(bell.position))],label.x,label.y,18,MUSTARD,120)
+	elif not boss:
+		plate(Rect2(center+Vector2(-76,110),Vector2(152,32)),MUSTARD)
+		centered("Find the bell",center.x,center.y+126,18,MUSTARD,140)
 	for r in [11,8]:
 		draw_colored_polygon([center+Vector2(0,-r),center+Vector2(r*0.8,r*0.8),center,center+Vector2(-r*0.8,r*0.8)],PLUM if r==11 else CREAM)
 
@@ -507,8 +512,9 @@ func _hud():
 			var st_list:Array = game.park.grounds.stations
 			for i in mini(game.prizes.nodes.size(), st_list.size()):
 				var node = game.prizes.nodes[i]
-				if not node.visible: continue
 				var st:Dictionary = st_list[i]
+				if st.kind == game.park.Grounds.STATION_BOSS_BELL and game.prizes.gate_open: boss_bell = game.prizes.gate
+				if not node.visible: continue
 				if st.kind == game.park.Grounds.STATION_BOSS_BELL:
 					if game.prizes.bell_discovered: boss_bell = node
 					continue
@@ -519,10 +525,11 @@ func _hud():
 						nearest = node
 			if nearest: _marker(p.camera,nearest.position+Vector3.UP*2.4,"Loot",Color("55d7b5"))
 			var boss = director.enemies.get(director.boss_id)
-			if boss and boss.type == director.Rules.COOK: boss_bell = null
-			_minimap(p,boss_bell,boss)
+			if boss and boss.type == director.Rules.COOK and not game.prizes.gate_open: boss_bell = null
+			var title := "Gate" if game.prizes.gate_open else "Bell"
+			_minimap(p,boss_bell,boss,title)
 			if boss_bell:
-				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,"Bell",Color("ffc243"))
+				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,title,Color("ffc243"))
 		if director.enemies.has(director.boss_id):
 			_marker(p.camera,director.enemies[director.boss_id].pos+Vector3.UP*6.4,"!",Color("ffce6e"))
 	if last_hp>p.hp: hurt = t+0.32
@@ -551,12 +558,18 @@ func _hud():
 		sign_text("Resuming in",c-Vector2(0,43),28,280)
 		sign_text(str(ceili(cd)),c+Vector2(0,23),76,200,MUSTARD)
 
+func _stage() -> int:
+	var number = game.combat.get("stage")
+	return number if number != null else 1
+
 func _run_header(p,director):
 	progress_plate(Vector2(26,20),p.level,director.kills,float(p.xp)/game.need(p.level,p))
 	var last_call:bool = director.get("last_call")==true
-	var phase := ("Overtime %d" if game.endless else "Rush %02d")%director.wave
-	var remain := maxf(0,preload("res://combat/director.gd").RUN_DURATION-game.elapsed)
-	var clock := _clock() if last_call else "%02d:%02d"%[floori(remain/60),int(remain)%60]
+	var phase := "Overtime" if game.endless else "Stage %d"%_stage()
+	if director.get("stage") != null and not last_call and director.swarming(): phase = "Swarm!"
+	var start:float = director.get("stage_start") if director.get("stage_start") != null else 0.0
+	var remain:float = preload("res://combat/director.gd").STAGE_DURATION-(game.elapsed-start)
+	var clock := "+%d:%02d"%[floori(-remain/60),int(-remain)%60] if last_call and remain<=0 else "%02d:%02d"%[floori(remain/60),int(remain)%60]
 	plate(Rect2(c.x-142,20,284,54),MUSTARD)
 	draw_rect(Rect2(c.x-140,22,154,50),RED)
 	sign_text("Last Call!" if last_call else phase,Vector2(c.x-63,47),29,140)
@@ -702,8 +715,8 @@ func _counter():
 	var o = c-Vector2(616,358)
 	plate(Rect2(o,Vector2(946,620)),ink,paper)
 	plate(Rect2(o+Vector2(962,0),Vector2(270,716)),ink,paper)
-	heading("Rush %02d"%game.combat.wave,o.x+116,o.y+38,22,184)
-	heading("Level Up!",o.x+473,o.y+37,34,400)
+	heading("Stage %d"%_stage(),o.x+116,o.y+38,22,184)
+	heading({"boon":"High-Striker Boon!","golden":"Golden Boon!"}.get(game.get("offer_kind"),"Level Up!"),o.x+473,o.y+37,34,400)
 	var lt := float(game.get("level_timer") if game.get("level_timer") != null else 0.0)
 	if lt > 0.0:
 		centered("%ds" % ceili(lt), o.x + 870, o.y + 38, 22, accent if lt < 5.0 else teal, 90)
@@ -762,7 +775,7 @@ func _pause():
 		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
 	_inventory(o+Vector2(402,34),p.build,false,true)
 	heading("Run stats",o.x+836,o.y+34,30,280)
-	var rows = [["Rush",game.combat.wave],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
+	var rows = [["Stage","%d / 3"%_stage()],["Time",_clock()],["Hungries killed",game.combat.kills],["Level",p.level],["Tickets",p.build.tickets]]
 	if game.steam.active: rows.append(["Code",game.steam.code])
 	elif game.kind=="host": rows.append(["LAN",ui.lan])
 	for stat in p.build.stats: rows.append([stat.capitalize(),"+%d"%p.build.stats[stat]])
@@ -794,7 +807,7 @@ func _result():
 	_button("exit","Exit game",Rect2(c.x+210,c.y+270,370,62))
 
 func _note_result(at:Vector2):
-	centered("Wave %d    ·    %s    ·    %s"%[game.combat.wave,_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
+	centered("Stage %d    ·    %s    ·    %s"%[_stage(),_clock(),game.profile.HEATS[game.heat]],at.x,at.y,21)
 
 const PAGE_SIZE := 15
 

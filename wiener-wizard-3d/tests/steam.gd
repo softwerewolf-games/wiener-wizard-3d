@@ -181,6 +181,34 @@ func _run():
 	check(not host.level_pause and not late.waiting_level,"disconnect releases level-up pause")
 	check(host.elapsed<host.invulnerable[4] and late.rerolls_used==1,"squad resumes unhurt")
 	check(host.players.size()==3 and host.steam.api.published==CODE,"seat reopens")
+	for seat in [host, guest, late]: seat.resume_countdown = 0.0
+	# The whole squad changes stage together, and late joiners land in it.
+	host.combat.spice = 1
+	host.next_stage()
+	await _frames(12)
+	for seat in [host, guest, late]:
+		check(seat.combat.stage==2 and seat.map_seed==host.map_seed and seat.park.current_seed==host.map_seed,"stage two reaches every peer")
+		check(seat.prizes.nodes.size()==host.prizes.nodes.size() and seat.combat.stage_start==host.combat.stage_start,"stations and stage clock agree")
+	check(late.resume_countdown>1.0 and late.players[4].position.distance_to(host.players[4].position)<1.0,"peers land on the plaza")
+	host.resume_countdown = 0.0
+	for seat in [guest, late]: seat.resume_countdown = 0.0
+	await _frames(20)
+	check(guest.elapsed>=host.combat.stage_start and guest.combat.spice==1 and guest.last_frame>0,"snapshots resume in the new stage")
+	host.combat.summon_finals(Vector3(0,0,60),0)
+	await _frames(8)
+	check(guest.prizes.boss_here,"the boss fight replicates")
+	for foe in host.combat.enemies.values().filter(func(e): return e.final): host.combat.enemies.erase(foe.id)
+	host.prizes.open_gate()
+	await _frames(8)
+	check(guest.prizes.gate_open and guest.prizes.gate.visible and not guest.prizes.boss_here,"the open gate replicates")
+	var latest = _player(5)
+	latest.steam.begin(false,CODE)
+	await _frames(6)
+	latest.steam.submit_password("BUNS")
+	await _frames(24)
+	check(latest.combat.stage==2 and latest.last_frame>0 and latest.park.current_seed==host.map_seed,"late joiner lands in stage two")
+	latest.leave()
+	await _frames(6)
 	guest.steam.api.closed = true
 	await _frames(5)
 	check(guest.mode=="menu" and guest.steam.code=="","connection loss reset")

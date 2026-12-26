@@ -229,9 +229,9 @@ var payout := 0
 func highest() -> int:
 	return mini(totals.get("cleared",0),4)
 
-func finish(wave:int,difficulty:int,won:bool):
+func finish(wave:int,difficulty:int,won:bool,stages_cleared:=0):
 	var first = won and totals.get("cleared",0)<=difficulty
-	payout = wave*2+floori(wave*wave/10.0)+difficulty*8
+	payout = wave*2+floori(wave*wave/10.0)+difficulty*8+stages_cleared*25
 	if won: payout += 25
 	if first:
 		payout += 100

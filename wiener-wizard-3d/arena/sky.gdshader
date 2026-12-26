@@ -2,6 +2,7 @@ shader_type sky;
 
 // Painted backdrop: flat desert-sky bands and outlined clouds on a coarse grid.
 uniform vec3 haze : source_color = vec3(0.89,0.71,0.49);
+uniform vec3 tint = vec3(1.0);
 uniform vec2 sun = vec2(-76.0,86.0); // in cells, two to a degree
 
 // wrap: lattice cells around the horizon, so the seam behind matches.
@@ -80,5 +81,5 @@ void sky() {
 		vec2 spot = vec2(float(i)*0.25-0.375,float((i*2+i/2)%4)*0.25-0.375);
 		sum += paint(floor(at+dx*spot.x+dy*spot.y));
 	}
-	COLOR = sum*0.25;
+	COLOR = sum*0.25*tint;
 }
