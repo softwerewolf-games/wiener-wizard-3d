@@ -145,6 +145,12 @@ impl WizardSteam {
     }
 
     #[func]
+    fn user_name(&self) -> GString {
+        let name = self.client.as_ref().map(|client| client.friends().name());
+        GString::from(name.unwrap_or_default().as_str())
+    }
+
+    #[func]
     fn initialize(&mut self, app_id: u32) -> bool {
         if let Some(client) = &self.client {
             return client.user().logged_on();

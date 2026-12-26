@@ -88,7 +88,7 @@ func _sync():
 		elif not game.choices.is_empty() or game.get("waiting_level") == true: state = "upgrade"
 	if section == state: return
 	# Command-line hosts skip the host screen. Avoid network queries on pause.
-	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
+	if state in ["playing","lobby"] and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
 		lan = _local_address()
 	section = state
 	_apply_scheme()
@@ -110,7 +110,9 @@ func _open(next: String, initial := 0):
 	if next=="pause" and page!="pause": hand_page = 0
 	if next=="roster":
 		_preview_wizard(initial)
-	elif page=="roster" and game.get("preview"):
+	elif next=="lobby" and game.get("preview"):
+		game.preview.show_party(game.party,game.colors)
+	elif page in ["roster","lobby"] and game.get("preview"):
 		game.preview.show_crew(game.profile.hero)
 	page = next
 	board.layout_overlay()
@@ -167,6 +169,7 @@ func _activate(action: String):
 			_preview_wizard(index)
 			if not profile.valid(index,profile.earned_mask()): return
 			profile.hero = index
+			if section=="lobby": game.refresh_seat()
 			_highlight(profile.HEROES.size()+profile.heat)
 		elif page=="grimoire":
 			var bit = 1 << index
@@ -214,7 +217,8 @@ func _activate(action: String):
 		"coop","host","join","guide","quit","host_password": _open(action)
 		"back":
 			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
-			if page in home: _open("menu",home[page])
+			if section=="lobby": _open("lobby",1)
+			elif page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
 			elif page=="guide": _open("settings" if section=="menu" else section,5 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
@@ -223,7 +227,10 @@ func _activate(action: String):
 		"exit": get_tree().quit()
 		"steam": game.steam.begin(true,"",host_password)
 		"start": game.start_run("host")
-		"launch": game.launch_lobby()
+		"launch": game.launch_party()
+		"ready": game.set_ready(not game.party[game.me].ready)
+		"wizard": _open("roster",game.profile.hero)
+		"party": game.return_to_party()
 		"copy":
 			DisplayServer.clipboard_set(game.steam.code)
 			game.toast("Join code copied")
@@ -254,12 +261,8 @@ func _activate(action: String):
 		"leave": game.leave()
 		"endless": game.continue_endless()
 		"again":
-			var kind: String = game.kind
-			var steam_host:bool = game.steam.active
-			var password:String = game.steam.password
 			game.leave()
-			if steam_host: game.steam.begin(true,"",password)
-			else: game.start_run(kind)
+			game.start_run("solo")
 		"delete": address.text = address.text.left(-1)
 		_:
 			if action.begins_with("shop_"):
@@ -387,7 +390,12 @@ func _input(event):
 	else: return
 	if key==KEY_ESCAPE:
 		if page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
-		elif page in ["connecting","lobby"]: _activate("leave")
+		elif page=="connecting": _activate("leave")
+		elif page=="lobby":
+			# One stray press must not break up the party.
+			var last:int = board.actions.size()-1
+			if focus==last: _activate("leave")
+			else: _highlight(last)
 		elif page=="pause": _activate("resume")
 		else: return
 	elif page=="debug" and key in [KEY_PAGEUP,KEY_PAGEDOWN]:

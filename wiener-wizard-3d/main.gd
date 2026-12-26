@@ -21,7 +21,7 @@ var slots := {}
 var me := 1
 var host := true
 var steam = preload("res://net/steam_room.gd").new()
-var lobby_count := 1
+var party := {} # Peer id to seat, name, wizard and readiness. Outlives each run.
 var kind := "solo"
 var mode := "menu"
 
@@ -142,15 +142,18 @@ func start_run(style:String, address:String=""):
 		mode = "connecting"
 		connection_time = 0
 		return
-	if fixed_seed >= 0:
-		map_seed = fixed_seed
-	elif "--bot" in test_flags:
-		map_seed = 0
-	else:
-		map_seed = randi_range(1, 999999)
-	_begin()
-	_spawn(1,0)
-	_refresh_mouse()
+	if style=="solo":
+		_deal_layout()
+		_begin()
+		_spawn(1,0)
+		return
+	open_party()
+	if "--bot" in test_flags: launch_party()
+
+func _deal_layout():
+	if fixed_seed >= 0: map_seed = fixed_seed
+	elif "--bot" in test_flags: map_seed = 0
+	else: map_seed = randi_range(1, 999999)
 
 func _begin():
 	debug_run = false
@@ -191,9 +194,8 @@ func _begin():
 
 func _connected():
 	if mode != "connecting": return
-	_begin()
-	if steam.active: mode = "lobby"
-	_request_seat.rpc_id(1,profile.hero,profile.earned_mask(),profile.disabled,profile.ranks())
+	me = multiplayer.get_unique_id()
+	refresh_seat()
 
 func _failed():
 	if mode == "menu": return
@@ -203,6 +205,23 @@ func _failed():
 
 func leave():
 	if host and started and mode=="playing": _credit()
+	_end_run()
+	mode = "menu"
+	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	steam.stop()
+	party.clear()
+	frame = 0
+	last_frame = -1
+	me = 1
+	kind = "solo"
+	host = true
+	_refresh_mouse()
+
+# Clear the run but keep the party. Frame numbers keep counting up so that late
+# packets from the old run are never mistaken for the next one.
+func _end_run():
 	started = false
 	intermission = false
 	level_pause = false
@@ -220,29 +239,18 @@ func leave():
 	revisions.clear()
 	revision = 0
 	profile.save()
-	mode = "menu"
-	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
-		multiplayer.multiplayer_peer.close()
-		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	steam.stop()
-	lobby_count = 1
 	for p in players.values(): p.queue_free()
 	for d in [players,slots,inputs,last_input,targets,predictions,invulnerable,offers]: d.clear()
 	order.clear()
 	choices = []
 	if is_instance_valid(combat): combat.queue_free()
 	combat = null
-	frame = 0
-	last_frame = -1
+	prizes = null
 	fragments.clear()
-	me = 1
-	kind = "solo"
-	host = true
 	elapsed = 0
 	endless = false
 	park.set_mood(1)
 	if not is_instance_valid(preview): _show_preview()
-	_refresh_mouse()
 
 func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 	if players.has(id): return
@@ -276,83 +284,135 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 			p.power += maxf(0, squad_level - 2) * 0.1
 	_refresh_mouse()
 
+func _member(index:int,label:String,hero:int,badges:int,disabled:int,ranks:PackedByteArray) -> Dictionary:
+	label = label.strip_escapes().strip_edges().left(20)
+	return {"slot":index,"name":label if label else "Player %d"%(index+1),"ready":false,
+		"hero":hero if Progress.valid(hero,badges) else 0,"badges":badges,"disabled":disabled,"ranks":ranks}
+
+func open_party():
+	me = multiplayer.get_unique_id()
+	mode = "lobby"
+	refresh_seat()
+	_refresh_mouse()
+
+# Tell the party which wizard we bring. Call again after changing it.
+func refresh_seat():
+	var seat := [steam.player_name(),profile.hero,profile.earned_mask(),profile.disabled,profile.ranks()]
+	if host:
+		party[1] = _member.callv([0]+seat)
+		_share_party()
+	else: _request_seat.rpc_id.callv([1]+seat)
+
+@rpc("any_peer","reliable")
+func _request_seat(label:String,hero:int,badges:int,disabled:int,ranks:PackedByteArray):
+	var id = multiplayer.get_remote_sender_id()
+	if not host or mode=="menu": return
+	var fresh := not party.has(id)
+	if (fresh and party.size()>=4) or ranks.size()!=Progress.PRIZES.size() or Array(ranks).any(func(n): return n>5):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	var index := 0
+	if fresh:
+		while party.values().any(func(m): return m.slot==index): index += 1
+	else: index = party[id].slot
+	var member := _member(index,label,hero,badges,disabled,ranks)
+	if not fresh: member.ready = party[id].ready
+	party[id] = member
+	_share_party()
+	if not fresh: return
+	toast("%s joined the party" % member.name)
+	if mode=="playing": _join_run(id)
+
+func _share_party():
+	if not host: return
+	var rows := []
+	for id in party: rows.append([id,party[id].slot,party[id].name,party[id].hero,party[id].ready])
+	for id in party:
+		if id!=1: _party_state.rpc_id(id,rows,mode=="lobby")
+
 @rpc("authority","reliable")
-func _set_run_config(heat_val:int, seed_val:int, stage:int, start:float):
+func _party_state(rows:Array,gathered:bool):
+	if host or mode=="menu": return
+	party.clear()
+	for row in rows: party[row[0]] = {"slot":row[1],"name":row[2],"hero":row[3],"ready":row[4]}
+	if mode=="connecting": mode = "lobby"
+	elif gathered and mode!="lobby":
+		_end_run()
+		mode = "lobby"
+		refresh_seat() # The run may have unlocked something.
+	_refresh_mouse()
+
+func set_ready(want:bool):
+	if mode=="lobby" and not host: _set_ready.rpc_id(1,want)
+
+@rpc("any_peer","reliable")
+func _set_ready(want:bool):
+	var id := multiplayer.get_remote_sender_id()
+	if not host or not party.has(id): return
+	party[id].ready = want
+	_share_party()
+
+func launch_party():
+	if not host or mode!="lobby": return
+	_deal_layout()
+	_begin()
+	_spawn(1,0)
+	for id in party:
+		if id!=1: _join_run(id)
+
+# The whole party comes back to the lobby, ready for another run.
+func return_to_party():
+	if not host or kind!="host" or mode not in ["playing","victory","defeat"]: return
+	if started and mode=="playing": _credit()
+	_end_run()
+	mode = "lobby"
+	for member in party.values(): member.ready = false
+	refresh_seat()
+	_refresh_mouse()
+
+func _join_run(id:int):
+	var member:Dictionary = party[id]
+	var available = Progress.unlocked(member.badges)
+	if Progress.count(available & ~member.disabled)>=12: available &= ~member.disabled
+	_launch.rpc_id(id,map_seed,heat,combat.stage,combat.stage_start,frame)
+	_spawn(id,member.slot,member.hero,available,member.ranks)
+	if team_paused:
+		_sync_pause.rpc_id(id,true,paused_by,0.0)
+	if level_pause:
+		offers[id] = _deal(players[id])
+		level_picks[id] = ""
+		_send_level_offer(id, false)
+		_share_picks()
+
+@rpc("authority","reliable")
+func _launch(layout:int,heat_val:int,stage:int,start:float,tick:int):
+	if host or mode!="lobby": return
+	map_seed = layout
+	_begin()
 	heat = heat_val
 	if stage!=combat.stage:
 		combat.enter_stage(stage,start)
 		park.set_mood(stage)
-	if map_seed != seed_val or park.current_seed != seed_val:
-		map_seed = seed_val
-		park.rebuild(map_seed)
-		if is_instance_valid(prizes):
-			prizes.setup(self)
-
-@rpc("any_peer","reliable")
-func _request_seat(hero:int,badges:int,disabled:int,ranks:PackedByteArray):
-	var id = multiplayer.get_remote_sender_id()
-	if not host or players.has(id): return
-	if mode not in ["playing","lobby"] or players.size() >= 4:
-		multiplayer.multiplayer_peer.disconnect_peer(id)
-		return
-	for i in 4:
-		if not slots.values().has(i):
-			if not Progress.valid(hero,badges): hero = 0
-			var available = Progress.unlocked(badges)
-			if Progress.count(available & ~disabled)>=12: available &= ~disabled
-			if ranks.size()!=Progress.PRIZES.size() or Array(ranks).any(func(n): return n>5):
-				multiplayer.multiplayer_peer.disconnect_peer(id)
-				return
-			_set_run_config.rpc_id(id,heat,map_seed,combat.stage,combat.stage_start)
-			_spawn(id,i,hero,available,ranks)
-			if steam.active:
-				if mode=="lobby": _update_lobby()
-				else: _launch.rpc_id(id)
-			if team_paused:
-				_sync_pause.rpc_id(id,true,paused_by,0.0)
-			if level_pause:
-				offers[id] = _deal(players[id])
-				level_picks[id] = ""
-				_send_level_offer(id, false)
-				_share_picks()
-			toast("Wizard %d joined!" % (i+1))
-			return
-
-func _update_lobby():
-	lobby_count = order.size()
-	for id in order:
-		if id!=1: _seats.rpc_id(id,lobby_count)
-
-@rpc("authority","reliable")
-func _seats(count:int):
-	lobby_count = count
-
-func launch_lobby():
-	if not host or mode!="lobby": return
-	for id in order:
-		if id!=1: _launch.rpc_id(id)
-	_launch()
-
-@rpc("authority","reliable")
-func _launch():
-	if mode!="lobby": return
-	mode = "playing"
+	last_frame = maxi(last_frame,tick)
 	connection_time = 0.0
 	_refresh_mouse()
 
 func _peer_left(id):
-	if not host or not players.has(id): return
+	if not host: return
+	if party.has(id):
+		toast("%s left the party" % party[id].name)
+		party.erase(id)
+		_share_party()
+	if not players.has(id): return
 	players[id].queue_free()
 	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
 	order.erase(id)
 	browsing.erase(id)
 	revisions.erase(id)
-	if mode=="lobby": _update_lobby()
 	level_picks.erase(id)
 	if level_pause:
 		_share_picks()
 		_check_level_done()
-	toast("A wizard left the run")
 
 func controls_enabled() -> bool:
 	return mode == "playing" and not is_frozen() and choices.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
@@ -365,7 +425,7 @@ func _input(event):
 		if mode=="playing" and (level_pause or not choices.is_empty() or waiting_level): return
 		elif mode=="playing":
 			request_pause(not (team_paused or paused))
-		elif mode in ["connecting","password","lobby"]: leave()
+		elif mode in ["connecting","password"]: leave()
 		get_viewport().set_input_as_handled()
 
 func request_pause(want:bool):
@@ -567,13 +627,13 @@ func _broadcast():
 
 @rpc("authority","reliable")
 func _settle(tick,time,roster,world,result):
-	if tick < last_frame or mode == "menu": return
+	if tick < last_frame or not is_instance_valid(combat): return
 	_sync(tick,time,roster,world,endless)
 	_finish(result)
 
 @rpc("authority","call_remote","unreliable",2)
 func _receive(tick:int,idx:int,total:int,part:PackedByteArray):
-	if host or tick <= last_frame or mode == "menu": return
+	if host or tick <= last_frame or not is_instance_valid(combat): return
 	for key in fragments.keys():
 		if key < tick - 16: fragments.erase(key)
 	if not fragments.has(tick): fragments[tick] = {}
@@ -1004,6 +1064,8 @@ func continue_endless():
 		for p in players.values():
 			p.hp = p.max_hp
 			p.revive = 0
+		for id in party: # Anyone who joined during the results.
+			if not players.has(id): _join_run(id)
 		_announce("Overtime! Keep zooming — ring the Last Call Bell again anytime.")
 		_refresh_mouse()
 
