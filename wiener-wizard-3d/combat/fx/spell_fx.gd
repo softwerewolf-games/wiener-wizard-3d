@@ -113,6 +113,7 @@ func setup(shot_limit:int, field_limit:int):
 	brush.fragments = Batch.new(preload("fragments.gd").new(),kit.material(preload("fragments.gdshader")),MAX_BURSTS*4)
 	brush.fragments.material_override.render_priority = 4
 	brush.plates = plates
+	brush.hearth = hearth
 	plates.brush = brush
 	plates.props = props
 	for node in [props,gore,grounds,hearth,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
@@ -304,11 +305,15 @@ func status(e, size:float):
 	var near := Vector3(eye.x-pos.x,0,eye.z-pos.z).normalized()*0.6*size
 	var seed_value:float = e.id*0.37
 	if e.burn>0:
-		status_stamps += 3
-		for i in 3:
-			var t := fposmod(clock*1.5+i/3.0+seed_value,1.0)
-			var out := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/3+seed_value)*0.55
-			brush._stamp(Brush.FLAME,R.FIRE,pos+near+(out+Vector3.UP*(0.55+0.35*i))*size,1.05*size,1.5*size,t,0.95,1.1)
+		status_stamps += 5
+		# Low licks that overlap across the body, over the charred film. Tall
+		# ones would stand beside it like candles.
+		for i in 5:
+			var t := fposmod(clock*1.1+i*0.37+seed_value,1.0)
+			var lick := 0.5+0.5*sin(clock*5.0+i*2.1+seed_value*9)
+			var h := 0.62+0.3*lick
+			var at := view.x*(i-2)*0.24+Vector3.UP*(0.12+0.5*(i%2)+0.42*h)
+			brush._stamp(Brush.FLAME,R.FIRE,pos+near+at*size,1.75*size,h*size,t,1,0.62+0.1*lick)
 	if e.wet>0:
 		status_stamps += 2
 		for i in 2: _drip(pos+near,size,R.WATER,seed_value+i*0.5,1.3)
