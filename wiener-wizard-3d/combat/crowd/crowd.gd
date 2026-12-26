@@ -2,7 +2,6 @@ extends Node3D
 
 const Models = preload("models.gd")
 const R = preload("../rules.gd")
-const Status = preload("../fx/spell_fx.gd")
 const POSES = [Models.KID, Models.PUNK, Models.GREEN, Models.RED, Models.BILL, Models.COOK]
 # Half the crowd wears the second look for its type. Bosses have their own.
 const REGULARS = [Models.STICKY, Models.KAREN, Models.FAN, Models.BRO]
@@ -141,7 +140,7 @@ static func stretch(e,dt:float) -> float:
 	e.stride_phase = phase
 	return 1.0 + 0.22*smoothstep(0.12,1.5,speed)*sin(phase)
 
-func draw_enemy(e,dt:float):
+func draw_enemy(e,dt:float,status:int):
 	var pose := pose_for(e)
 	var height := stretch(e,dt)
 	var width := 1.0/sqrt(height)
@@ -155,7 +154,7 @@ func draw_enemy(e,dt:float):
 	for plane in _planes:
 		if plane.distance_to(center)>radius: return
 	var transform3 := Transform3D(Basis(Vector3.UP,e.face+PI).scaled_local(scale3),foot)
-	var data := Color(float(e.flash>0),1.0 if e.cube else (0.5 if e.ice else 0.0),Status.mask(e),fposmod(e.id*0.37,5.0))
+	var data := Color(float(e.flash>0),1.0 if e.cube else (0.5 if e.ice else 0.0),status,fposmod(e.id*0.37,5.0))
 	var batch = batches[pose]
 	var index = counts[pose]
 	batch.set_instance_transform(index,transform3)

@@ -31,7 +31,7 @@ func scald(id,amount):
 func boost(id,v):
 	players[id].velocity += v
 
-func hurt(id,d,_knockback=Vector3.ZERO) -> bool:
+func hurt(id,d,_knockback=Vector3.ZERO,_grace=0.45) -> bool:
 	damage[id] = damage.get(id,0)+d
 	return true
 
@@ -94,12 +94,15 @@ func _run():
 	_test_depth()
 	_test_fusion()
 	_test_bosses()
+	_test_contact()
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.GREASE,a.pos,1,2)
 	combat._impact(R.FIRE,a.pos,1,1)
 	_check(a.burn>0 and a.hp==a.full-31 and combat.fields.values().all(func(f): return f.type==R.INFERNO),"grease ignition")
 	_check(players[1].velocity.y==18 and players[2].velocity.y==18,"team blast jump")
+	_settle([],0.5)
+	_check(scalds.is_empty() and players[1].ail==0 and players[2].ail==0,"team blast jump leaves neither wizard burning")
 	_reset()
 	a = combat._spawn(R.BRUTE,Vector3.ZERO)
 	combat._impact(R.SNOW,a.pos,1,1)
@@ -651,7 +654,7 @@ func _test_water():
 	_check(linked.hp<linked.full and linked.shock>0 and apart.hp==apart.full,"charge crosses linked puddles and stops at the gap")
 	_settle([hit,linked,apart],0.8)
 	_check(linked.shock==0 and combat.fields.values().all(func(f): return f.charge<=0),"charge fades")
-	_check(scalds.has(1) and scalds[1]<=16.0 and not scalds.has(2),"live water bites any wizard who is not airborne")
+	_check(scalds.is_empty() and players[1].ail==2 and players[2].ail==0,"live water still soaks without shocking the caster")
 	var spent = linked.hp
 	_settle([linked],0.5)
 	_check(linked.hp==spent and linked.wet>0,"a drained puddle is safe but still wet")
@@ -727,10 +730,11 @@ func _test_kraut():
 	_settle([body],2.0)
 	_check(body.toxic>0 and body.wet>0 and body.hp<900,"acid corrodes and soaks")
 	_check(eaten.life<2.8,"acid eats the grease beside it")
-	_check(players[1].ail&32 and scalds[1]>5,"acid burns wizards")
 	_settle([body],1.5)
 	_check(combat.fields.values().any(func(f): return f.type==R.GAS),"acid gives off poison")
 	_check(combat.ground.electrify(Vector3.ZERO,0.5,1,3)>1,"acid conducts")
+	_settle([],0.1)
+	_check(players[1].ail==0 and scalds.is_empty(),"friendly acid, fumes and charge spare the caster")
 	var drops:int = combat.fields.size()
 	combat.ground._drop(R.INFERNO,acid.pos,1.2,1,3)
 	_check(combat.fields.size()==drops,"acid douses fire")
@@ -1031,11 +1035,65 @@ func _test_bosses():
 	combat._shoot(R.GLOB,Vector3(30,9,-3),Vector3.UP*4,1,-1)
 	_step(2.5)
 	_check(_ground(R.ACID).all(func(f): return f.pos.x<20),"spit that fades in the air leaves nothing")
+	# A spit pool inside a larger friendly pool keeps its own reach and lifetime.
+	_reset()
+	players[1].position = Vector3.UP*4
+	players[2].position = Vector3.RIGHT*1.8
+	combat.ground.pour(R.ACID,Vector3.ZERO,1.95,1,12)
+	var spit = combat._shoot(R.GLOB,Vector3.UP*0.2,Vector3.DOWN*12,1,-1)
+	combat._fly(spit,1.0/60)
+	players[1].position = Vector3.ZERO
+	_settle([],0.2)
+	_check(damage.is_empty() and players[1].ail&32 and scalds.has(1) and not scalds.has(2),"only the spit footprint corrodes wizards")
+	combat.ground.pour(R.ACID,Vector3.ZERO,1.95,1,12)
+	players[2].position = Vector3.RIGHT*1.4
+	_settle([],2.5)
+	_check(players[2].ail==32 and scalds.has(2),"spit fumes reach beyond the enemy pool")
+	_settle([],3.5)
+	_check(players[1].ail==0 and not _ground(R.ACID).is_empty(),"friendly acid cannot prolong enemy corrosion")
+
+func _test_contact():
+	const DT = 1.0/60
+	_reset()
+	var body = combat._spawn(R.GRUNT,Vector3.ZERO)
+	var edge := Vector3.BACK
+	var fast := Vector3.FORWARD*Director.Player.SLIDE_SPEED_LIMIT
+	var threshold := Vector3.FORWARD*Director.Player.BREAKTHROUGH_SPEED
+	var glance := Vector3(8,0,-20)
+	_check(combat.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"glancing contact keeps lateral speed")
+	_check(combat.clip_motion(edge,threshold*0.999,DT)==Vector3.ZERO,"just below breakthrough speed the crowd still blocks")
+	_check(combat.clip_motion(Vector3(1.01,0,1),fast,DT)==fast,"a narrow miss at slide speed stays clear")
+	_check(combat.clip_motion(edge*0.8,-fast,DT)==-fast,"overlap never blocks an escape")
+	_check(body.push==Vector3.ZERO,"slow contacts, misses and exits do not shove enemies")
+	_check(combat.clip_motion(edge,threshold,DT)==threshold and absf(body.push.x)>0,"a head-on hit at the threshold shoves the grunt sideways")
+	var shove:Vector3 = body.push
+	combat.clip_motion(edge,fast,DT)
+	_check(body.push==shove and body.hp==body.full,"repeat contact stacks neither knockback nor damage")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	var packet = combat.snapshot()
+	host = false
+	replica.apply_snapshot(packet)
+	_check(replica.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"client predicts the same contact from a snapshot")
+	_check(replica.clip_motion(edge,threshold,DT)==threshold and not replica.enemies[body.id].has("push"),"client predicts passage without moving the enemy")
+	replica.free()
+	host = true
+	body.hp = 0
+	_check(combat.clip_motion(edge,glance,DT)==glance,"defeated enemies leave the path clear")
+	var cook = combat._spawn(R.COOK,Vector3.ZERO)
+	_check(combat.clip_motion(Vector3(0,2,2),fast,DT).length()<2,"a boss blocks a low jump")
+	cook.hop = 0.5
+	_check(combat.clip_motion(edge,fast,DT)==fast,"a wizard can run under the airborne Cook")
+	_reset()
+	var brute = combat._spawn(R.BRUTE,Vector3.RIGHT*1.36)
+	brute.wait = 5.0
+	for i in 10: combat._enemy_step(brute,DT)
+	_check(combat.clip_motion(Vector3.ZERO,Vector3.ZERO,DT).length()<0.001,"walking into reach does not shove an idle wizard")
 
 func _test_cheese():
 	_reset()
-	players[1].position = Vector3.RIGHT*40
-	players[2].position = Vector3.RIGHT*40
+	players[2].position = Vector3.RIGHT*2.2
 	var cheese = combat.ground.pour(R.LAVA,Vector3.ZERO,1.5,1,9)
 	var fuel = combat.ground.pour(R.GREASE,Vector3.RIGHT*2.2,1.5,1,9)
 	var body = combat._spawn(R.BRUTE,Vector3.ZERO)
@@ -1043,6 +1101,7 @@ func _test_cheese():
 	body.hp = 900.0
 	_settle([body],0.4)
 	_check(fuel.type==R.INFERNO,"molten cheese lights fuel")
+	_check(scalds.is_empty() and players[1].ail==0 and players[2].ail==0,"molten cheese and its fire spare both wizards")
 	_check(body.burn>4 and body.wet==0 and body.hp<900,"molten cheese burns through a soaking")
 	combat._impact(R.WATER,Vector3.ZERO,1,1)
 	_check(cheese.type==R.CRUST,"water sets cheese")
@@ -1134,6 +1193,7 @@ func _test_fire():
 	_check(first>0 and first<8 and bather.burn==0,"fire starts where it lands")
 	_settle([bather],1.4)
 	_check(_burning().size()>first and bather.burn>0,"fire creeps through linked grease")
+	_check(scalds.is_empty() and players[1].ail==0 and players[2].ail==0,"friendly grease and spreading flames spare both wizards")
 	_check(combat.fields.values().any(func(f): return f.type==R.GREASE and f.pos.x < -9),"separate grease stays cold")
 	var oiled:float = bather.heat
 	var dry = combat._spawn(R.BRUTE,Vector3.BACK*20)
@@ -1172,16 +1232,15 @@ func _test_fire():
 	torch.burn = 1.0
 	combat._die(torch)
 	_check(neighbour.burn>0,"and passes fire on as it falls")
-	# Wizards burn too, harder in grease and not while soaked.
+	# Friendly grease cannot amplify an enemy burn.
 	_reset()
-	players[1].position = Vector3.ZERO
 	players[2].position = Vector3.RIGHT*40
-	combat.ground.pour(R.INFERNO,Vector3.ZERO,1.5,1,30)
-	combat.ground.pour(R.INFERNO,Vector3.RIGHT*40,1.5,1,30)
-	combat.ground.expose(2,players[2])
-	combat.ground.ails[2].oil = 9.0
+	combat.ground.pour(R.GREASE,players[2].position,1.5,1,30)
+	_settle([],0.2)
+	_check(players[2].ail==0,"friendly grease leaves no oil on wizards")
+	for id in players: combat.ground.afflict(id,"burn",3.0)
 	_settle([],1.0)
-	_check(players[1].ail&1 and scalds[1]>5 and scalds[2]>scalds[1]*1.5,"greasy wizards burn worse")
+	_check(players[1].ail&1 and scalds[1]>5 and scalds[2]==scalds[1],"enemy burn still hurts equally on friendly grease")
 	players[1].position = Vector3.LEFT*30
 	combat.ground.pour(R.WATER,players[1].position,1.5,1,9)
 	_settle([],0.2)
@@ -1195,6 +1254,12 @@ func _test_fire():
 	combat._field(R.FIRE_WAVE,Vector3.ZERO,1)
 	_settle([],1.0)
 	_check(struck.type==R.INFERNO and gap.type==R.GREASE,"flames light fuel outside the gaps")
+	var linked = combat.ground.pour(R.GREASE,struck.pos+Vector3.RIGHT*2,1.5,1,20)
+	_check(combat.ground.touching(struck).has(linked),"fresh grease touches Bill's fire")
+	players[1].position = struck.pos
+	players[2].position = linked.pos
+	_settle([],0.4)
+	_check(players[1].ail&1 and scalds.has(1) and players[2].ail&1 and scalds.has(2),"Bill's fire stays dangerous as it spreads after the wall passes")
 
 func _test_chain():
 	const DT = 1.0/60
@@ -1283,6 +1348,18 @@ func _test_discharge():
 	combat.parade.draw_frame(0.016)
 	_check(v.bursts.is_empty() and v.free_bursts.size()==v.MAX_BURSTS,"lightning recycles on expiry")
 	_check(combat.rng.state==rng_before,"lightning uses no gameplay RNG")
+	# The near end is on screen, the impact and death sparks are behind us.
+	v.view_extent = Vector2.ONE
+	v.burst("arc",Vector3.FORWARD*4,R.SHOCK,1,Vector3.BACK*12)
+	v._arc(v.bursts[0])
+	_check(v.bolts.count==1 and v.accents.count==2,"keep the crossing bolt and glows, skip offscreen sparks")
+	var parade = combat.parade
+	parade.burst(["pop",Vector3.BACK*12,R.HEART,1.0])
+	parade._particles(0.1)
+	_check(parade.counts[parade.LIGHT]==0 and parade.sparks[0][1]>0,"offscreen death particles age without drawing")
+	v.view = Basis(Vector3.UP,PI)
+	parade._particles(0.1)
+	_check(parade.counts[parade.LIGHT]==9,"turning back reveals a live burst")
 
 func _test_spell_fx():
 	const DT = 1.0/60
@@ -1318,6 +1395,19 @@ func _test_spell_fx():
 	_check(remote.bursts.is_empty() and remote.grounds.active[id].type==R.INFERNO,"late join directly into fire")
 	replica.free()
 	host = true
+	_reset()
+	var patches = combat.parade.spell_fx.grounds
+	var first = combat.ground.pour(R.WATER,Vector3.ZERO,1,1,10)
+	var second = combat.ground.pour(R.WATER,Vector3.RIGHT*6,1,1,10)
+	for i in 2: combat.parade.draw_frame(0.25)
+	var pair = patches.active[second.id]
+	_check(pair.slot==2 and not pair.live and patches.multimesh.visible_instance_count==4,"settled puddles retain both instances")
+	combat.ground.electrify(second.pos,0.1,1,1)
+	combat.parade.draw_frame(DT)
+	_check(pair.live,"a charge updates a settled puddle")
+	combat.ground.remove(first)
+	combat.parade.draw_frame(DT)
+	_check(pair.slot==0 and patches.multimesh.visible_instance_count==2,"puddle instances move up when an earlier pool dries")
 	_reset()
 	fx_view = combat.parade.spell_fx
 	_check(fx_view.bursts.is_empty() and fx_view.grounds.active.is_empty(),"session cleanup")

@@ -430,11 +430,25 @@ func _minimap(p, bell, boss):
 	for r in [11,8]:
 		draw_colored_polygon([center+Vector2(0,-r),center+Vector2(r*0.8,r*0.8),center,center+Vector2(-r*0.8,r*0.8)],PLUM if r==11 else CREAM)
 
+# Project each ray onto the viewport edge so the middle stays clear at any aspect.
+func _speed_lines(strength:float):
+	for i in 80:
+		var ray := Vector2.from_angle(i*2.39996)
+		var edge := c*ray/maxf(absf(ray.x),absf(ray.y))
+		var phase := fposmod(t*(2.0+0.19*(i%7))+i*0.371,1.0)
+		var tail := c+edge*(0.60+0.40*phase)
+		var head := tail+edge*(0.16+0.03*(i%5))
+		var width := edge.normalized().orthogonal()*(1.7+0.85*(i%4))
+		var color := CREAM if i%5==0 else Color.WHITE
+		color.a = strength*smoothstep(0,0.22,phase)
+		draw_primitive([tail,head+width,head+edge*0.06,head-width],[Color(color,0),color,color,color],[])
+
 func _hud():
 	var p = game.players[game.me]
 	var director = game.combat
 	var has_prizes = "prizes" in game and game.prizes != null
 	if ui.page=="playing" and p is CharacterBody3D and p.camera:
+		if p.speed_lines>0.01 and game.controls_enabled(): _speed_lines(p.speed_lines)
 		for id in game.order:
 			if id==game.me: continue
 			var ally = game.players[id]

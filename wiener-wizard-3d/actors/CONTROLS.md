@@ -14,13 +14,15 @@
 
 Spells target enemies automatically. Select **Auto** under a spell in the shop or pause menu to aim it yourself, up to two at a time. The first takes the left button and the second the right. Aimed spells go where the crosshair points, including empty ground. Melee, auras, allies, traps and other spells centred on you stay automatic. Between waves everyone picks upgrades and shops. Select Next Wave to ready up. In co-op the pause menu leaves combat running.
 
-A dash with no directional input goes forward. For a long hop, jump as you dash, then tap jump again at touchdown. Steer across your current path in the air to gain lateral speed. Hold slide downhill and steer to carve without losing speed in the turn. Release slide to brake or jump off the ramp to carry your speed.
+A dash with no directional input goes forward. Its burst fades even in midair. Hold slide downhill to build speed, steer to carve, then jump off the ramp and hop again at touchdown. You keep the speed you brought into a dash. Release slide on the ground to brake.
+
+At 32 m/s or faster you can shove regular enemies aside without losing speed. Bosses still block you, and attacks can still hit you. At lower speeds, steer past the edge of the pack or jump early enough to clear the front row. Bigger enemies need more clearance.
 
 Painted ridges are too steep to walk. Hold slide to surf them: steer up the face to stay on, down it to gain speed. Let go of the stick and you slip off the bottom. Holding slide as you land on a slope turns the fall into speed, and leaving a curved wall throws you the way it points. Jump as you hit a wall, just before or just after, to kick off it at the speed you came in with. Steer along the wall to bend the kick. Each spot works once until you land, so chain between walls. It does not use your double jump.
 
 Wooden chutes with painted sides carry a slide round the bend by themselves.
 
- The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
+The camera tilts with the slope and pulls back smoothly as you accelerate. Above 32 m/s, speed lines fade in around the edges of the screen. The dash recharges after 0.85 seconds.
 
 ## Wizard rigs
 

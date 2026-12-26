@@ -12,6 +12,8 @@ enum { BURNING = 1, GAS = 2, LIVE = 4, OUTLINE = 8 }
 
 class Patch:
 	var type:int
+	var slot := -1
+	var live := false
 	var pos:Vector3
 	var radius := 0.0
 	var slope:Basis
@@ -65,7 +67,16 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 			patch.type = f.type
 			patch.radius = f.radius*0.35
 			active[f.id] = patch
-		if fresh or patch.pos.distance_squared_to(f.pos)>0.01: _settle(patch,f,terrain)
+		var moved := fresh or patch.pos.distance_squared_to(f.pos)>0.01
+		var live:bool = f.get("live",f.get("charge",0.0)>0 and f.get("fuse",0.0)<=0)
+		# A settled puddle animates entirely in the shader. Repack both
+		# instances if an earlier puddle expired and the slots shifted.
+		if not moved and patch.slot==count and patch.radius==f.radius and patch.type==f.type and patch.live==live:
+			count += 2
+			continue
+		patch.slot = count
+		patch.live = live
+		if moved: _settle(patch,f,terrain)
 		# Spread into place instead of popping in at full size.
 		patch.radius = move_toward(patch.radius,f.radius,dt*maxf(4.0,f.radius*6.0))
 		if patch.type in [R.GREASE,R.SYRUP] and f.type==R.INFERNO and not flares.any(func(row): return row[0].distance_squared_to(f.pos)<12):
@@ -75,10 +86,10 @@ func sync(fields:Dictionary, terrain:Callable, clock:float, dt:float, ignite:Cal
 		var flags := 0
 		if f.type in [R.INFERNO,R.LAVA]: flags |= BURNING
 		if f.type==R.GAS: flags |= GAS
-		if f.get("live",f.get("charge",0.0)>0 and f.get("fuse",0.0)<=0): flags |= LIVE
+		if live: flags |= LIVE
 		var height:float = 0.05+0.003*(f.type%8)+(0.09 if f.type==R.GAS else 0.0)
+		var basis := patch.slope*Basis.from_scale(Vector3(patch.radius,1,patch.radius))
 		for fill in 2:
-			var basis := patch.slope*Basis.from_scale(Vector3(patch.radius,1,patch.radius))
 			var lift := height+0.012*fill
 			# The coat from kills covers it.
 			if f.type==R.BLOOD: lift = 0.024+0.008*fill

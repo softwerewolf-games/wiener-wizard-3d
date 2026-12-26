@@ -207,7 +207,10 @@ func _check_run():
 	await physics_frame
 	check(not game.prizes.bell_discovered,"new run hides the bell")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
+	_crowd_contact(game)
 	game.leave()
+	_surrounded(game,false)
+	_surrounded(game,true)
 	game.profile.totals = profile.totals.duplicate()
 	for index in profile.HEROES.size():
 		game.profile.hero = index
@@ -219,3 +222,81 @@ func _check_run():
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _crowd_contact(game):
+	const DT = 1.0/60
+	var p = game.players[1]
+	var d = game.combat
+	var cmd = game._idle(p)
+	cmd.aim = Vector3.FORWARD
+	cmd.move = Vector2.UP
+	var line := Vector3(0,0,3)
+	var front = d._spawn(d.Rules.GRUNT,line)
+	for side in [-1,1]: d._spawn(d.Rules.GRUNT,line+Vector3.RIGHT*side*1.1)
+	for i in 50: d._spawn(d.Rules.GRUNT,Vector3(i-25,0,-30))
+	d._index_enemies(d.enemies.values())
+	game.invulnerable.clear()
+	var hp:float = p.hp
+	for speed in [0.0,31.0]:
+		p.position = line+Vector3(0,0.01,2.25)
+		p.velocity = Vector3.FORWARD*speed
+		cmd.slide = speed>0
+		for i in 14:
+			cmd.dash = speed==0 and i==0
+			p.simulate(DT,cmd)
+		check(absf(p.position.z-line.z-1.0)<0.02 and absf(p.velocity.z)<0.1,"front row stops a %s" % ("dash" if speed==0 else "31 m/s slide"))
+	check(p.hp==hp,"body contact alone cannot deal damage")
+	front.action = d.Rules.BITE
+	d._attack(front)
+	check(p.hp<hp,"a blocked wizard is in bite range")
+	p.position = line+Vector3(0,2.2,1.5)
+	p.velocity = Vector3.FORWARD*26
+	for i in 7: p.simulate(DT,cmd)
+	check(p.position.z<line.z-1 and front.push==Vector3.ZERO,"a jump clears the front row without a shove")
+	# Run through several rows with real steering and knockback, without help from spells.
+	p.build.held.clear()
+	p.position = line+Vector3(0,0.01,2.25)
+	p.velocity = Vector3.FORWARD*42
+	var left = d._spawn(d.Rules.BRUTE,line+Vector3(-0.6,0,-2))
+	var right = d._spawn(d.Rules.CHARGER,line+Vector3(0.6,0,-2))
+	d._index_enemies(d.enemies.values())
+	for i in 14:
+		p.simulate(DT,cmd)
+		d.tick(DT,{1:cmd})
+	check(p.position.z<line.z-6 and -p.velocity.z>41,"a fast slide carries through multiple rows")
+	check(absf(front.pos.x)>1 and left.pos.x<-1 and right.pos.x>1,"regular enemies part to both sides of the slide")
+
+# Keep the starter auto-cast, body blocking and hit impulses active. The same
+# crowd should punish staying put but leave time for a jump and dash.
+func _surrounded(game,escape:bool):
+	const DT = 1.0/60
+	game.start_run("solo")
+	var p = game.players[1]
+	var d = game.combat
+	var center := Vector3(0,0.01,3)
+	p.position = center
+	game.invulnerable.clear()
+	d.next_spawn = INF
+	d.rng.seed = 741
+	for ring in range(1,5):
+		var count := 6*ring
+		for i in count:
+			var offset := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/count)*1.15*ring
+			var grunt = d._spawn(d.Rules.GRUNT,center+offset)
+			grunt.wait = 0.0
+	var cmd = game._idle(p)
+	for tick in 240:
+		if escape and tick>=30:
+			cmd.move = Vector2.UP
+			cmd.jump = tick in [30,49]
+			cmd.dash = tick==47
+		game.elapsed += DT
+		p.simulate(DT,cmd)
+		d.tick(DT,{1:cmd})
+		if tick==14: check(p.hp==p.max_hp-8,"ready grunts land one shared opening hit within 250 ms")
+		if p.hp<=0: break
+	if escape:
+		check(p.hp>0 and p.position.distance_to(center)>10,"a jump and dash escape the ring after the first bite")
+	else:
+		check(p.hp==0 and game.elapsed>=1.5,"a surrounded starter has a short escape window before falling within four seconds")
+	game.leave()

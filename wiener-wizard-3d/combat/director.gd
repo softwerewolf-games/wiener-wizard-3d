@@ -7,6 +7,8 @@ const Arsenal = preload("arsenal.gd")
 const Ground = preload("ground.gd")
 const Fusion = preload("fusion.gd")
 const Grounds = preload("res://arena/grounds.gd")
+const Player = preload("res://actors/player.gd")
+const MOB_RADIUS := 0.56 # At grunt scale, matching the crowd's spacing.
 const MAX_MOBS = 384
 const MAX_SHOTS = 96
 const MAX_FIELDS = 96
@@ -322,6 +324,49 @@ func _index_enemies(mobs:Array):
 		if not cells.has(tile): cells[tile] = []
 		cells[tile].append(e)
 
+# Both host movement and client prediction use the same upright bodies.
+# Clip the step against the near edge of each body before moving against
+# terrain. Only the host applies the shove to enemies.
+func clip_motion(pos:Vector3,flat:Vector3,dt:float) -> Vector3:
+	if enemies.is_empty(): return flat
+	var travel := flat.length()*dt
+	var reach:float = Player.BODY_RADIUS + Rules.SIZE[Rules.COOK]*MOB_RADIUS + travel
+	# The host still has last tick's buckets. Clients have interpolated poses.
+	var nearby := _in_cells(pos,reach) if game.host and enemies.size()>=45 and not cells.is_empty() else enemies.values()
+	for e in nearby:
+		var away:Vector3 = pos-e.pos
+		var dy:float = away.y
+		away.y = 0
+		var size:float = Rules.SIZE[e.type]
+		var contact := Player.BODY_RADIUS + MOB_RADIUS*size
+		if away.length_squared() > (contact+travel)*(contact+travel): continue
+		if e.get("hp",1.0)<=0: continue
+		dy -= Rules.LEAP_HEIGHT*4*e.hop*(1-e.hop)
+		if dy >= size*1.65 or dy <= -Player.BODY_HEIGHT: continue
+		var distance := away.length()
+		var normal := away/distance if distance>0.001 else flat.normalized()
+		if normal==Vector3.ZERO: normal = Vector3.RIGHT
+		# Resolve existing overlaps gently, without multiplying crowd knockback.
+		var closing := flat.dot(normal)
+		var minimum := minf(3.0,(contact-distance)/dt)
+		if closing >= minimum: continue
+		# At slide speeds a step can cross the tangent plane beside the
+		# enemy without actually hitting it. Leave those near misses alone.
+		if distance>contact:
+			var closest := away + flat*minf(dt,-away.dot(flat)/flat.length_squared())
+			if closest.length_squared()>=contact*contact: continue
+		if e.type<Rules.BILL and flat.length_squared()>=Player.BREAKTHROUGH_SPEED*Player.BREAKTHROUGH_SPEED:
+			if game.host and closing<0:
+				# Part the crowd to either side of the path. Split exact head-ons by ID.
+				var side := Vector3(-flat.z,0,flat.x).normalized()
+				var offset := side.dot(away)
+				if offset>0 or (offset==0 and e.id%2==0): side = -side
+				# Repeated contact tops up the lateral impulse without stacking it.
+				e.push += side*maxf(0,16.0-side.dot(e.push))
+			continue
+		flat += normal*(minimum-closing)
+	return flat
+
 func _separate(e,forward:Vector3) -> Vector3:
 	e.blocked = false
 	var push := Vector3.ZERO
@@ -438,7 +483,12 @@ func _enemy_step(e,dt:float):
 	if e.ice>0: speed *= 0.55 if boss else 0.3
 	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif e.type==Rules.COOK and dist<11: speed *= -0.6
-	elif dist<1 or (boss and dist<2.3): speed = 0
+	elif boss and dist<2.3: speed = 0
+	else:
+		# Walking enemies stop at contact instead of pushing an idle wizard
+		# backwards every tick. Rush attacks use their own movement above.
+		var gap:float = dist-Player.BODY_RADIUS-MOB_RADIUS*Rules.SIZE[e.type]
+		if gap < speed*dt: speed = maxf(0.0,gap/dt)
 	var forward = delta.normalized()
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
@@ -462,7 +512,7 @@ func _leap(e,dt:float):
 			e.air = 0.0
 			e.hop = 0.0
 			e.action = Rules.WALK
-			e.wait = 1.4
+			e.wait = Rules.RECOVERY[Rules.LEAP]
 			_vfx("blast",e.pos,Rules.PAN,Rules.LEAP_BLAST)
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
@@ -476,31 +526,32 @@ func _attack(e):
 	var boss = e.type>=Rules.BILL
 	var origin = e.pos+Vector3.UP*Rules.SIZE[e.type]*1.4
 	var dir:Vector3 = (e.target-origin).normalized()
-	e.wait = 1.0
+	e.wait = Rules.RECOVERY[e.action]
 	match e.action:
 		Rules.RUSH:
 			e.dash = 0.8 if boss else 0.48
 			e.hit.clear()
-			e.wait = 2.4
 			return
 		Rules.SPIT,Rules.FAN:
 			for i in range(-Rules.BLADES,Rules.BLADES+1) if boss else [0]:
 				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,1,-1)
-			e.wait = 1.5 if boss else 2.25
 		Rules.WAVE:
 			# The sheet rises behind Bill. Its radius carries where the gaps fall.
 			var ahead := Vector3.FORWARD.rotated(Vector3.UP,e.face)
 			_make_field(Rules.FIRE_WAVE,e.pos-ahead*Rules.WALL_BEHIND,1,e.face,rng.randf_range(0,Rules.WALL_STEP),5.0)
-			e.wait = 2.45
 		Rules.SLAM,Rules.BITE:
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
 				var diff = game.players[id].position-e.pos
 				if _flat(diff).length()<=radius and _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
-					game.hurt(id,17 if e.type==Rules.BRUTE else 8,_flat(diff).normalized()*7+Vector3.UP*4)
+					var away = _flat(diff).normalized()
+					if e.action==Rules.BITE:
+						# Keep rapid bites from juggling a trapped wizard above the crowd.
+						game.hurt(id,8,away*4+Vector3.UP*2,Rules.BITE_GRACE)
+					else:
+						game.hurt(id,17,away*7+Vector3.UP*4)
 			if e.action==Rules.SLAM:
 				_vfx("blast",e.pos,Rules.PAN,radius)
-				e.wait = 2.05
 	e.action = Rules.WALK
 
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
@@ -631,6 +682,9 @@ func _center(e) -> Vector3:
 # Only query buckets between the movement pass and death cleanup.
 func _near(origin:Vector3,radius:float) -> Array:
 	if not indexed or enemies.size()<45 or radius>10: return enemies.values()
+	return _in_cells(origin,radius)
+
+func _in_cells(origin:Vector3,radius:float) -> Array:
 	var extent = Vector3.ONE*radius
 	var lo = _cell(origin-extent)
 	var hi = _cell(origin+extent)
@@ -687,7 +741,8 @@ func _fly(s,dt:float):
 		if impact:
 			_vfx("blast",s.pos,s.type,1.0)
 			# Spit leaves a small pool of acid, as long as spells have room.
-			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3: self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0)
+			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3:
+				self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0,true)
 	else:
 		var victim = null
 		var special:bool = s.has("spell")
@@ -960,7 +1015,7 @@ func _field_step(f,dt:float):
 			for puddle in ground.around(f.pos,Rules.WALL):
 				var away := _flat(puddle.pos-f.pos)
 				if absf(away.dot(ahead))>puddle.radius or not Ground.FUEL.has(puddle.type): continue
-				if not Rules.gap(away.dot(across),f.radius): ground.ignite(puddle,1.0)
+				if not Rules.gap(away.dot(across),f.radius): ground.ignite(puddle,1.0,true)
 		for id in game.players:
 			var diff = game.players[id].position-f.pos
 			var delta = _flat(diff)
