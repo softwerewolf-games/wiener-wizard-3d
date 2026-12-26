@@ -165,12 +165,21 @@ func _run():
 	host.award(12)
 	await _frames(8)
 	check(host.level_pause and late.choices.size()==3 and guest.choices.size()==3,"shared XP triggers 1-of-3 co-op level-up pause")
+	var tickets:int = host.squad_tickets
+	late.trade("reroll")
+	late.trade("reroll")
+	await _frames(8)
+	check(host.squad_tickets==tickets-5 and late.rerolls_left()==4 and late.reroll_price()==10,"a stale double reroll is charged once")
+	check(guest.rerolls_left()==5 and guest.reroll_price()==5 and guest.players[2].build.tickets==tickets-5,"rerolls are limited per player and spend shared tickets")
+	var taken:String = guest.choices[0].title
 	for seat in [guest, host, late]: seat.choose(0)
 	await _frames(8)
 	check(host.level_pause and late.waiting_level,"waits for remaining peer to pick")
+	check(late.level_picks[2]==taken and late.level_picks[3]=="","waiting players see who took what")
 	friend.leave()
 	await _frames(8)
 	check(not host.level_pause and not late.waiting_level,"disconnect releases level-up pause")
+	check(host.elapsed<host.invulnerable[4] and late.rerolls_used==1,"squad resumes unhurt")
 	check(host.players.size()==3 and host.steam.api.published==CODE,"seat reopens")
 	guest.steam.api.closed = true
 	await _frames(5)

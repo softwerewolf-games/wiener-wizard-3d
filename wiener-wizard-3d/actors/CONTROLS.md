@@ -8,7 +8,8 @@
 | Dash in movement direction | Shift | B |
 | Slide | Hold Ctrl or C | Hold LT |
 | Fire aimed spells | Hold left / right mouse | Hold RT / RB |
-| Choose a stat between waves | 1–4 or click | D-pad and A |
+| Pick a level-up card | 1–3 or click | D-pad and A |
+| Reroll level-up cards | R | Y |
 | Shop and ready up | Arrows and Enter or click | D-pad and A |
 | Pause | Escape | Start |
 

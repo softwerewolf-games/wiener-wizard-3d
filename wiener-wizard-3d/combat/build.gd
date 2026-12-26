@@ -369,10 +369,32 @@ func update_sets(p):
 
 # Pick-1-of-3 level-up cards for the continuous run loop:
 # combines Master Fusions, Spell unlocks / +1 Tier upgrades, and chunky stat tomes.
-func level_choices(p) -> Array:
+# Each wizard gets a few level-up rerolls a run. Only their own rerolls raise
+# their price, so nobody can drain the squad's tickets or price out a teammate.
+const REROLL_LIMIT := 5
+const REROLL_STEP := 5
+var level_rerolls := 0
+
+static func level_reroll_cost(used:int,ranks) -> int:
+	return roundi(REROLL_STEP*(used+1)*(1-0.01*ranks[P.REGULARS]))
+
+# What an absent player gets: a better version of a spell they own, else a stat.
+# New spells take a slot and fusions spend ingredients, so leave those alone.
+static func safe_choice(pool:Array) -> int:
+	for i in pool.size():
+		if pool[i].kind=="spell" and pool[i].upgrade: return i
+	for i in pool.size():
+		if pool[i].kind=="stat": return i
+	return 0
+
+# A reroll passes the old cards as avoid. An available fusion stays on offer.
+func level_choices(p,avoid:=[]) -> Array:
 	var result := []
 	var seen_spells := {}
 	var seen_perks := {}
+	for card in avoid:
+		if card.kind=="spell": seen_spells[card.code] = true
+		elif card.kind=="stat": seen_perks[card.key] = true
 	var avail_recipes := recipes()
 	if not avail_recipes.is_empty():
 		var rid:int = avail_recipes[0]

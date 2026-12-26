@@ -83,13 +83,13 @@ Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pag
 
 ## First run
 
-Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. Each level pauses the run while everyone picks one of three cards with **1–3**, a click, or the D-pad and A. Press **R** or **Y** to reroll your cards. Each wizard has five rerolls a run, costing 5, 10, 15, 20 and 25 of the squad's shared tickets. If the 20 second timer runs out you get an upgrade to a spell you own, or a stat. Play resumes after a one second countdown, and nobody can be hurt for a second after that. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
 
 Grunts arrive in groups with reinforcements farther out. Each group shares a limited number of XP drops. The first grunts you kill in the group drop XP, including reinforcements. Every kill counts toward unlocks. Lifesteal rolls when an enemy drops XP.
 
 The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
-Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
+Follow the **Loot** marker to find chests. Every chest costs shared tickets, starting at 12 and rising by half with each one the squad opens (12, 18, 27, 41 and so on, up to 692 for the eleventh). Press **E** or stand on it for a moment to open it. Teal Prize Chests give everyone an item. The three gold chests each grant a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
 
 The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, and orange dots mark Sizzle Presses. A plus marks a downed teammate.
 

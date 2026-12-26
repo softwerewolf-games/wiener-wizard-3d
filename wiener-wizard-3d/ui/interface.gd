@@ -30,6 +30,7 @@ var choice_lock := 0.0
 func arm_choice_lock():
 	choice_lock = 0.45
 	pressed = -1
+	if page=="upgrade": board.layout_overlay()
 
 func setup(owner_game):
 	game = owner_game
@@ -247,6 +248,9 @@ func _activate(action: String):
 			else:
 				game.toast("Enter a Steam code or a LAN address.")
 		"resume": game.resume()
+		"reroll":
+			game.trade("reroll",0)
+			focus = 0
 		"leave": game.leave()
 		"endless": game.continue_endless()
 		"again":
@@ -375,7 +379,7 @@ func _input(event):
 		if not event.pressed: return
 		key = {JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,
 			JOY_BUTTON_LEFT_SHOULDER:KEY_PAGEUP,JOY_BUTTON_RIGHT_SHOULDER:KEY_PAGEDOWN,
-			JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,
+			JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_Y:KEY_R,
 			JOY_BUTTON_START:KEY_ESCAPE}.get(event.button_index,KEY_NONE)
 	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
 		if event.axis==JOY_AXIS_LEFT_X: key = KEY_LEFT if event.axis_value<0 else KEY_RIGHT
@@ -391,8 +395,12 @@ func _input(event):
 	elif board.actions.is_empty(): return
 	elif page=="upgrade":
 		# Never let combat WASD/Space keys accidentally pick a level-up card.
-		if key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
-			_step(-1 if key in [KEY_UP,KEY_LEFT] else 1, key in [KEY_UP,KEY_DOWN])
+		if key in [KEY_LEFT,KEY_RIGHT]:
+			_step(-1 if key==KEY_LEFT else 1,false)
+		elif key==KEY_DOWN: _highlight(board.actions.size()-1)
+		elif key==KEY_UP:
+			if board.actions[focus].action=="reroll": _highlight(0)
+		elif key==KEY_R and board.actions[-1].action=="reroll": _activate("reroll")
 		elif key in [KEY_ENTER,KEY_KP_ENTER] and focus<board.actions.size():
 			_activate(board.actions[focus].action)
 		elif key>=KEY_1 and key<KEY_1+game.choices.size():
