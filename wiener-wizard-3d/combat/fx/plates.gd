@@ -468,7 +468,7 @@ func course(b, t:float) -> bool:
 		B.STORM_STRIKE:
 			# The sky splits open over a thundercloud.
 			var top:Vector3 = g+Vector3.UP*7.0
-			for i in 3: brush._stamp(Brush.SMOKE,R.SHOCK,top+view.x*(i-1)*1.8,4.0,2.4,0.3+0.6*t,0.9*fade,0.45,i)
+			for i in 3: brush._stamp(Brush.SMOKE,R.SHOCK,top+view.x*(i-1)*1.8,4.0,2.4,0.3+0.6*t,0.9*fade,0.6,i)
 			var beat := floorf(age*18)
 			for i in 5:
 				var angle:float = i*TAU/5+beat*1.3
@@ -490,14 +490,14 @@ func course(b, t:float) -> bool:
 			brush._floor(Brush.BURST,R.SNOW,g,r*2.2,minf(1,age/0.5),0.9,b.slope)
 		B.STORM_BOMB:
 			# Mustard everywhere, and all of it live.
-			brush._floor(Brush.SPLAT,Kit.CHEESE,g,r*1.8*out,0,1,b.slope,1.0,t*t)
+			brush._floor(Brush.SPLAT,R.SHOCK,g,r*1.8*out,0,1,b.slope,1.0,t*t)
 			brush._stamp(Brush.GLOW,R.SHOCK,b.pos,5,5,0,0.6*fade)
 			var beat := floorf(age*18)
 			for i in 7:
 				var angle:float = i*TAU/7+beat*0.8
 				var end:Vector3 = g+Vector3(cos(angle),0,sin(angle))*r*0.85
 				brush._link(Brush.BOLT,R.SHOCK,b.pos+Vector3.UP*1.4,end,2.0,fposmod(beat*0.13+i*0.2,0.7),fade)
-			_ooze(b,Kit.CHEESE,minf(1,t*1.3),9)
+			_ooze(b,R.SHOCK,minf(1,t*1.3),9)
 		B.ROT_BOMB:
 			brush._floor(Brush.SPLAT,Kit.CHEESE,g,r*0.95*out,0,1,b.slope,0.85,t*t)
 			brush._kraut(b,age,1.1)
@@ -610,7 +610,7 @@ func line(b, t:float) -> bool:
 				if i%3: _prop("bean" if i%3==1 else "chili",b.pos+delta*u+sway,Basis(Vector3.ONE.normalized(),brush.clock*12+i),0.6)
 				else: brush._stamp(Brush.FLAME,R.FIRE,b.pos+delta*u+sway,0.8,1.2,fposmod(u*3+i*0.2,1.0),fade)
 		B.STORM_BEAM:
-			# Coils of current round a thin bright core.
+			# Coils of live mustard round a solid squirt.
 			var beat := floorf(brush.clock*16)
 			var side := axis.cross(Vector3.UP).normalized()
 			var up := side.cross(axis)

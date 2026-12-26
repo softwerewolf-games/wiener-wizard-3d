@@ -14,7 +14,15 @@ void vertex() {
 void fragment() {
 	float threshold = bayer(FRAGCOORD.xy);
 	vec2 uv = chunk(UV,grain.xy);
-	float mask = mask_texel(ink.y,UV,grain.xy);
+	float mask;
+	if (ink.y>=48.0 && ink.y<64.0) {
+		// Bolts are mustard. Spreading the mask a texel fattens the hairlines.
+		vec2 count = grain.xy;
+		vec2 fat = vec2(1.0/count.x,0.0);
+		float core = mask_texel(ink.y,UV,count);
+		float edge = max(mask_texel(ink.y,UV+fat,count),mask_texel(ink.y,UV-fat,count));
+		mask = core>0.22 ? min(0.55+core*0.4,0.8) : (edge>0.3 ? 0.24 : 0.0);
+	} else mask = mask_texel(ink.y,UV,grain.xy);
 	float whole = 1.0;
 	if (grain.z>0.0) {
 		vec2 drift = fract(uv*0.85 + held(clock)*vec2(0.18,0.43));

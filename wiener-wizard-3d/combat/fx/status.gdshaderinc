@@ -62,12 +62,12 @@ vec4 coat(float mask, vec3 p, float rim, float seed) {
 		c = over(c, vec3(1.0, 0.75, 0.1), step(0.685, lick));
 		c = over(c, vec3(1.0, 0.45, 0.05), rim * rim * 0.8);
 	}
-	if (has(mask, 16.0)) { // Shocked: a violet flicker with jumping arcs.
+	if (has(mask, 16.0)) { // Shocked: smeared with mustard, live currents jumping through it.
 		float beat = floor(now * FX_RATE + 0.5);
 		float vein = abs(grain(vec2(side * 0.6 + beat * 0.37, p.y * 0.6 + beat * 0.61)) - 0.5);
-		c = over(c, vec3(0.45, 0.12, 0.95), 0.25 + 0.2 * mod(beat, 2.0));
-		c = over(c, vec3(1.0, 0.85, 0.15), step(vein, 0.040));
-		c = over(c, vec3(1.0, 1.0, 0.85), step(vein, 0.016));
+		c = over(c, vec3(0.80, 0.50, 0.03), 0.38 + 0.2 * mod(beat, 2.0));
+		c = over(c, vec3(1.0, 0.84, 0.14), step(vein, 0.058));
+		c = over(c, vec3(1.0, 0.97, 0.66), step(vein, 0.016));
 	}
 	return c;
 }

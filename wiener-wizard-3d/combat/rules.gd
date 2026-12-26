@@ -47,7 +47,7 @@ const ENCASE_COLD = 3.0
 const ENCASE_HOLD = 2.5
 const POWER = [24,7,12,18,14,6]
 const RADIUS = [2.55,3.8,4.25,2.5,3.15,3.9]
-const HUE = [Color("ff4422"),Color("ffad1d"),Color("1ad5fe"),Color("fff73a"),Color("bcfbff"),Color("8cef38"),Color("d12870"),Color("ff304d"),Color("ff6228"),Color("ff8523"),Color("27ffd5"),Color("ff4471")]
+const HUE = [Color("ff4422"),Color("ffad1d"),Color("1ad5fe"),Color("ffd926"),Color("bcfbff"),Color("8cef38"),Color("d12870"),Color("ff304d"),Color("ff6228"),Color("ff8523"),Color("27ffd5"),Color("ff4471")]
 
 static func reach(type:int,action:int) -> float:
 	if action==SLAM: return 4.5

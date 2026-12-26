@@ -11,6 +11,17 @@ void vertex() {
 	centre = MODEL_MATRIX[3].xz;
 	style = INSTANCE_CUSTOM;
 }
+// A charred bed with coals glowing through. Heat rolls across the whole pool.
+vec3 embers(vec2 at, float t, float threshold) {
+	float coal = textureLod(cloud, at*0.13, 1.0).r - 0.5;
+	float heat = textureLod(cloud, at*0.05 + t*vec2(0.021,-0.017), 1.0).r - 0.5;
+	// Cracks between the coals stay lit after their faces have gone dark.
+	float crack = abs(textureLod(cloud, at*0.09 + 0.37, 1.0).r - 0.5);
+	if (crack < 0.012 + 0.06*max(heat+0.1,0.0)) return paint(0.0, 0.6, 0.0, 0.5);
+	float glow = 0.27 + 0.9*heat + 0.8*coal;
+	if (glow < 0.2) return paint(9.0, 0.2, 0.0, 0.5);
+	return paint(0.0, min(glow,0.4), 0.0, threshold);
+}
 void fragment() {
 	int flags = int(style.y + 0.5);
 	bool burning = (flags & 1) > 0;
@@ -49,6 +60,7 @@ void fragment() {
 			shade += 0.2*step(abs(net-0.5),0.017);
 		}
 		vec3 ink = paint(element, shade, 0.0, threshold);
+		if (element==0.0) ink = embers(at, t, threshold);
 		if (element==2.0) ink = bloodied(ink, at, threshold);
 		if (element==11.0) ink = gore(at); // Matches the coat in gore.gdshader.
 		if (element==4.0) {
@@ -67,7 +79,7 @@ void fragment() {
 			vec2 jitter = vec2(floor(clock*FX_RATE)*0.37, 0.0);
 			float a = abs(textureLod(cloud, at*0.04 + jitter, 0.0).r - 0.5);
 			float b = abs(textureLod(cloud, at*0.06 - jitter.yx, 0.0).r - 0.5);
-			ink = min(a,b)<0.018 ? paint(3.0,0.8,0.0,0.5) : ink*0.8;
+			ink = min(a,b)<0.026 ? paint(3.0,0.8,0.0,0.5) : ink*0.8;
 		}
 		ALBEDO = ink;
 	}

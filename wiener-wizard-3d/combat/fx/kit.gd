@@ -14,7 +14,8 @@ const STYLES = {
 		"shape":DROP},
 	R.WATER: {"base":["142c92","0866dc","00cef9","87fbff","f4ffff"], "highlight":["00adc7","40f7ff","afffff","ffffff"],
 		"shape":DROP},
-	R.SHOCK: {"base":["4b159d","9329fe","ffb700","fff94b","fffff5"], "highlight":["ffdc00","fff939","ffffbd","ffffff"],
+	# Mustard: brown at the rim, yellow all through, hardly any white.
+	R.SHOCK: {"base":["573208","a86a08","e9b10c","ffdc2e","fff3a0"], "highlight":["f2bd14","ffdf35","ffee7d","fffbd8"],
 		"shape":STAR},
 	R.SNOW: {"base":["3b267f","5164d3","77dfff","caffff","ffffff"], "highlight":["38e3ff","a5ffff","ebfcff","ffffff"],
 		"shape":SHARD},

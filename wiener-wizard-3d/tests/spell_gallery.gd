@@ -2,6 +2,7 @@ extends SceneTree
 
 # Render actual casts, snapshots of the action, and the normal player camera.
 # Run with a display, --script tests/spell_gallery.gd -- <output directory>.
+# --only=3,14 picks spells by index. --wet puts the targets in water.
 const Book = preload("res://combat/spellbook.gd")
 const R = preload("res://combat/rules.gd")
 const DT := 1.0/60.0
@@ -37,7 +38,10 @@ func _capture():
 	if "--lineup" in args:
 		await _lineup(game,folder,"--motion" in args)
 		return
-	for spell in Book.SPELLS.size():
+	var chosen := range(Book.SPELLS.size())
+	for arg in args:
+		if arg.begins_with("--only="): chosen = Array(arg.trim_prefix("--only=").split(",")).map(func(id): return int(id))
+	for spell in chosen:
 		var entry = Book.SPELLS[spell]
 		p.build.held = [Vector2i(spell,1)]
 		p.hp = 95
@@ -57,6 +61,7 @@ func _capture():
 		for offset in [Vector3.ZERO,Vector3(3,0,-2),Vector3(-3,0,-3),Vector3(1,0,-5)]:
 			var e = d._spawn(R.BRUTE,p.position+Vector3.FORWARD*reach+offset)
 			e.face = PI
+		if "--wet" in args: d.ground.pour(R.WATER,p.position+Vector3.FORWARD*(reach+1),4.0,1.0,12.0)
 		d._index_enemies(d.enemies.values())
 		d._cast_step(1,p,DT,{})
 		if spell==Book.BACKSPLASH: d.arsenal.on_hurt(d,1,p)
@@ -78,7 +83,7 @@ func _capture():
 				quit(1)
 				return
 		game.elapsed += 10
-	print("PASS rendered ",Book.SPELLS.size()," spells")
+	print("PASS rendered ",chosen.size()," spells")
 	quit()
 
 # Compare the original Spell Stage framing against production materials,
