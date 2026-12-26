@@ -59,6 +59,12 @@ func _frame(state, buttons):
 	await process_frame
 	await process_frame
 	assert(ui.page==state)
+	assert(ui.board.paper==(UI.Board.PLUM if ui.dark else Color("fbf8f3")))
+	if not ui.dark:
+		assert(ui.board.background==Color("f0e9df") and ui.board.edge==Color("a69c8f"))
+		var light := Color(ui.board.paper).srgb_to_linear().get_luminance()
+		for label in [ui.board.ink,ui.board.muted,ui.board.accent]:
+			assert((light+0.05)/(Color(label).srgb_to_linear().get_luminance()+0.05)>=4.5)
 	assert(ui.board.actions.size()==buttons,"%s expected %d buttons, got %d" % [state,buttons,ui.board.actions.size()])
 	for button in ui.board.actions:
 		assert(Rect2(Vector2.ZERO,ui.board.size).encloses(button.rect))
@@ -85,6 +91,17 @@ func _mouse(point:Vector2,down:bool):
 	event.position = point
 	event.pressed = down
 	ui._input(event)
+
+func _hover_icon(offset:Vector2,expected:String):
+	var motion := InputEventMouseMotion.new()
+	motion.position = (ui.board.size/2+offset)*ui.board.scale
+	root.push_input(motion,true)
+	await process_frame
+	await process_frame
+	assert(ui.board.hover_name==expected,"Expected '%s', got '%s'"%[expected,ui.board.hover_name])
+	if pictures and expected:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("user://hover-%s-%s.png"%[ui.page,expected])
 
 func _check_icon(id: String, side := 128):
 	var path := "res://ui/mobile/icons/" + id + ".png"
@@ -121,6 +138,18 @@ func _check_display():
 	root.size = Vector2i(1280,720)
 
 func _exercise():
+	# The results card uses the same atlas as the small roster buttons.
+	var portraits = UI.Board.PORTRAITS
+	var columns := UI.Board.PORTRAIT_COLUMNS
+	var cell := Vector2i(720,816)
+	assert(portraits.get_size()==Vector2(cell*Vector2i(columns,ceili(float(profile.HEROES.size())/columns))))
+	if pictures:
+		var sheet:Image = portraits.get_image()
+		assert(sheet.has_mipmaps())
+		for i in profile.HEROES.size():
+			var at := Vector2i(i%columns,floori(float(i)/columns))*cell
+			var bounds := sheet.get_region(Rect2i(at,cell)).get_used_rect()
+			assert(bounds.size.y>cell.y*0.6 and Rect2i(Vector2i.ONE,cell-Vector2i(2,2)).encloses(bounds))
 	# Facing west puts west straight ahead and north to the right.
 	var player := Vector3(40,10,50)
 	var frame := UI.Board.map_frame(Vector3.FORWARD,Vector2.ZERO,player)
@@ -188,12 +217,51 @@ func _exercise():
 	assert(ui.board.actions[ui.focus].action=="solo")
 	_pad(JOY_BUTTON_DPAD_LEFT)
 	assert(ui.board.actions[ui.focus].action=="back")
+	var previous_dark:bool = ui.dark
+	var previous_totals:Dictionary = profile.totals.duplicate()
+	root.size = Vector2i(1024,768)
+	ui.dark = true
+	ui._apply_scheme()
+	profile.apply({"kills":1,"wave":6,"fire":327,"stone_shot":500,"tokens":90,"Extra Padding":5,"Stale Crust":2})
 	ui._activate("grimoire")
 	await _frame("grimoire",13)
+	_press(KEY_DOWN)
+	assert(ui.board.actions[ui.focus].action=="grimoire")
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.board.actions[ui.focus].action=="entry0")
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.board.actions[ui.focus].action=="entry2")
+	_press(KEY_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="entry3")
+	_pad(JOY_BUTTON_A)
+	assert(profile.disabled==1<<3)
+	_pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _frame("grimoire",8)
+	assert(ui.leaf==ui.pages-1 and ui.board.actions[5].action=="entry60")
+	_press(KEY_PAGEDOWN)
+	await _frame("grimoire",13)
+	assert(ui.leaf==0)
+	_click_action("entry3")
+	assert(profile.disabled==0)
 	ui._activate("records")
 	await _frame("records",5)
+	_press(KEY_PAGEUP)
+	await _frame("records",5)
+	assert(ui.leaf==ui.pages-1)
 	ui._activate("counter")
 	await _frame("counter",9)
+	_press(KEY_DOWN)
+	_press(KEY_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="entry1")
+	_press(KEY_ENTER)
+	assert(profile.ranks()[1]==3 and profile.totals.tokens==18)
+	_pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _frame("counter",4)
+	assert(ui.board.actions[1].action=="entry18")
+	profile.totals = previous_totals
+	ui.dark = previous_dark
+	ui._apply_scheme()
+	root.size = Vector2i(1280,720)
 	ui._activate("back")
 	await _frame("menu",7)
 	assert(ui.focus==4)
@@ -281,6 +349,9 @@ func _exercise():
 	ui.arm_choice_lock()
 	_mouse(center,false)
 	assert(chosen==-1) # Releasing a held cast must not buy an upgrade.
+	_mouse(center,true)
+	_mouse(center,false)
+	assert(chosen==-1 and ui.pressed==-1)
 	_press(KEY_1)
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Input lock prevents accidental keyboard picks right on level up.
@@ -288,6 +359,46 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
+	if pictures:
+		var overlay := root.get_texture().get_image()
+		# Locking input must leave the Take labels unchanged.
+		ui.arm_choice_lock()
+		ui.board.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().get_data()==overlay.get_data())
+		ui.choice_lock = 0.0
+		# The scene must show through both gaps between the three cards.
+		ui.board.hide()
+		await RenderingServer.frame_post_draw
+		var gameplay := root.get_texture().get_image()
+		ui.board.show()
+		# Keep the space between tickets and reroll clear.
+		var scale:Vector2 = Vector2(overlay.get_size())/ui.board.size
+		var reroll:Rect2 = ui.board.actions.back().rect
+		var gap_area := Rect2i((reroll.position-Vector2(230,0))*scale,Vector2(220,reroll.size.y)*scale)
+		assert(overlay.get_region(gap_area).get_data()==gameplay.get_region(gap_area).get_data())
+		for i in 2:
+			var left:Rect2 = ui.board.actions[i].rect
+			var right:Rect2 = ui.board.actions[i+1].rect
+			var gap := Vector2((left.end.x+right.position.x)/2,left.get_center().y)
+			var pixel := Vector2i(gap*scale)
+			assert(overlay.get_pixelv(pixel)==gameplay.get_pixelv(pixel))
+	# Exercise the signature art, both school badges and a full dark loadout.
+	var full = UI.Board.Build.new()
+	full.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,3),Vector2i(3,5),Vector2i(4,5),Vector2i(5,5)]
+	full.loot = range(10)
+	var saved = players[1].build
+	players[1].build = full
+	choices = full.level_choices(null)
+	assert(choices[0].kind=="fusion")
+	var dark:bool = ui.dark
+	ui.dark = true
+	ui._apply_scheme()
+	await _frame("upgrade",4)
+	players[1].build = saved
+	choices = pool
+	ui.dark = dark
+	ui._apply_scheme()
 	_press(KEY_DOWN)
 	assert(ui.board.actions[ui.focus].action=="reroll")
 	_press(KEY_ENTER)
@@ -322,6 +433,10 @@ func _exercise():
 	await _frame("menu",7)
 	ui._activate("join")
 	await _frame("join",3)
+	var paste:Rect2 = ui.board.actions[2].rect
+	assert(not paste.intersects(ui.address.get_rect()))
+	assert(not paste.intersects(ui.board.actions[0].rect))
+	assert(ui.board.action_at(paste.get_center())==2)
 	ui._activate("back")
 	ui._activate("guide")
 	await _frame("guide",1)
@@ -340,7 +455,17 @@ func _exercise():
 	assert(mode=="lobby" and ui.board.actions[ui.focus].action=="leave")
 	mode = "playing"
 	paused = true
+	# Stress the narrow team layout with every bonus and item.
+	full.held = saved.held
+	full.loot = range(UI.Board.ITEM_ART.size())
+	for perk in UI.Board.Build.PERKS: full.stats[perk] = 100
+	players[1].build = full
+	ui.dark = true
 	await _frame("pause",7)
+	for i in ui.board.actions.size():
+		assert(ui.board.action_at(ui.board.actions[i].rect.get_center())==i)
+	players[1].build = saved
+	ui.dark = dark
 	paused = false
 	for ending in ["defeat","victory"]:
 		mode = ending
@@ -384,6 +509,18 @@ func _scene_check():
 	ui = scene.ui
 	await _frame("menu",7)
 	assert(scene.preview.crew.size()==3 and scene.preview.camera.current)
+	var saved_totals:Dictionary = scene.profile.totals.duplicate()
+	scene.profile.apply({"kills":60,"wave":6,"fire":327,"tokens":32,"Extra Padding":5,"Stale Crust":2})
+	ui._activate("grimoire")
+	await _frame("grimoire",13)
+	ui._activate("records")
+	await _frame("records",5)
+	ui._activate("counter")
+	await _frame("counter",9)
+	scene.profile.totals = saved_totals
+	ui._open("menu",0)
+	await process_frame
+	await process_frame
 	_press(KEY_ENTER)
 	await _frame("roster",12)
 	var crew = scene.preview.crew
@@ -424,6 +561,9 @@ func _scene_check():
 	escape.pressed = true
 	scene._input(escape)
 	await _frame("pause",10)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,94),"Chili Blast")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,216),"Triple Fried")
+	await _hover_icon(Vector2(0,-330),"")
 	_press(KEY_DOWN)
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
@@ -448,8 +588,12 @@ func _scene_check():
 	await _frame("pause",11)
 	_click_action("hand_page")
 	await _frame("pause",6)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,94),"Mustard Monsoon")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(118,94),"")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(21,370),"All Beef")
 	_click_action("hand_page")
 	await _frame("pause",11)
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,150),"")
 	assert(scene.paused and scene.resume_countdown==0.0)
 	ui._activate("shop_aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
@@ -465,6 +609,17 @@ func _scene_check():
 	await _frame("pause",10) # Melee shows a plain label instead of a button.
 	_pad(JOY_BUTTON_B)
 	await _frame("playing",0)
+	# Capture both run summaries over the park without awarding progression.
+	assert(scene.debug_run)
+	build.held.resize(6)
+	scene._finish("defeat")
+	await _frame("defeat",3)
+	assert(ui.board.actions[0].action=="again")
+	await _hover_icon(Vector2(-93,-107),"Chili Blast")
+	await _hover_icon(Vector2(-109,112),"All Beef")
+	scene._finish("victory")
+	await _frame("victory",3)
+	assert(ui.board.actions[0].action=="endless")
 	scene.leave()
 	await _frame("menu",7)
 	await ui.audio.finish_playback()

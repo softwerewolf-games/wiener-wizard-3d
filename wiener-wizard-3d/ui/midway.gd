@@ -3,6 +3,7 @@ extends "res://ui/ink.gd"
 const PLUM := Color("210f26")
 const MUSTARD := Color("ffca39")
 const CREAM := Color("fff3cb")
+const OFF_WHITE := Color("fbf8f3")
 const RED := Color("a62937")
 # Immediate-mode components. Coordinates are in the board's logical pixels.
 # No session, input or gameplay dependencies.
@@ -13,11 +14,11 @@ const TRACK := Color("483352")
 var sign_font := SystemFont.new()
 
 func scheme(dark:bool):
-	background = Color("30203d") if dark else Color("f5d99e")
-	paper = PLUM if dark else CREAM
+	background = Color("30203d") if dark else Color("f0e9df")
+	paper = PLUM if dark else OFF_WHITE
 	ink = CREAM if dark else PLUM
-	muted = Color("ceb2cc") if dark else Color("66445a")
-	edge = Color("704662") if dark else Color("c18b65")
+	muted = Color("ceb2cc") if dark else Color("524c60")
+	edge = Color("704662") if dark else Color("a69c8f")
 	accent = MUSTARD if dark else RED
 	teal = accent
 
@@ -76,11 +77,14 @@ func spell_tile(r:Rect2,icons:Array,rank:String,mastered:bool):
 	centered(rank,badge.get_center().x,badge.get_center().y,int(d*0.32),MUSTARD,badge.size.x)
 
 const PORTRAITS = preload("res://ui/dogs.png")
+const PORTRAIT_COLUMNS := 5
+var portrait_tile := Vector2(15,17) * (PORTRAITS.get_width() / (15.0 * PORTRAIT_COLUMNS))
 
 func portrait(x:float,y:float,height:float,index:int,unlocked:=true):
-	var dims := Vector2(120,136)*height/136
+	var dims := portrait_tile * (height / portrait_tile.y)
+	var cell := Vector2(index%PORTRAIT_COLUMNS, floori(float(index)/PORTRAIT_COLUMNS))
 	var tint := Color.WHITE if unlocked else Color.BLACK
-	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(index%5*120,floori(index/5.0)*136,120,136),tint)
+	draw_texture_rect_region(PORTRAITS,Rect2(Vector2(x,y)-dims/2,dims),Rect2(cell*portrait_tile,portrait_tile),tint)
 
 func progress_plate(at:Vector2,level:int,kills:int,xp_ratio:float):
 	plate(Rect2(at,Vector2(198,78)))

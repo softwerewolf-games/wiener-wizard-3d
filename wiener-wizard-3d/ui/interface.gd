@@ -49,7 +49,6 @@ func setup(owner_game):
 	address.placeholder_text = "XXXX-XXXX-XXXXX"
 	address.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	address.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
-	address.add_theme_color_override("font_placeholder_color",Color("897c92"))
 	address.add_theme_font_override("font",board.BODY)
 	address.add_theme_font_size_override("font_size",23)
 	address.text_submitted.connect(func(_value): _activate("connect"))
@@ -101,6 +100,7 @@ func _sync():
 
 func _apply_scheme():
 	board.scheme(dark)
+	address.add_theme_color_override("font_placeholder_color",Color("897c92") if dark else board.muted)
 	address.add_theme_color_override("font_color",board.ink)
 	address.add_theme_color_override("caret_color",board.ink)
 
@@ -118,6 +118,7 @@ func _open(next: String, initial := 0):
 	elif page in ["roster","lobby"] and game.get("preview"):
 		game.preview.show_crew(game.profile.hero)
 	page = next
+	board.hover_point = Vector2.INF
 	board.layout_overlay()
 	pressed = -1
 	focus = initial
@@ -318,6 +319,21 @@ func _roster_step(direction:int,vertical:bool):
 	elif vertical: _highlight(heat if direction<0 else 0)
 	else: _highlight(start+1 if focus==start else start)
 
+func _collection_row(direction:int):
+	# Choose the nearest column on the next row, including short final pages.
+	var from:Vector2 = board.actions[focus].rect.get_center()
+	var best := INF
+	var target := focus
+	for i in board.actions.size():
+		var delta:Vector2 = board.actions[i].rect.get_center()-from
+		if delta.y==0: continue
+		var distance := fposmod(delta.y*direction,board.size.y)
+		var score:float = distance+absf(delta.x)/board.size.x
+		if score<best:
+			best = score
+			target = i
+	_highlight(target)
+
 func _step(direction: int,vertical: bool):
 	if board.actions.is_empty(): return
 	if page=="debug":
@@ -325,6 +341,9 @@ func _step(direction: int,vertical: bool):
 		return
 	if page=="roster":
 		_roster_step(direction,vertical)
+		return
+	if vertical and page in ["grimoire","counter","records"]:
+		_collection_row(direction)
 		return
 	if keypad:
 		if vertical:
@@ -352,6 +371,11 @@ func _input(event):
 	elif event is InputEventKey or event is InputEventMouseButton:
 		pad = false
 	if page=="playing": return
+	if page in ["pause","defeat","victory"]:
+		if event is InputEventMouseMotion:
+			board.hover_point = event.position
+		elif pad:
+			board.hover_point = Vector2.INF
 	if page=="upgrade" and choice_lock > 0.0:
 		# Ignore combat inputs held as the level-up menu appears.
 		if event is InputEventMouseMotion:
@@ -403,6 +427,10 @@ func _input(event):
 		else: return
 	elif page=="debug" and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		loadout.turn(self,-1 if key==KEY_PAGEUP else 1)
+	elif page in ["grimoire","counter","records"] and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		_activate("prev" if key==KEY_PAGEUP else "next")
+	elif page in ["grimoire","counter","records"] and key==KEY_TAB:
+		_step(1,false)
 	elif board.actions.is_empty(): return
 	elif page=="upgrade":
 		# Never let combat WASD/Space keys accidentally pick a level-up card.
