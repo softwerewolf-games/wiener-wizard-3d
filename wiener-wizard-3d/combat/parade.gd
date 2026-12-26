@@ -163,7 +163,7 @@ func draw_frame(dt:float):
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
 
-# Enemies cross walls in one step. Show them scrambling up or dropping down.
+# Smooth sudden drops and large corrections between snapshots.
 func _climb(e,dt:float) -> float:
 	var y:float = e.pos.y
 	if climbs.has(e.id):
