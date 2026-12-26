@@ -88,6 +88,34 @@ func _check_icon(id: String, side := 128):
 	# The old text placeholders filled the entire square.
 	assert(icon.detect_alpha() != Image.ALPHA_NONE and icon.get_used_rect().has_area(), path)
 
+func _check_audio():
+	var a = ui.audio
+	var A = UI.Arcade
+	assert(a.voices.size()==5 and a.voices.dash.stream.streams_count==2 and a.voices.cast.stream.streams_count==3)
+	# A layer of another length would drift out of time.
+	assert(a.band.stream.stream_count==4)
+	for part in A.LAYERS: assert(part.loop and is_equal_approx(part.get_length(),A.LAYERS[0].get_length()))
+	var all:int = A.CARNIVAL|A.BASS|A.DRUMS|A.GUITAR
+	assert(a.layers(false,3,200,true,0.1)==A.CARNIVAL)
+	assert(a.layers(true,3,0,false,0.1)==A.CARNIVAL|A.BASS)
+	assert(a.layers(true,3,0,true,0.1)==all)
+	assert(a.layers(true,3,A.CROWD_IN-1,false,A.OPENING)==all-A.GUITAR)
+	assert(a.layers(true,3,A.CROWD_IN,false,0.1)==all)
+	assert(a.layers(true,3,A.CROWD_OUT,false,0.1)==all)
+	assert(a.layers(true,3,A.CROWD_OUT-1,false,0.1)==all-A.GUITAR)
+	assert(a.layers(true,4,0,false,0.1)==A.CARNIVAL|A.BASS)
+	a.blend(all,10.0)
+	assert(a.gains==[1.0,1.0,1.0,1.0] and a.band.stream.get_sync_stream_volume(3)==0.0)
+	a.blend(A.CARNIVAL,A.FADE/2)
+	assert(a.gains[0]==1.0 and is_equal_approx(a.gains[3],0.5))
+	a.set_levels(1.0,1.0)
+	for i in 4: ui._activate("music")
+	assert(a.music==0.0 and a.band.volume_db<=-80.0 and a.effects==1.0 and A.label(a.music)=="Off")
+	ui._activate("music")
+	ui._activate("effects")
+	assert(a.music==1.0 and a.effects==0.75)
+	a.set_levels(1.0,1.0)
+
 func _check_display():
 	var D = UI.Display
 	assert(D.scale_for(D.NATIVE,2160)==1.0)
@@ -155,8 +183,9 @@ func _exercise():
 	ui.setup(self)
 	await _frame("menu",7)
 	ui._activate("settings")
-	await _frame("settings",7)
+	await _frame("settings",9)
 	_check_display()
+	_check_audio()
 	ui._activate("roster")
 	await _frame("roster",12)
 	assert(ui.board.actions[4].action=="entry4")
@@ -320,10 +349,8 @@ func _exercise():
 	_mouse(resume_point,true)
 	_mouse(resume_point,false)
 	assert(not paused)
-	for cue in ui.audio.NOTES:
+	for cue in ["jump","dash","pickup","cast","boss","select","no such cue"]:
 		ui.play_sound(cue)
-	assert(ui.audio.voices.is_empty())
-	assert(ui.audio.get_child_count() == 0)
 	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
 	await ui.audio.finish_playback()
 	for voice in ui.audio.voices.values():

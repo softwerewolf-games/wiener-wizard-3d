@@ -1,73 +1,116 @@
 extends Node
 
-const SFX_ENABLED := false
-
-# Each note sweeps from the first frequency to the second in the given milliseconds.
-const NOTES = {
-	"move": [[520,710,52]],
-	"select": [[660,790,55],[988,1100,90]],
-	"jump": [[290,740,155]],
-	"dash": [[640,96,175]],
-	"hit": [[175,58,165]],
-	"cast": [[820,185,115]],
-	"combo": [[392,510,72],[659,740,70],[988,1050,145]],
-	"upgrade": [[440,440,90],[554,554,90],[659,659,90],[880,880,210]],
-	"pickup": [[890,1350,69]],
-	"down": [[392,330,155],[262,220,155],[165,65,320]],
-	"boss": [[98,125,260],[98,125,260],[73,60,410]],
-	"revive": [[392,494,98],[587,740,100],[784,988,250]],
-	"victory": [[523,523,145],[659,659,145],[784,784,145],[1047,1047,335]]
+# Recorded cues and the layered park music. Cues without a recording stay silent.
+# Takes rotate and shift pitch, so frequent cues do not sound like a machine.
+# pitch is the widest shift as a ratio. gap is the shortest time between plays in ms.
+const CUES := {
+	"jump": {"takes":[preload("res://ui/audio/jump_1.wav")],"db":-6.0,"pitch":1.08,"gap":50},
+	"dash": {"takes":[preload("res://ui/audio/dash_1.wav"),preload("res://ui/audio/dash_2.wav")],"db":-5.0,"pitch":1.08,"gap":50},
+	"pickup": {"takes":[preload("res://ui/audio/pickup_1.wav"),preload("res://ui/audio/pickup_2.wav")],"db":-9.0,"pitch":1.03,"gap":130},
+	"cast": {"takes":[preload("res://ui/audio/cast_1.wav"),preload("res://ui/audio/cast_2.wav"),preload("res://ui/audio/cast_3.wav")],"db":-10.0,"pitch":1.08,"gap":130},
+	"boss": {"takes":[preload("res://ui/audio/boss_1.wav"),preload("res://ui/audio/boss_2.wav")],"db":0.0,"pitch":1.0,"gap":50},
 }
-const RATE = 22050
+# Four parts of one 24-second loop. They are the same length to the sample and always
+# play together. The mix only changes how loud each one is.
+const LAYERS := [preload("res://ui/audio/midnight_carnival.ogg"),preload("res://ui/audio/midnight_bass.ogg"),
+	preload("res://ui/audio/midnight_drums.ogg"),preload("res://ui/audio/midnight_guitar.ogg")]
+enum {CARNIVAL=1,BASS=2,DRUMS=4,GUITAR=8}
+const MUSIC_DB := -11.0
+const FADE := 0.6 # seconds
+const OPENING := 6.0 # seconds without drums as each wave starts
+# Two limits keep the guitars from flickering around one crowd size.
+const CROWD_IN := 90
+const CROWD_OUT := 70
+const LEVELS := [1.0,0.75,0.5,0.25,0.0]
+
 var voices := {}
 var last := {}
+var effects := 1.0
+var music := 1.0
+var band:AudioStreamPlayer
+var gains := [0.0,0.0,0.0,0.0]
+var wave := 0
+var opening := 0.0
+var packed := false
 
 func _ready():
-	if not SFX_ENABLED:
-		return
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 174
-	for cue in NOTES:
-		var stream := AudioStreamWAV.new()
-		stream.format = AudioStreamWAV.FORMAT_16_BITS
-		stream.mix_rate = RATE
-		var samples := PackedByteArray()
-		for note in NOTES[cue]:
-			var count := int(note[2] * RATE / 1000.0)
-			var offset := samples.size()
-			samples.resize(offset + count*2)
-			var phase := 0.0
-			for i in count:
-				var t := float(i)/count
-				phase += TAU * lerpf(note[0],note[1],t)/RATE
-				var sample := sin(phase) + 0.26*sin(phase*2) + 0.14*sin(phase*3)
-				if cue in ["dash","hit","cast"]:
-					var mix := 0.84 if cue == "dash" else 0.35
-					sample = lerpf(sample, noise.randf_range(-1,1), mix)
-				if cue in ["boss","combo","upgrade","victory"]:
-					sample += 0.45*sin(phase*1.5)
-				var gain := minf(1,i/85.0)*pow(1-t,1.35)
-				samples.encode_s16(offset+2*i, int(13500*sample*gain))
-		stream.data = samples
+	for cue in CUES:
+		var spec:Dictionary = CUES[cue]
+		var stream := AudioStreamRandomizer.new()
+		for take in spec.takes: stream.add_stream(-1,take)
+		stream.random_pitch = spec.pitch
 		var voice := AudioStreamPlayer.new()
 		voice.stream = stream
-		voice.volume_db = -10 if cue in ["move","pickup","cast"] else -5
+		voice.max_polyphony = 3
 		add_child(voice)
 		voices[cue] = voice
+	var score := AudioStreamSynchronized.new()
+	score.stream_count = LAYERS.size()
+	for i in LAYERS.size():
+		LAYERS[i].loop = true
+		score.set_sync_stream(i,LAYERS[i])
+		score.set_sync_stream_volume(i,-80.0)
+	band = AudioStreamPlayer.new()
+	band.stream = score
+	add_child(band)
+	set_levels(effects,music)
+	if not _silent(): band.play()
+
+func _silent() -> bool:
+	return DisplayServer.get_name()=="headless"
+
+func set_levels(effects_level:float, music_level:float):
+	effects = effects_level
+	music = music_level
+	for cue in voices: voices[cue].volume_db = CUES[cue].db+_db(effects)
+	band.volume_db = MUSIC_DB+_db(music)
+
+static func _db(level:float) -> float:
+	return maxf(-80.0,linear_to_db(level))
+
+static func next_level(level:float) -> float:
+	return LEVELS[(LEVELS.find(level)+1)%LEVELS.size()]
+
+static func label(level:float) -> String:
+	return "%d%%" % roundi(level*100) if level>0 else "Off"
 
 func play(cue: String):
-	if DisplayServer.get_name()=="headless": return
-	if not voices.has(cue): return
+	if _silent() or effects<=0 or not voices.has(cue): return
 	var now := Time.get_ticks_msec()
-	if now-last.get(cue,-1000) < (130 if cue in ["pickup","cast","combo"] else 50): return
+	if now-last.get(cue,-1000) < CUES[cue].gap: return
 	last[cue] = now
 	voices[cue].play()
 
+# Which layers suit this moment. Menus, pauses and shops keep only the carnival.
+func layers(fighting:bool, now_wave:int, crowd:int, boss:bool, dt:float) -> int:
+	if not fighting: return CARNIVAL
+	if now_wave!=wave:
+		wave = now_wave
+		opening = OPENING
+	opening = maxf(0,opening-dt)
+	packed = crowd>=(CROWD_OUT if packed else CROWD_IN)
+	if boss: return CARNIVAL|BASS|DRUMS|GUITAR
+	if opening>0: return CARNIVAL|BASS
+	return CARNIVAL|BASS|DRUMS|(GUITAR if packed else 0)
+
+func blend(mask:int, dt:float):
+	for i in gains.size():
+		var goal := 1.0 if mask & (1<<i) else 0.0
+		if gains[i]==goal: continue
+		gains[i] = move_toward(gains[i],goal,dt/FADE)
+		band.stream.set_sync_stream_volume(i,_db(gains[i]))
+
+# Call before quitting. The mixer needs a moment of real time to release what was
+# playing, or Godot reports it as leaked.
 func finish_playback():
-	for voice in voices.values():
-		if voice.playing:
-			await voice.finished
+	if _silent(): return
+	_stop()
+	var until := Time.get_ticks_msec()+150
+	while Time.get_ticks_msec()<until: await get_tree().process_frame
+
+func _stop():
+	band.stop()
+	for voice in voices.values(): voice.stop()
 
 func _exit_tree():
-	for voice in voices.values():
-		if is_instance_valid(voice): voice.stop()
+	_stop()

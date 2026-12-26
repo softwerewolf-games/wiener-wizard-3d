@@ -39,6 +39,7 @@ func setup(owner_game):
 	# Only the real game restores and saves display settings.
 	display.setup(get_window(),game==get_tree().current_scene and "--bot" not in OS.get_cmdline_user_args())
 	dark = display.config.get_value("display","dark",false)
+	audio.set_levels(_level("effects"),_level("music"))
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -56,6 +57,10 @@ func setup(owner_game):
 	_resize_board()
 	_sync()
 
+func _level(key:String) -> float:
+	var level:float = display.config.get_value("display",key,1.0)
+	return level if level in Arcade.LEVELS else 1.0
+
 func show_message(message: String):
 	toast = message
 	lifetime = 3.7
@@ -68,8 +73,15 @@ func _process(dt):
 	lifetime = maxf(0,lifetime-dt)
 	choice_lock = maxf(0,choice_lock-dt)
 	_sync()
+	_score(dt)
 	board.t += dt
 	board.queue_redraw()
+
+# Every peer picks its own mix from state it already has.
+func _score(dt:float):
+	var fighting:bool = section=="playing" and game.combat!=null
+	if fighting: audio.blend(audio.layers(true,game.combat.wave,game.combat.enemy_count,game.combat.boss_name!="",dt),dt)
+	else: audio.blend(audio.layers(false,0,0,false,dt),dt)
 
 func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size
@@ -202,6 +214,12 @@ func _activate(action: String):
 		"window": display.cycle_window()
 		"render": display.cycle_render()
 		"vsync": display.set_vsync(not display.vsync())
+		"music":
+			audio.set_levels(audio.effects,Arcade.next_level(audio.music))
+			display.store("music",audio.music)
+		"effects":
+			audio.set_levels(Arcade.next_level(audio.effects),audio.music)
+			display.store("effects",audio.effects)
 		"enable","minimum":
 			var profile = game.profile
 			profile.disabled = 0
@@ -215,7 +233,7 @@ func _activate(action: String):
 			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
 			if page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
-			elif page=="guide": _open("settings" if section=="menu" else section,5 if section=="menu" else 1)
+			elif page=="guide": _open("settings" if section=="menu" else section,7 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
 			else: _open("menu",1)
