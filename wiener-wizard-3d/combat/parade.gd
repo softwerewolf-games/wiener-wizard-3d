@@ -127,6 +127,7 @@ func draw_frame(dt:float):
 		var status := spell_fx.mask(e)
 		crowd.draw_enemy(e,dt,status)
 		_enemy(e)
+		if e.elite: _skull(e)
 		if status or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 		e.pos = at
 	if levels.size()>enemies.size():
@@ -187,6 +188,26 @@ func _enemy(e):
 		for i in 4:
 			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
 			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
+
+# A skull bobs over each elite and always faces the camera. It grows with
+# distance so a pack still reads from across the park.
+const SKULL := 0.62
+const SKULL_NEAR := 14.0
+const SKULL_GROWTH := 2.4
+
+func _skull(e):
+	var size:float = SKULL*sqrt(R.SIZE[e.type])
+	var at:Vector3 = e.pos+Vector3.UP*crowd.crown(e.type)
+	size *= clampf(spell_fx.eye.distance_to(at)/SKULL_NEAR,1.0,SKULL_GROWTH)
+	# Rest the chin above an ice block, which stands taller than the body.
+	at.y += 0.35+size*0.55+0.08*sin(clock*3.0+e.id)
+	if not spell_fx._in_view(at,size): return
+	var away:Vector3 = spell_fx.eye-at
+	# Lean partway to the camera so the face survives a steep view.
+	away.y *= 0.6
+	if Vector2(away.x,away.z).length_squared()<0.01: away = Vector3.BACK
+	var turn := Basis.looking_at(away,Vector3.UP,true)*Basis(Vector3.UP,0.16*sin(clock*2.0+e.id))
+	spell_fx.props.put("skull",at,turn.scaled_local(Vector3.ONE*size))
 
 func _ground_point(point:Vector3) -> Vector3:
 	var world := frame*point

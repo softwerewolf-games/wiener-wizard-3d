@@ -109,7 +109,7 @@ Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage 
 | Objective | Per stage | What it does |
 |---|---|---|
 | High-Striker | up to 10 | Stand close to charge it. Everyone picks one of three better stats. The golden one deals doubled Premium stats. In co-op the pick joins the next level-up |
-| Rush Bell | up to 5 | Calls a tough horde. Clear it to win everyone a rare item |
+| Rush Bell | up to 5 | Calls a tough horde, each marked with a skull. Clear it to win everyone a rare item |
 | Sizzle Press | up to 3 | Costs tickets. Raises each wizard's best spell a tier |
 | Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
 | Double Order | up to 2 | Adds a Cook to this stage's boss fight, and a rare item each for winning |
