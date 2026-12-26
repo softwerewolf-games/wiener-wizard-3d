@@ -369,10 +369,32 @@ func update_sets(p):
 
 # Pick-1-of-3 level-up cards for the continuous run loop:
 # combines Master Fusions, Spell unlocks / +1 Tier upgrades, and chunky stat tomes.
-func level_choices(p) -> Array:
+# Each wizard gets a few level-up rerolls a run. Only their own rerolls raise
+# their price, so nobody can drain the squad's tickets or price out a teammate.
+const REROLL_LIMIT := 5
+const REROLL_STEP := 5
+var level_rerolls := 0
+
+static func level_reroll_cost(used:int,ranks) -> int:
+	return roundi(REROLL_STEP*(used+1)*(1-0.01*ranks[P.REGULARS]))
+
+# What an absent player gets: a better version of a spell they own, else a stat.
+# New spells take a slot and fusions spend ingredients, so leave those alone.
+static func safe_choice(pool:Array) -> int:
+	for i in pool.size():
+		if pool[i].kind=="spell" and pool[i].upgrade: return i
+	for i in pool.size():
+		if pool[i].kind=="stat": return i
+	return 0
+
+# A reroll passes the old cards as avoid. An available fusion stays on offer.
+func level_choices(p,avoid:=[]) -> Array:
 	var result := []
 	var seen_spells := {}
 	var seen_perks := {}
+	for card in avoid:
+		if card.kind=="spell": seen_spells[card.code] = true
+		elif card.kind=="stat": seen_perks[card.key] = true
 	var avail_recipes := recipes()
 	if not avail_recipes.is_empty():
 		var rid:int = avail_recipes[0]
@@ -393,23 +415,35 @@ func level_choices(p) -> Array:
 	# Fill remaining slots (up to 3 total) with chunky stat tomes.
 	while result.size() < 3:
 		var roll = rng.randi_range(0, 99)
-		var rarity = 0 if roll < 45 else (1 if roll < 82 else 2)
-		var pool = POOLS[rarity]
-		var pick = pool[rng.randi_range(0, pool.size() - 1)]
-		if seen_perks.has(pick[0]): continue
-		seen_perks[pick[0]] = true
-		var perk = PERKS[pick[0]]
-		# Slightly chunkier stat rolls since runs have ~15-20 level-ups instead of 40.
-		var amt:int = maxi(pick[1], roundi(pick[1] * 1.4))
-		result.append({
-			"kind": "stat",
-			"key": pick[0],
-			"amount": amt,
-			"rarity": rarity,
-			"title": "+" + str(amt) + perk[2] + perk[0],
-			"description": perk[1],
-		})
+		var card := _stat_card(0 if roll < 45 else (1 if roll < 82 else 2), 1.4, seen_perks)
+		if not card.is_empty(): result.append(card)
 	return result
+
+# A charged shrine deals three stats, never Standard. A golden one doubles up.
+func boon_choices(golden:bool,avoid:=[]) -> Array:
+	var seen := {}
+	for card in avoid: seen[card.key] = true
+	var result := []
+	while result.size() < 3:
+		var card := _stat_card(2 if golden or rng.randi_range(0,99)<30 else 1, 2.0 if golden else 1.4, seen)
+		if not card.is_empty(): result.append(card)
+	return result
+
+func _stat_card(rarity:int,boost:float,seen:Dictionary) -> Dictionary:
+	var pool = POOLS[rarity]
+	var pick = pool[rng.randi_range(0, pool.size() - 1)]
+	if seen.has(pick[0]): return {}
+	seen[pick[0]] = true
+	var perk = PERKS[pick[0]]
+	var amt:int = maxi(pick[1], roundi(pick[1] * boost))
+	return {
+		"kind": "stat",
+		"key": pick[0],
+		"amount": amt,
+		"rarity": rarity,
+		"title": "+" + str(amt) + perk[2] + perk[0],
+		"description": perk[1],
+	}
 
 func _roll_spell_card(p, seen_spells:Dictionary) -> Dictionary:
 	var depth := schools(held)

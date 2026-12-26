@@ -14,7 +14,8 @@ var market := {}
 var me := 1
 var host := true
 var steam := {"active":false, "code":"02G0-0000-00001"}
-var lobby_count := 3
+var party := {}
+func refresh_seat(): pass
 var endless := false
 var elapsed := 126.6
 var duration := 1200.0
@@ -23,11 +24,16 @@ var kind := "solo"
 var ui
 var seen := 0
 var chosen := -1
+var traded := ""
+var level_picks := {}
 var pictures := "--pictures" in OS.get_cmdline_user_args()
 
 func slot(id): return id-1
 func can_debug_loadout(): return false
 func need(level,_actor): return 6+level*2
+func rerolls_left(): return 5
+func reroll_price(): return 5
+func trade(action,_index:=-1): traded = action
 func choose(index):
 	chosen = index
 	choices = []
@@ -305,7 +311,17 @@ func _exercise():
 	ui.choice_lock = 0.0
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
-	await _frame("upgrade",3)
+	await _frame("upgrade",4)
+	_press(KEY_DOWN)
+	assert(ui.board.actions[ui.focus].action=="reroll")
+	_press(KEY_ENTER)
+	assert(traded=="reroll" and ui.focus==0 and chosen==-1)
+	traded = ""
+	_pad(JOY_BUTTON_Y)
+	assert(traded=="reroll" and chosen==-1)
+	traded = ""
+	_press(KEY_R)
+	assert(traded=="reroll" and chosen==-1)
 	var mid_card:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
 	_mouse(mid_card,true)
 	assert(ui.pressed==1)
@@ -336,10 +352,33 @@ func _exercise():
 	ui._activate("quit")
 	await _frame("quit",2)
 	steam.active = true
+	kind = "host"
+	for i in 3: party[i+1] = {"slot":i,"name":["Wyatt","A very long name wow","Player 3"][i],"hero":i,"ready":i==1}
 	mode = "lobby"
-	await _frame("lobby",4)
+	await _frame("lobby",5)
+	ui._activate("wizard")
+	await _frame("roster",12)
+	_press(KEY_ESCAPE)
+	await _frame("lobby",5)
+	_press(KEY_ESCAPE)
+	assert(mode=="lobby" and ui.board.actions[ui.focus].action=="leave")
+	mode = "playing"
+	paused = true
+	await _frame("pause",7)
+	paused = false
+	for ending in ["defeat","victory"]:
+		mode = ending
+		await _frame(ending,3)
 	host = false
+	me = 2
+	mode = "lobby"
+	await _frame("lobby",5)
+	steam.active = false
 	await _frame("lobby",3)
+	steam.active = true
+	mode = "defeat"
+	await _frame("defeat",2)
+	me = 1
 	mode = "playing"
 	paused = true
 	await _frame("pause",6)
@@ -395,7 +434,7 @@ func _scene_check():
 	_mouse(start,false)
 	await _frame("playing",0)
 	scene.award(12)
-	await _frame("upgrade",3)
+	await _frame("upgrade",4)
 	ui.choice_lock = 0.0
 	_press(KEY_1)
 	await _frame("playing",0)

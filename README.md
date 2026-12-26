@@ -38,9 +38,12 @@ Use `--dest artifacts/ship-preview` to exercise the workflow locally, or set `WW
 
 Use the same build on all devices. Unzip the entire package so the Steam libraries stay with the game.
 
-1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam lobby**.
+1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam party**.
 2. Use **Copy code** to share the 13-character code with up to three friends. They select **Co-op → Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
-3. Choose **Start run** when everyone is ready. Friends can join mid-run if a seat is open. The pause menu shows the code again. A new lobby gets a new code.
+3. On the party screen each wizard stands on one of four circles, with their name and whether they are ready. Use **Change wizard** to switch. The host chooses **Start run**, or **Start anyway** if someone is not ready.
+4. After a win or a loss the host chooses **Back to party**. Everyone returns to the same room, with the same code, for another run. The host can also do this from the pause menu to abandon a run.
+
+Friends can join at any time if a seat is open. The pause menu shows the code again. The party ends when the host leaves, and a new one gets a new code.
 
 This development build uses Steam test App ID 480. For playtests, have everyone launch Wiener Wizard first and use the code. See [Steam setup and testing](steam/README.md) for the native build and invite limitations.
 
@@ -83,15 +86,35 @@ Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pag
 
 ## First run
 
-Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. At the wave break, choose one of four stat upgrades for each level earned with **1–4**, a click, or the D-pad and A. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. Each level pauses the run while everyone picks one of three cards with **1–3**, a click, or the D-pad and A. Press **R** or **Y** to reroll your cards. Each wizard has five rerolls a run, costing 5, 10, 15, 20 and 25 of the squad's shared tickets. If the 20 second timer runs out you get an upgrade to a spell you own, or a stat. Play resumes after a one second countdown, and nobody can be hurt for a second after that. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
 
 Grunts arrive in groups with reinforcements farther out. Each group shares a limited number of XP drops. The first grunts you kill in the group drop XP, including reinforcements. Every kill counts toward unlocks. Lifesteal rolls when an enemy drops XP.
 
 The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
-Follow the **Loot** marker to hunt three gold chests. Each grants a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
+Follow the **Loot** marker to find chests. Every chest costs shared tickets, starting at 12 and rising by half with each one the squad opens (12, 18, 27, 41 and so on, up to 692 for the eleventh). Press **E** or stand on it for a moment to open it. Teal Prize Chests give everyone an item. The three gold chests each grant a unique power to the whole squad for the rest of the run, and rare items once you own that power.
 
-The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, and orange dots mark Sizzle Presses. A plus marks a downed teammate.
+### Stages and objectives
+
+A run has three stages, each in a new fairground. Find the **Last Call Bell** and ring it whenever you feel ready. Beat the boss and a gate opens in its place. Stay and loot, or take the gate and bring the whole squad with you. Levels, spells, items, powers, tickets and prices carry over. Clear stage three to win, then play on in overtime.
+
+| Stage clock | Event |
+|---|---|
+| 3:00 and 8:00 | Bill crashes the party. He drops tickets and rare items |
+| 4:00 and 7:00 | A 30 second swarm |
+| 10:00 | Last Call. Enemies pour in and toughen quickly until you leave |
+
+Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage in stages one to three. XP and tickets are worth 1×, 2× and 3×. Stage one ends with The Cook, stage two with a Cook and Bill, stage three with two Cooks.
+
+| Objective | Per stage | What it does |
+|---|---|---|
+| High-Striker | up to 10 | Stand close to charge it. Everyone picks one of three better stats. The golden one deals doubled Premium stats. In co-op the pick joins the next level-up |
+| Rush Bell | up to 5 | Calls a tough horde. Clear it to win everyone a rare item |
+| Sizzle Press | up to 3 | Costs tickets. Raises each wizard's best spell a tier |
+| Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
+| Double Order | up to 2 | Adds a Cook to this stage's boss fight, and a rare item each for winning |
+
+The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, orange dots mark Sizzle Presses, pink dots mark Ghost Peppers and cream dots mark Double Orders. A plus marks a downed teammate.
 
 When any living wizard gets within 42 metres of the **Last Call Bell**, everyone sees a skull and their own distance to the bell. When the bell is off the map, a gold pointer on the rim shows which way to go. Wizards who join later see it too. When The Cook arrives, follow the boss marker instead.
 

@@ -30,6 +30,7 @@ var choice_lock := 0.0
 func arm_choice_lock():
 	choice_lock = 0.45
 	pressed = -1
+	if page=="upgrade": board.layout_overlay()
 
 func setup(owner_game):
 	game = owner_game
@@ -99,7 +100,7 @@ func _sync():
 		elif not game.choices.is_empty() or game.get("waiting_level") == true: state = "upgrade"
 	if section == state: return
 	# Command-line hosts skip the host screen. Avoid network queries on pause.
-	if state=="playing" and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
+	if state in ["playing","lobby"] and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
 		lan = _local_address()
 	section = state
 	_apply_scheme()
@@ -121,7 +122,9 @@ func _open(next: String, initial := 0):
 	if next=="pause" and page!="pause": hand_page = 0
 	if next=="roster":
 		_preview_wizard(initial)
-	elif page=="roster" and game.get("preview"):
+	elif next=="lobby" and game.get("preview"):
+		game.preview.show_party(game.party,game.colors)
+	elif page in ["roster","lobby"] and game.get("preview"):
 		game.preview.show_crew(game.profile.hero)
 	page = next
 	board.layout_overlay()
@@ -178,6 +181,7 @@ func _activate(action: String):
 			_preview_wizard(index)
 			if not profile.valid(index,profile.earned_mask()): return
 			profile.hero = index
+			if section=="lobby": game.refresh_seat()
 			_highlight(profile.HEROES.size()+profile.heat)
 		elif page=="grimoire":
 			var bit = 1 << index
@@ -231,7 +235,8 @@ func _activate(action: String):
 		"coop","host","join","guide","quit","host_password": _open(action)
 		"back":
 			var home = {"roster":0,"coop":2,"grimoire":3,"records":3,"counter":4,"settings":5,"quit":6}
-			if page in home: _open("menu",home[page])
+			if section=="lobby": _open("lobby",1)
+			elif page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
 			elif page=="guide": _open("settings" if section=="menu" else section,7 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
@@ -240,7 +245,10 @@ func _activate(action: String):
 		"exit": get_tree().quit()
 		"steam": game.steam.begin(true,"",host_password)
 		"start": game.start_run("host")
-		"launch": game.launch_lobby()
+		"launch": game.launch_party()
+		"ready": game.set_ready(not game.party[game.me].ready)
+		"wizard": _open("roster",game.profile.hero)
+		"party": game.return_to_party()
 		"copy":
 			DisplayServer.clipboard_set(game.steam.code)
 			game.toast("Join code copied")
@@ -265,15 +273,14 @@ func _activate(action: String):
 			else:
 				game.toast("Enter a Steam code or a LAN address.")
 		"resume": game.resume()
+		"reroll":
+			game.trade("reroll",0)
+			focus = 0
 		"leave": game.leave()
 		"endless": game.continue_endless()
 		"again":
-			var kind: String = game.kind
-			var steam_host:bool = game.steam.active
-			var password:String = game.steam.password
 			game.leave()
-			if steam_host: game.steam.begin(true,"",password)
-			else: game.start_run(kind)
+			game.start_run("solo")
 		"delete": address.text = address.text.left(-1)
 		_:
 			if action.begins_with("shop_"):
@@ -393,7 +400,7 @@ func _input(event):
 		if not event.pressed: return
 		key = {JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,
 			JOY_BUTTON_LEFT_SHOULDER:KEY_PAGEUP,JOY_BUTTON_RIGHT_SHOULDER:KEY_PAGEDOWN,
-			JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,
+			JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_Y:KEY_R,
 			JOY_BUTTON_START:KEY_ESCAPE}.get(event.button_index,KEY_NONE)
 	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y]:
 		if event.axis==JOY_AXIS_LEFT_X: key = KEY_LEFT if event.axis_value<0 else KEY_RIGHT
@@ -401,7 +408,12 @@ func _input(event):
 	else: return
 	if key==KEY_ESCAPE:
 		if page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
-		elif page in ["connecting","lobby"]: _activate("leave")
+		elif page=="connecting": _activate("leave")
+		elif page=="lobby":
+			# One stray press must not break up the party.
+			var last:int = board.actions.size()-1
+			if focus==last: _activate("leave")
+			else: _highlight(last)
 		elif page=="pause": _activate("resume")
 		else: return
 	elif page=="debug" and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
@@ -409,8 +421,12 @@ func _input(event):
 	elif board.actions.is_empty(): return
 	elif page=="upgrade":
 		# Never let combat WASD/Space keys accidentally pick a level-up card.
-		if key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
-			_step(-1 if key in [KEY_UP,KEY_LEFT] else 1, key in [KEY_UP,KEY_DOWN])
+		if key in [KEY_LEFT,KEY_RIGHT]:
+			_step(-1 if key==KEY_LEFT else 1,false)
+		elif key==KEY_DOWN: _highlight(board.actions.size()-1)
+		elif key==KEY_UP:
+			if board.actions[focus].action=="reroll": _highlight(0)
+		elif key==KEY_R and board.actions[-1].action=="reroll": _activate("reroll")
 		elif key in [KEY_ENTER,KEY_KP_ENTER] and focus<board.actions.size():
 			_activate(board.actions[focus].action)
 		elif key>=KEY_1 and key<KEY_1+game.choices.size():

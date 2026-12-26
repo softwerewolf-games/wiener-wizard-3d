@@ -2,6 +2,107 @@ extends SceneTree
 
 var errors := 0
 
+# Take the gate twice. Powers and prices carry over, the park does not.
+# Anything the warm-up misses freezes the game the first time it is drawn.
+func _warm_shaders(game):
+	var warmup = load("res://combat/fx/warmup.gd").new()
+	game.add_child(warmup)
+	await warmup.run()
+	var ready:Array = warmup.kept.filter(func(mat): return mat is ShaderMaterial).map(func(mat): return mat.shader.resource_path)
+	for folder in ["res://combat/fx/","res://combat/crowd/"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".gdshader"): check(ready.has(folder+file),"warms "+file)
+	check(warmup.kept.any(func(mat): return mat is StandardMaterial3D and mat.vertex_color_use_as_albedo) and game.mode=="menu","warms built-in materials and starts nothing")
+	await process_frame
+	check(warmup.get_child_count()==0,"warm-up clears away")
+	warmup.free()
+
+func _ride_stages(game,bell_idx:int):
+	var p = game.players[1]
+	var kit := [p.build.held.duplicate(),p.build.loot.size(),game.prizes.chests_opened,game.prizes.collected]
+	for stage in [2,3]:
+		game.map_seed = 4711 # Real runs deal a fresh layout. The bot seed does not.
+		var layout:int = game.park.current_seed
+		game.elapsed += 60.0
+		p.hp = 0.0
+		check(game.prizes.interact_station(1,bell_idx) and not game.prizes.interact_station(1,bell_idx),"gate leaves once")
+		for i in 4: game.prizes.step(1.0, {})
+		check(game.combat.stage==stage and game.park.current_seed!=layout and game.prizes.nodes.size()==game.park.grounds.stations.size(),"stage %d rebuilds the park"%stage)
+		check(game.prizes.used_mask==0 and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
+		check(p.hp>0 and p.position.length()<8 and p.velocity==Vector3.ZERO,"the squad lands on the plaza on its feet")
+		check(p.build.held==kit[0] and game.prizes.chests_opened==kit[2] and game.prizes.collected==kit[3],"builds, powers and prices carry over")
+		game.pending_levels = 0
+		game.pending_boons.clear()
+		game.offers.clear()
+		game.choices = []
+		game.level_pause = false
+		game.resume_countdown = 0.0
+		var st_list:Array = game.park.grounds.stations
+		bell_idx = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_BOSS_BELL)
+		if stage==2:
+			var gold:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_RELIC)
+			game.squad_tickets = 5000
+			var before:int = p.build.loot.size()
+			check(game.prizes.interact_station(1,gold) and p.build.loot.size()==before+1,"gold chests give rare items once the power is owned")
+			kit[2] = game.prizes.chests_opened
+		check(game.prizes.interact_station(1,bell_idx),"stage %d bell"%stage)
+		game.prizes.step(3.1, {})
+		check(game.combat.finals_alive(),"stage %d bosses arrive"%stage)
+		for foe in game.combat.enemies.values():
+			if foe.final: game.combat._die(foe)
+
+# Rerolls, the timeout pick and what teammates see while they wait.
+func _level_offers(game):
+	var p = game.players[1]
+	var kit = p.build
+	var saved := [kit.held.duplicate(),kit.stats.duplicate(),p.power,p.haste,p.speed_mult,p.max_hp,p.hp]
+	game._begin_level_up()
+	var first:Array = game.choices.duplicate()
+	game.squad_tickets = 4
+	game.trade("reroll")
+	check(game.choices==first and game.squad_tickets==4 and game.rerolls_left()==5,"reroll refused without enough tickets")
+	game.squad_tickets = 100
+	game.level_timer = 1.0
+	var spent := []
+	for i in 5:
+		var before:Array = game.choices.duplicate()
+		spent.append(game.reroll_price())
+		game.trade("reroll")
+		check(not game.choices.any(func(card): return before.any(func(old): return old.title==card.title)),"reroll %d deals new cards"%(i+1))
+	check(spent==[5,10,15,20,25] and game.squad_tickets==25,"each reroll costs 5 more tickets")
+	check(game.level_timer>=8.0,"reroll leaves time to read")
+	first = game.choices.duplicate()
+	game.squad_tickets = 100
+	game.trade("reroll")
+	check(game.choices==first and game.squad_tickets==100 and game.rerolls_left()==0,"five rerolls a run")
+	game.choose(0)
+	game._begin_level_up()
+	check(game.rerolls_left()==0,"reroll limit carries across level-ups")
+	game.choose(0)
+	var spell := {"kind":"spell","upgrade":false}
+	var better := {"kind":"spell","upgrade":true}
+	var stat := {"kind":"stat"}
+	var fusion := {"kind":"fusion"}
+	check(game.Build.safe_choice([fusion,spell,stat])==2 and game.Build.safe_choice([spell,better,stat])==1,"timeout avoids new spells and fusions")
+	game._begin_level_up()
+	game.offers[1] = [{"kind":"spell","code":game.Book.SNOWBALL,"tier":1,"upgrade":false,"title":"New"},
+		{"kind":"stat","key":"Regen","amount":1,"title":"Stat"}]
+	var size:int = kit.held.size()
+	game.level_timer = 0.0
+	game.resume_countdown = 0.0
+	game._physics_process(0.0)
+	check(not game.level_pause and kit.held.size()==size and game.level_picks[1]=="Stat","timeout takes the stat card")
+	kit.held = saved[0]
+	kit.stats = saved[1]
+	p.power = saved[2]
+	p.haste = saved[3]
+	p.speed_mult = saved[4]
+	p.max_hp = saved[5]
+	p.hp = saved[6]
+	game.squad_tickets = 12
+	game.resume_countdown = 0.0
+	game.invulnerable.clear()
+
 func _initialize():
 	call_deferred("_check_run")
 
@@ -76,6 +177,12 @@ func _check_run():
 	game.choose(0)
 	check(not game.level_pause and game.choices.is_empty(),"picking 1 of 3 resumes play")
 	check(p.velocity.distance_to(Vector3(18.0, 9.5, -12.0)) < 0.5,"momentum preserved when returning from level-up")
+	# Play eases back in: a short countdown, then a moment without damage.
+	check(is_equal_approx(game.resume_countdown,1.0),"level-up ends in a 1s countdown")
+	game.resume_countdown = 0.0
+	check(not game.hurt(1,5) and p.hp==p.max_hp,"wizards are safe as play resumes")
+	game.invulnerable.clear()
+	_level_offers(game)
 	# Team-wide pause + 3s countdown preserves momentum and allows aimed toggle.
 	p.build.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,1),Vector2i(3,1),Vector2i(4,1),Vector2i(5,1)]
 	game.request_pause(true)
@@ -119,10 +226,19 @@ func _check_run():
 	game.prizes.bell_discovered = false
 	game.prizes.apply_state(snapshot[4])
 	check(game.prizes.bell_discovered,"full snapshot restores squad bell discovery")
-	# 1. Relic chests (3 hilltop powers shared).
+	# 1. Relic chests (3 hilltop powers shared, each bought at the common chest price).
+	game.squad_tickets = 11
+	p.position = game.prizes.boxes[0].position
+	for _t in 60: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.collected==0 and game.squad_tickets==11,"gold chest stays shut without enough tickets")
+	check(not game.prizes.nearby_prompt(p.position).affordable,"gold chest shows its price")
+	game.squad_tickets = 57
+	for _t in 45: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.collected==1 and game.squad_tickets==45,"standing on an affordable gold chest buys it")
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
-		game.prizes.step(1.0/60.0, {})
+		game.prizes.step(1.0/60.0, {1:{"interact":true}})
+	check(game.squad_tickets==0 and game.prizes.chest_cost()==41,"each gold chest costs half as much again as the last")
 	check(game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three relic chest powers shared")
 	# 2. Shared Prize Chest (costs shared Tickets, gives EVERYONE an item).
 	game.squad_tickets = 100
@@ -143,25 +259,59 @@ func _check_run():
 	var before_p_loot:int = p.build.loot.size()
 	var before_m_loot:int = mate.build.loot.size()
 	check(game.prizes.interact_station(1, chest_idx),"prize chest opened")
+	check(game.squad_tickets==59 and game.prizes.chest_cost()==61,"prize and gold chests share one rising price")
+	check(not game.prizes.interact_station(1, chest_idx) and game.squad_tickets==59,"opened chest cannot be bought twice")
 	check(p.build.loot.size()==before_p_loot+1 and mate.build.loot.size()==before_m_loot+1,"shared prize chest gives everyone an item")
 	# 3. High-Striker Shrine (free charge for squad buff).
 	p.position = st_list[shrine_idx].pos
 	mate.position = st_list[shrine_idx].pos
-	for _t in 100:
+	for _t in 130:
 		game.prizes.step(1.0/60.0, {})
-	check(game.prizes.is_used(shrine_idx),"high-striker shrine charged and granted buff")
+	check(game.prizes.is_used(shrine_idx) and not game.level_pause and game.pending_boons==[true],"a co-op boon waits for the next level-up")
+	var squad:Array = game.order
+	game.order = [1] # The stand-in has no connection to send cards to.
+	game.pending_levels = 1
+	game._next_offer()
+	check(game.offer_kind=="level","level comes first")
+	for id in game.order: game._act(id,"pick",0,game.revisions[id])
+	check(game.offer_kind=="golden" and game.level_pause and game.choices.size()==3 and game.choices.all(func(card): return card.kind=="stat" and card.rarity==2),"golden boon offers three premium stats")
+	for id in game.order: game._act(id,"pick",0,game.revisions[id])
+	check(not game.level_pause and game.pending_boons.is_empty(),"boon taken")
+	game.order = squad
+	game.resume_countdown = 0.0
+	game.invulnerable.clear()
 	# 4. Rush Bell (spawns elites + grants rare shared items).
 	var mobs_before:int = game.combat.enemies.size()
 	check(game.prizes.interact_station(1, rush_idx),"rush bell rung")
 	check(game.combat.enemies.size() > mobs_before and game.combat.rush_bonus >= 30.0,"rush bell spawns elite horde and bumps rush")
+	var unpaid:int = p.build.loot.size()
+	for _t in 10: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.trials[rush_idx]==[11,11] and p.build.loot.size()==unpaid,"no prize before the horde falls")
+	check("11 Hungries left" in game.prizes.nearby_prompt(Vector3.UP*500).text,"horde progress on the HUD")
+	for foe in game.combat.enemies.values():
+		if foe.get("trial",-1)==rush_idx: game.combat._die(foe)
+	for _t in 10: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.trials.is_empty() and p.build.loot.size()==unpaid+1,"clearing the horde pays everyone")
+	# Risk stations.
+	var pepper_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_PEPPER)
+	var order_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_ORDER)
+	check(game.prizes.interact_station(1,pepper_idx) and game.combat.spice==1,"ghost pepper raises the heat")
+	game.squad_tickets = 100
+	game.ticket_change = 0.0
+	game.level_pause = true # Hold the level-up screen.
+	for _t in 10: game.award(1)
+	game.level_pause = false
+	game.pending_levels = 0
+	check(game.squad_tickets==111,"ten pickups pay eleven tickets with one pepper")
+	check(game.prizes.interact_station(1,order_idx) and game.prizes.orders==1,"double order placed")
 	# 5. Sizzle Press (bumps spell tier).
 	mate.build.held = [Vector2i(game.Book.STONE_SHOT, 1)]
 	check(game.prizes.interact_station(1, press_idx),"sizzle press activated")
 	check(mate.build.held[0].y == 2,"sizzle press upgrades spell tier")
-	# Mid-run Bill spawn at 5:30 and rare reward on kill.
-	game.elapsed = game.combat.BILL_TIME + 1.0
+	# Mid-run Bill spawn at 3:00 and rare reward on kill.
+	game.elapsed = game.combat.BILL_TIMES[0] + 1.0
 	game.combat._direct()
-	check(game.combat.boss_id >= 0 and game.combat.boss_name == "Bill the Grillmaster","Bill crashes fairground at 5:30")
+	check(game.combat.boss_id >= 0 and game.combat.boss_name == "Bill the Grillmaster","Bill crashes fairground at 3:00")
 	var tickets_before_bill:int = game.squad_tickets
 	game.combat._die(game.combat.enemies[game.combat.boss_id])
 	check(game.squad_tickets >= tickets_before_bill + 15,"defeating Bill rewards squad")
@@ -171,7 +321,8 @@ func _check_run():
 	check(game.prizes.boss_countdown > 2.5,"last call bell starts 3s arrival countdown")
 	game.prizes.step(3.1, {})
 	var boss = game.combat.boss_id
-	check(boss >= 0 and game.combat.boss_name == "The Cook","Last Call Bell summons The Cook")
+	check(game.prizes.nearby_prompt(game.park.grounds.stations[bell_idx].pos).is_empty(),"no summon prompt during the fight")
+	check(boss >= 0 and game.combat.boss_name == "The Cook  ×2","Last Call Bell summons The Cook")
 	check(game.combat.enemies[boss].full > 4000.0,"The Cook keeps high HP floor even when summoned early")
 	game.combat.dash_fire(p.position,1)
 	check(game.combat.fields.values().back().radius>0,"burning dash field")
@@ -192,8 +343,14 @@ func _check_run():
 	game._credit()
 	check(game.profile.totals.get("stone_shot")==stone+1 and game.profile.records.Frank.kills==before+1,"lethal spell credited once")
 	check(game.order==[1] and game.players.size()==1,"departing player removed")
+	check(not game.prizes.interact_station(1,order_idx),"double order closes once the kitchen arrives")
 	game.combat._die(game.combat.enemies[boss])
-	check(game.mode=="victory","defeating The Cook wins the run")
+	check(game.mode=="playing" and not game.prizes.gate_open,"the second Cook still stands")
+	var hoard:int = p.build.loot.size()
+	game.combat._die(game.combat.enemies[game.combat.boss_id])
+	check(game.mode=="playing" and game.prizes.gate_open and p.build.loot.size()==hoard+2,"stage boss opens the gate and pays per Cook")
+	_ride_stages(game,bell_idx)
+	check(game.mode=="victory" and game.combat.stage==3,"clearing stage three wins the run")
 	game.continue_endless()
 	check(game.endless and game.mode=="playing","victory into endless overtime")
 	game.invulnerable.clear()
@@ -202,11 +359,13 @@ func _check_run():
 	game._revives(0.1)
 	check(game.mode=="defeat","last player down ends run")
 	game.leave()
+	await _warm_shaders(game)
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame
 	check(not game.prizes.bell_discovered,"new run hides the bell")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
+	check(game.combat.stage==1 and game.combat.spice==0 and game.prizes.chests_opened==0,"new run starts at stage one")
 	_crowd_contact(game)
 	game.leave()
 	_surrounded(game,false)
@@ -266,6 +425,7 @@ func _debug_loadout(game):
 	p.hp = 2
 	assert(game.debug_loadout(true,7,-1) and p.hp>0)
 	game._progress({"kills":500})
+	game.combat.stage = 3
 	game.win()
 	game._credit()
 	check(game.profile.totals==totals and game.profile.records==records and game.profile.payout==0,"debug edits stop permanent progression and payouts")

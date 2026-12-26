@@ -17,6 +17,8 @@ const SPAWN_LIMIT := RADIUS-2.0
 const MOB_LIMIT := RADIUS-1.0
 const SHOT_LIMIT := RADIUS+4.0
 const PLAZA := 32.0
+const TRACK := [Vector3(-62,30,98),Vector3(-22,42,132),Vector3(36,33,140),Vector3(88,42,132),
+	Vector3(112,28,100),Vector3(82,34,82),Vector3(40,29,96),Vector3(0,37,84),Vector3(-36,28,78)]
 const RING := 224.0
 const RING_HALF := 9.0
 const KICK_LENGTH := 18.0
@@ -160,6 +162,8 @@ enum {
 	STATION_RUSH_BELL,
 	STATION_SIZZLE_PRESS,
 	STATION_BOSS_BELL,
+	STATION_PEPPER,
+	STATION_ORDER,
 }
 var map_seed := 0
 var stands:Array[Dictionary] = []
@@ -366,7 +370,7 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	var boss_pos:Vector3 = stand_frames[boss_stand] * boss_local
 	_add_station(STATION_BOSS_BELL, boss_pos, stand_frames[boss_stand].basis.get_euler().y, 0)
 
-	# 3. Prize Chests (8): elevated wing/terrace spots off the ride line + open midway/ring clearings.
+	# 3. Prize Chests (8, more below): elevated wing/terrace spots off the ride line + open midway/ring clearings.
 	var elevated_chests := [
 		[BIG_TOP, Vector3(-56, 0, -24)],
 		[BIG_WHEEL, Vector3(52, 0, -22)],
@@ -379,9 +383,9 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 		if _station_spot_valid(pos, true):
 			_add_station(STATION_CHEST, pos, stand_frames[entry[0]].basis.get_euler().y, chest_count)
 			chest_count += 1
-	_scatter_ground_stations(STATION_CHEST, maxi(4, 8 - chest_count), 50.0, 212.0, rng)
+	_scatter_ground_stations(STATION_CHEST, maxi(4, 8 - chest_count), 50.0, 212.0, rng, chest_count)
 
-	# 4. High-Striker Shrines (6): elevated terrace spots + open ground.
+	# 4. High-Striker Shrines (6, the first golden, more below): elevated terrace spots + open ground.
 	var elevated_shrines := [
 		[BIG_TOP, Vector3(56, 0, -24)],
 		[BIG_WHEEL, Vector3(-52, 0, -22)],
@@ -392,16 +396,46 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 		if _station_spot_valid(pos, true):
 			_add_station(STATION_SHRINE, pos, stand_frames[entry[0]].basis.get_euler().y, shrine_count)
 			shrine_count += 1
-	_scatter_ground_stations(STATION_SHRINE, maxi(4, 6 - shrine_count), 48.0, 200.0, rng)
+	_scatter_ground_stations(STATION_SHRINE, maxi(4, 6 - shrine_count), 48.0, 200.0, rng, shrine_count)
 
-	# 5. Rush Bells (3 risk shrines) in open combat areas.
+	# 5. Rush Bells: clear the horde to earn the prize.
 	_scatter_ground_stations(STATION_RUSH_BELL, 3, 46.0, 175.0, rng)
 
 	# 6. Sizzle Presses (3 spell tier-up stations) at accessible midway hubs.
 	_scatter_ground_stations(STATION_SIZZLE_PRESS, 3, 42.0, 155.0, rng)
 
-func _scatter_ground_stations(kind:int, count:int, min_r:float, max_r:float, rng:RandomNumberGenerator):
-	var placed := 0
+	# 7. Enough extras to keep a whole stage busy. Haystacks and trestles are placed
+	# without regard to these, so these keep clear of them instead: changing how
+	# many there are never moves anything a slide can hit.
+	var line := track()
+	var baked := line.get_baked_length()
+	var under := PackedVector2Array()
+	for i in int(baked/4.0):
+		var at := line.sample_baked(i*4.0)
+		under.append(Vector2(at.x,at.z))
+	_scatter_ground_stations(STATION_CHEST, 6, 50.0, 212.0, rng, 8, under)
+	_scatter_ground_stations(STATION_SHRINE, 4, 48.0, 200.0, rng, 6, under)
+	_scatter_ground_stations(STATION_RUSH_BELL, 2, 46.0, 175.0, rng, 3, under)
+	# Ghost Peppers and Double Orders: take on more danger for more loot.
+	_scatter_ground_stations(STATION_PEPPER, 4, 46.0, 205.0, rng, 0, under)
+	_scatter_ground_stations(STATION_ORDER, 2, 60.0, 200.0, rng, 0, under)
+
+# The roller coaster's rail. It follows its stand round when the park turns.
+func track() -> Curve3D:
+	var turn:Transform3D = stand_transform(COASTER)*stand(COASTER).affine_inverse()
+	var points := []
+	for pt in TRACK:
+		var at:Vector3 = turn*Vector3(pt.x,0,pt.z)
+		points.append(Vector3(at.x,pt.y,at.z))
+	var out := Curve3D.new()
+	var count := points.size()
+	for i in count+1:
+		var tangent:Vector3 = (points[(i+1)%count]-points[(i+count-1)%count])/6.0
+		out.add_point(points[i%count],-tangent,tangent)
+	return out
+
+func _scatter_ground_stations(kind:int, count:int, min_r:float, max_r:float, rng:RandomNumberGenerator, first := 0, under = null):
+	var placed := first
 	var sector := TAU / maxi(1, count)
 	var offset := rng.randf_range(0.0, TAU)
 	for slot in count:
@@ -409,8 +443,9 @@ func _scatter_ground_stations(kind:int, count:int, min_r:float, max_r:float, rng
 			var a := offset + slot * sector + rng.randf_range(-sector * 0.42, sector * 0.42)
 			var r := rng.randf_range(min_r, max_r)
 			var p := Vector3(sin(a)*r, 0, cos(a)*r)
-			if _station_spot_valid(p, false):
+			if _station_spot_valid(p, false) and (under == null or not Array(under).any(func(at): return at.distance_to(Vector2(p.x,p.z)) < 8.0)):
 				_add_station(kind, p, atan2(-p.x, -p.z), placed)
+				stations[-1].extra = under != null
 				placed += 1
 				break
 
@@ -422,6 +457,7 @@ func _add_station(kind:int, pos:Vector3, yaw:float, meta:int):
 		"pos": flat,
 		"yaw": yaw,
 		"meta": meta,
+		"extra": false, # see _place_stations
 	})
 
 func _station_spot_valid(p:Vector3, allow_elevated:bool) -> bool:
@@ -552,11 +588,15 @@ func validate() -> Dictionary:
 		issues.append("expected 1 boss bell")
 	if counts.get(STATION_RELIC, 0) != 3:
 		issues.append("expected 3 relic chests")
-	if counts.get(STATION_CHEST, 0) < 6:
+	if stations.size() > 62: # prizes.gd keeps one bit for each.
+		issues.append("too many stations: %d" % stations.size())
+	if counts.get(STATION_CHEST, 0) < 10:
 		issues.append("too few prize chests: %d" % counts.get(STATION_CHEST, 0))
-	if counts.get(STATION_SHRINE, 0) < 4:
+	if counts.get(STATION_SHRINE, 0) < 7:
 		issues.append("too few shrines: %d" % counts.get(STATION_SHRINE, 0))
-	if counts.get(STATION_RUSH_BELL, 0) < 2:
+	if counts.get(STATION_PEPPER, 0) < 2 or counts.get(STATION_ORDER, 0) < 1:
+		issues.append("too few risk stations")
+	if counts.get(STATION_RUSH_BELL, 0) < 3:
 		issues.append("too few rush bells: %d" % counts.get(STATION_RUSH_BELL, 0))
 	if counts.get(STATION_SIZZLE_PRESS, 0) < 2:
 		issues.append("too few sizzle presses: %d" % counts.get(STATION_SIZZLE_PRESS, 0))

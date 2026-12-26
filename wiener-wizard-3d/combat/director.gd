@@ -47,14 +47,32 @@ var rewarded_kills := 0
 var boss_name := ""
 var boss_ratio := 0.0
 const Build = preload("res://combat/build.gd")
-const RUN_DURATION := 720.0 # 12-minute run until Last Call swarm
-const BILL_TIME := 330.0 # Bill crashes the fairground at 5:30
+# Each stage runs on its own clock. Enemies keep growing on the run clock.
+const STAGES := 3
+const STAGE_DURATION := 600.0 # Then Last Call, which gets worse until you leave.
+const BILL_TIMES := [180.0,480.0]
+const SWARMS := [240.0,420.0]
+const SWARM_LENGTH := 30.0
+const OVERTIME := 2.0 # Extra seconds of enemy growth per second of Last Call.
+const STAGE_HP := [1.0,1.5,2.25]
+const STAGE_DAMAGE := [1.0,1.25,1.5]
+const STAGE_VALUE := [1,2,3] # XP and tickets per pickup.
+const SPICE_HP := 0.08
+const SPICE_DAMAGE := 0.04
+const SPICE_SPAWNS := 0.05
+const SPICE_TICKETS := 0.1
+const COOK_TITLES := ["The Cook","The Head Chef","The Last Cook"]
+const TRIAL_HP := 1.5
 const COOK_TIME_FLOOR := 660.0 # Minimum scaling floor for The Cook so early summons stay hard
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
 var last_call := false
-var next_bill_time := BILL_TIME
+var next_bill_time:float = BILL_TIMES[0]
+var stage := 1
+var stage_start := 0.0
+var spice := 0 # Ghost Peppers eaten this run.
+var swarm := false
 var automatic := {}
 var enemies := {}
 var shots := {}
@@ -226,8 +244,36 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
 	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
+func stage_time() -> float:
+	return game.elapsed - stage_start
+
 func effective_time() -> float:
-	return game.elapsed + rush_bonus
+	var late := maxf(0.0,stage_time()-STAGE_DURATION)*OVERTIME if last_call else 0.0
+	return game.elapsed + rush_bonus + late
+
+func swarming() -> bool:
+	return SWARMS.any(func(at): return stage_time()>=at and stage_time()<at+SWARM_LENGTH)
+
+func threat() -> float:
+	return STAGE_DAMAGE[stage-1]*(1+SPICE_DAMAGE*spice)
+
+func stage_value() -> int:
+	return STAGE_VALUE[stage-1]
+
+func enter_stage(number:int,time:float):
+	stage = number
+	stage_start = time
+	for group in [enemies,shots,fields,drops,cells]: group.clear()
+	ground.reset()
+	fusion.reactions.clear()
+	boss_id = -1
+	boss_name = ""
+	boss_ratio = 0.0
+	enemy_count = 0
+	last_call = false
+	swarm = false
+	next_bill_time = BILL_TIMES[0]
+	next_spawn = time+2.0
 
 func rush_tier() -> int:
 	return maxi(1, 1 + int(effective_time() / 36.0))
@@ -236,46 +282,78 @@ func summon(type:=Rules.COOK):
 	if enemies.has(boss_id): return
 	_spawn_boss(type,_spawn_point(step,18))
 
-func summon_at(type:int, near:Vector3):
-	if enemies.has(boss_id): return
-	var offset := Vector3.FORWARD.rotated(Vector3.UP, rng.randf_range(0.0, TAU)) * 12.0
-	var pos := _flat(near + offset).limit_length(Grounds.SPAWN_LIMIT)
-	_spawn_boss(type, pos)
+# Later stages field more bosses, and each Double Order adds a Cook.
+func summon_finals(near:Vector3,extra:=0):
+	var types:Array = [[Rules.COOK],[Rules.COOK,Rules.BILL],[Rules.COOK,Rules.COOK]][stage-1].duplicate()
+	for i in extra: types.append(Rules.COOK)
+	var turn := rng.randf_range(0.0,TAU)
+	for i in types.size():
+		var offset := Vector3.FORWARD.rotated(Vector3.UP,turn+TAU*i/types.size())*12.0
+		_spawn_boss(types[i],_flat(near+offset).limit_length(Grounds.SPAWN_LIMIT),true)
+	_lead_boss()
 
-func trigger_rush_horde(pos:Vector3):
+func finals_alive() -> bool:
+	return enemies.values().any(func(e): return e.final)
+
+# The health bar follows one boss at a time, and a final boss before Bill.
+func _lead_boss():
+	var bosses = enemies.values().filter(func(e): return e.has("title"))
+	if bosses.is_empty():
+		boss_id = -1
+		boss_name = ""
+		boss_ratio = 0.0
+		return
+	var lead = bosses[0]
+	for boss in bosses:
+		if boss.final and not lead.final: lead = boss
+	boss_id = lead.id
+	boss_name = lead.title+("  ×%d"%bosses.size() if bosses.size()>1 else "")
+
+func trial_left(index:int) -> int:
+	return enemies.values().reduce(func(count,e): return count+int(e.get("trial",-1)==index),0)
+
+func trigger_rush_horde(pos:Vector3,trial:=-1):
 	rush_bonus += 30.0
 	var types := [Rules.BRUTE, Rules.BRUTE, Rules.CHARGER, Rules.CHARGER, Rules.CHARGER, Rules.SPITTER, Rules.SPITTER, Rules.GRUNT, Rules.GRUNT, Rules.GRUNT, Rules.GRUNT]
 	for i in types.size():
 		if enemies.size() >= MAX_MOBS - 2: break
 		var angle := TAU * i / types.size() + rng.randf_range(-0.15, 0.15)
 		var at := _flat(pos + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(9.0, 15.0)).limit_length(Grounds.SPAWN_LIMIT)
-		_spawn(types[i], at)
+		var e := _spawn(types[i], at)
+		if trial<0: continue
+		e.trial = trial
+		e.hp *= TRIAL_HP
+		e.full = e.hp
 
-func _spawn_boss(type:int,pos:Vector3):
+func _spawn_boss(type:int,pos:Vector3,final:=type==Rules.COOK):
 	var boss = _spawn(type,pos)
-	boss.final = type==Rules.COOK
+	boss.final = final
+	boss.title = COOK_TITLES[stage-1] if type==Rules.COOK else "Bill the Grillmaster"
 	boss_id = boss.id
-	boss_name = "The Cook" if boss.final else "Bill the Grillmaster"
-	events.append(["boss",boss_name+"!"])
+	_lead_boss()
+	events.append(["boss",boss.title+"!"])
 	round_number += 1
 
 func _direct():
 	if wave > 0:
 		wave = maxi(wave, rush_tier())
-		wave_ticks = maxi(0, roundi((RUN_DURATION - game.elapsed) * 60.0))
-		if not last_call and game.elapsed >= RUN_DURATION:
+		wave_ticks = maxi(0, roundi((STAGE_DURATION - stage_time()) * 60.0))
+		if not last_call and stage_time() >= STAGE_DURATION:
 			last_call = true
 			if game.has_method("_announce"):
-				game._announce("LAST CALL! The crowd surges — ring the Last Call Bell!")
-		if game.has_method("on_bill_defeated") and game.elapsed >= next_bill_time and not enemies.has(boss_id):
-			next_bill_time += 300.0
+				game._announce("LAST CALL! It only gets worse. Beat the boss and move on!")
+		if game.has_method("on_bill_defeated") and stage_time() >= next_bill_time and not enemies.has(boss_id):
+			next_bill_time = BILL_TIMES[1] if next_bill_time<BILL_TIMES[1] else next_bill_time+300.0
 			summon(Rules.BILL)
+		var rising := swarming()
+		if rising and not swarm and game.has_method("_announce"): game._announce("Swarm! Here they all come!")
+		swarm = rising
 	if game.elapsed < next_spawn: return
 	# A fast wizard can leave an entire capped wave several hills behind.
 	# Free distant slots only on spawn beats. Preserve bosses, ongoing
 	# damage and any pursuer still close to a living teammate.
 	for e in enemies.values():
-		if e.type>=Rules.BILL or e.burn>0 or e.toxic>0: continue
+		if e.type>=Rules.BILL or e.burn>0 or e.toxic>0 or e.has("trial"): continue
 		var nearest = _nearest(e.pos)
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
 			enemies.erase(e.id)
@@ -283,7 +361,7 @@ func _direct():
 	var pack = 2+mini(stage,20)*4/5
 	var packs = (25+11*mini(stage,20)+pack/2)/pack
 	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
-	var call_mult := 0.55 if last_call else 1.0
+	var call_mult := (0.55 if last_call or swarm else 1.0)/(1+SPICE_SPAWNS*spice)
 	var interval = maxi(12, floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
 	next_spawn = game.elapsed+interval/60.0
 	# All grunts on this beat share the original pack's drops, in kill order.
@@ -315,6 +393,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
 		hp *= 1.35 + 0.12 * h
 	if type>=Rules.BILL: hp *= 1+0.62*(game.players.size()-1)
+	hp *= STAGE_HP[stage-1]*(1+SPICE_HP*spice)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
@@ -1081,7 +1160,7 @@ func _die(e):
 	# A body that drops while shocked discharges into whatever it lands in.
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
 	fields.erase(e.mark)
-	var boss = e.id==boss_id
+	var boss = e.type>=Rules.BILL and e.has("title")
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type],Vector3.ZERO,Book.NECROMANCY if eaten else -1)
 	if e.has("rewards"):
 		if e.rewards.remaining==0: return
@@ -1094,10 +1173,9 @@ func _die(e):
 	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
 		record("boss")
-		boss_name = ""
-		boss_ratio = 0
-		boss_id = -1
-		if e.final and not game.endless: game.win()
+		_lead_boss()
+		if e.final:
+			if not game.endless and not finals_alive(): game.win()
 		elif not e.final and game.has_method("on_bill_defeated"): game.on_bill_defeated(e.pos)
 
 # Leave a third of the ground budget free for spells.

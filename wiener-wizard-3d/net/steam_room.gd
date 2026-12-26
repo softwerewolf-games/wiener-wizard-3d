@@ -60,10 +60,7 @@ func _attach():
 	peer.failed.connect(_failed.bind(peer),CONNECT_DEFERRED)
 	game.multiplayer.multiplayer_peer = peer
 	if game.host:
-		game._begin()
-		game._spawn(1,0)
-		game.mode = "lobby"
-		game._refresh_mouse()
+		game.open_party()
 
 func _request_password(retry:bool):
 	game.mode = "password"
@@ -93,12 +90,14 @@ func update():
 	var request := Code.from_args(api.take_request().split(" ",false))
 	if request and request!=code:
 		if game.mode=="menu": begin(false,request)
-		else: game.toast("Leave the current run to join another host.")
-	var seats:int = game.lobby_count if game.mode=="lobby" else game.players.size()
-	var presence := code if active and game.mode in ["playing","lobby"] and seats<4 else ""
+		else: game.toast("Leave this party to join another host.")
+	var presence := code if active and game.party.size() in [1,2,3] else ""
 	if presence!=published:
 		api.publish(presence)
 		published = presence
+
+func player_name() -> String:
+	return api.user_name() if active and api.has_method("user_name") else ""
 
 func invite():
 	if active and code and not api.invite(code):
