@@ -59,8 +59,9 @@ func _frame(state, buttons):
 	await process_frame
 	await process_frame
 	assert(ui.page==state)
-	assert(ui.board.paper==(UI.Board.PLUM if ui.dark else Color("f7f8fa")))
+	assert(ui.board.paper==(UI.Board.PLUM if ui.dark else Color("fbf8f3")))
 	if not ui.dark:
+		assert(ui.board.background==Color("f0e9df") and ui.board.edge==Color("a69c8f"))
 		var light := Color(ui.board.paper).srgb_to_linear().get_luminance()
 		for label in [ui.board.ink,ui.board.muted,ui.board.accent]:
 			assert((light+0.05)/(Color(label).srgb_to_linear().get_luminance()+0.05)>=4.5)

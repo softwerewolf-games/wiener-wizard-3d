@@ -3,7 +3,7 @@ extends "res://ui/ink.gd"
 const PLUM := Color("210f26")
 const MUSTARD := Color("ffca39")
 const CREAM := Color("fff3cb")
-const OFF_WHITE := Color("f7f8fa")
+const OFF_WHITE := Color("fbf8f3")
 const RED := Color("a62937")
 # Immediate-mode components. Coordinates are in the board's logical pixels.
 # No session, input or gameplay dependencies.
@@ -14,11 +14,11 @@ const TRACK := Color("483352")
 var sign_font := SystemFont.new()
 
 func scheme(dark:bool):
-	background = Color("30203d") if dark else Color("e4e7ee")
+	background = Color("30203d") if dark else Color("f0e9df")
 	paper = PLUM if dark else OFF_WHITE
 	ink = CREAM if dark else PLUM
 	muted = Color("ceb2cc") if dark else Color("524c60")
-	edge = Color("704662") if dark else Color("9994a2")
+	edge = Color("704662") if dark else Color("a69c8f")
 	accent = MUSTARD if dark else RED
 	teal = accent
 
