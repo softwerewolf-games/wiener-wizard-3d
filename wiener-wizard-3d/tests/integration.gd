@@ -3,6 +3,20 @@ extends SceneTree
 var errors := 0
 
 # Take the gate twice. Powers and prices carry over, the park does not.
+# Anything the warm-up misses freezes the game the first time it is drawn.
+func _warm_shaders(game):
+	var warmup = load("res://combat/fx/warmup.gd").new()
+	game.add_child(warmup)
+	await warmup.run()
+	var ready:Array = warmup.kept.filter(func(mat): return mat is ShaderMaterial).map(func(mat): return mat.shader.resource_path)
+	for folder in ["res://combat/fx/","res://combat/crowd/"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".gdshader"): check(ready.has(folder+file),"warms "+file)
+	check(warmup.kept.any(func(mat): return mat is StandardMaterial3D and mat.vertex_color_use_as_albedo) and game.mode=="menu","warms built-in materials and starts nothing")
+	await process_frame
+	check(warmup.get_child_count()==0,"warm-up clears away")
+	warmup.free()
+
 func _ride_stages(game,bell_idx:int):
 	var p = game.players[1]
 	var kit := [p.build.held.duplicate(),p.build.loot.size(),game.prizes.chests_opened,game.prizes.collected]
@@ -345,6 +359,7 @@ func _check_run():
 	game._revives(0.1)
 	check(game.mode=="defeat","last player down ends run")
 	game.leave()
+	await _warm_shaders(game)
 	game.start_run("solo")
 	await physics_frame
 	await physics_frame

@@ -104,6 +104,12 @@ func _ready():
 		if option in ["--solo","--host","--join"]:
 			start_run(option.substr(2))
 			break
+	if get_tree().current_scene==self and DisplayServer.get_name()!="headless": _warm_up()
+
+func _warm_up():
+	var warmup := preload("res://combat/fx/warmup.gd").new()
+	add_child(warmup) # Stays, because it keeps the compiled shaders alive.
+	warmup.run()
 
 func _process(_dt):
 	steam.update()
