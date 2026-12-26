@@ -28,8 +28,9 @@ void vertex() {
 	float inner = smoothstep(0.0,REACH,depth);
 	// Between swells the flames sink and leave the coals showing.
 	float blaze = smoothstep(0.12,0.75,swell(foot.xz) + 0.35*(luck-0.5));
-	float h = (0.34 + (0.22 + (0.55+0.5*luck)*inner)*blaze)*level;
-	float w = (0.95 + (0.75+0.5*inner)*blaze)*level;
+	float h = (0.34 + (0.2 + (0.35+0.4*luck)*inner)*blaze)*level;
+	// Wider than tall, so neighbours merge into one front.
+	float w = (1.55 + (0.55+0.4*inner)*blaze)*level;
 	vec2 corner = UV - 0.5;
 	VERTEX = foot + vec3(0.0,h*0.42,0.0) + INV_VIEW_MATRIX[0].xyz*corner.x*w - INV_VIEW_MATRIX[1].xyz*corner.y*h;
 	look = vec2(FLAME + floor(fract(clock*(0.95+0.3*luck) + luck*5.0)*FRAMES), 0.58 + 0.13*blaze*inner);

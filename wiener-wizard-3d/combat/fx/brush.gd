@@ -13,6 +13,7 @@ const DETAIL_SQ := 32.0*32.0
 const FLAT := Basis(Vector3.RIGHT,-PI/2)
 var batch
 var fragments
+var hearth # Fire on the ground.
 var plates # Set up by spell_fx. Decides what each spell looks like.
 var view := Basis.IDENTITY
 var eye := Vector3.ZERO
@@ -51,8 +52,6 @@ func _link(mask:int, hue:int, a:Vector3, b:Vector3, width:float, t:float, opacit
 func arc(b,t:float):
 	# Damage endpoints are inside a victim. Put the glint on the near face.
 	var face:Vector3 = b.target+b.target.direction_to(eye)*1.04
-	if b.radius>=0.99:
-		_link(BOLT,R.SHOCK,b.target+Vector3.UP*6.0,face,3.9,t*0.72,1-t*t)
 	_stamp(GLOW,R.SHOCK,face,3.2,3.2,0,0.5*(1-t*t),0.85)
 	_stamp(BURST,R.SHOCK,face,2.1,2.1,t,0.54*(1-t),0.8)
 	# It lands as a splat of mustard with a glint on it.
@@ -132,6 +131,8 @@ func impact(b):
 func _chili(b,age:float,size:float):
 	var base:Vector3 = b.ground
 	var hit:Vector3 = b.pos
+	# Flames along the floor belong to the hearth. An ignited pool has its own.
+	if age==0 and b.kind=="blast": hearth.flare(base+Vector3.DOWN*0.11,2.3*size,b.slope*FLAT.inverse(),0.75)
 	if age<1.04:
 		_floor(WISPS,R.FIRE,base,5.4*size,0,0.94,b.slope,0.84,age*age)
 	# Back to front within the batch. Smoke must never hide the core.
@@ -143,12 +144,6 @@ func _chili(b,age:float,size:float):
 			_stamp(SMOKE,Kit.ASH,at,width,width,a,0.89,0.84,0.5*i)
 	if age<0.86:
 		_stamp(BLAST,R.FIRE,hit+Vector3.UP*(0.48+age)*size,5.8*size,4.9*size,age/0.86,1,0.78)
-	for i in 9:
-		var u := age/(1.09+0.32*sin(i*12.3))
-		if u>=1: continue
-		var offset := Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*(0.48+i*0.18)*(1.0-pow(1.0-u,5))*size
-		var h := (1.05+1.41*absf(sin(i*1.2)))*sin(PI*pow(u,0.65))*size
-		_stamp(FLAME,R.FIRE,base+offset+Vector3.UP*h*0.42,h*0.97,h,fposmod(clock*1.3+i*0.21,1),1,0.80,-offset.dot(view.x)*0.17,u*u*0.68)
 
 func _jets(b,age:float,size:float):
 	for i in 8:

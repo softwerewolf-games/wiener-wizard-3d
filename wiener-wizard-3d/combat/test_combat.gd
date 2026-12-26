@@ -1470,6 +1470,14 @@ func _test_hearth():
 	_check(hearth.tongues.size()==pool.size() and hearth.tongues.values().all(func(t): return t.dies<hearth.NEVER),"flames die down instead of vanishing")
 	combat.parade.draw_frame(1.0)
 	_check(hearth.tongues.is_empty() and hearth.smoking.is_empty() and hearth.multimesh.visible_instance_count==0,"spent fire leaves no flames")
+	# Chili Blast lights the floor through the same bed, for a moment.
+	combat._impact(R.FIRE,Vector3.UP,1,1)
+	combat.effect(combat.events)
+	combat.events.clear()
+	for i in 2: combat.parade.draw_frame(DT)
+	_check(hearth.tongues.size()>8,"a blast lights the floor")
+	for i in 80: combat.parade.draw_frame(DT)
+	_check(hearth.tongues.is_empty() and hearth.beds.is_empty() and hearth.flares.is_empty(),"a blast burns out on bare ground")
 	# Fires that catch and die in turn hand their places on.
 	for i in 300:
 		var f = combat.ground._drop(R.INFERNO,Vector3((i%7)*3,0,0),1.95,1,30)
