@@ -9,11 +9,13 @@ extends CharacterBody3D
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 9.0
-const DASH_SPEED := 22.0
-const SLIDE_ENTRY := 1.32 # Also the most momentum a dash can grant.
+const DASH_SPEED := 26.0
+const DASH_CARRY := 1.6 # Multiple of run speed retained from the burst.
+const SLIDE_ENTRY := 1.32
 const BODY_RADIUS := 0.44
 const BODY_HEIGHT := 1.95
 const SLIDE_SPEED_LIMIT := 62.0
+const BREAKTHROUGH_SPEED := 32.0 # Horizontal m/s needed to push through a crowd.
 const SLIDE_DRAG := 0.85
 const SLIDE_DOWNHILL := 1.75 # share of gravity a slope adds to a slide
 const SLIDE_UPHILL := 0.9 # and takes from it, so hills pay back more than they cost
@@ -74,6 +76,8 @@ var preview := false
 var camera: Camera3D
 var _probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 1.0
+var _pull := 0.0
+var speed_lines := 0.0
 var _view_yaw := 0.0
 var _slope_pitch := 0.0
 var _lean := Vector3.UP
@@ -282,7 +286,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 		dash_cooldown = DASH_COOLDOWN
 		_dash_time = 0.155
 		var direction := wish.normalized() if wish else Vector3.FORWARD.rotated(Vector3.UP, yaw)
-		_dash_carry = maxf(flat.length(), run * SLIDE_ENTRY)
+		_dash_carry = maxf(flat.length(), run * DASH_CARRY)
 		flat = direction * maxf(_dash_carry, DASH_SPEED + run - SPEED)
 		if not grounded:
 			velocity.y = maxf(velocity.y, 1.0)
@@ -419,7 +423,10 @@ func wand_tip() -> Vector3:
 	return global_position + Vector3.UP * 1.3 + aim * 0.55
 
 func _camera_step(delta: float, speed: float, at: Vector3) -> void:
-	var pull := smoothstep(16, 52, speed)
+	# Ease speed changes before the wall probe so an impact still retracts instantly.
+	var ease := 1.0 - exp(-7 * delta)
+	_pull = lerpf(_pull, smoothstep(SPEED, 52, speed), ease)
+	speed_lines = lerpf(speed_lines, smoothstep(BREAKTHROUGH_SPEED, 52, speed), ease)
 	var target := 0.0
 	if sliding and is_on_floor():
 		var forward := Vector3.FORWARD.rotated(Vector3.UP, _view_yaw)
@@ -429,7 +436,7 @@ func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 	_slope_pitch = lerpf(_slope_pitch, target, 1.0 - exp(-5 * delta))
 	var view := _view_basis()
 	var pivot := at + Vector3.UP * 1.32
-	var offset := view * Vector3(1.05, 1.22 + 1.3 * pull, 5.85 + 1.8 * pull)
+	var offset := view * Vector3(1.05, 1.22 + 1.3 * _pull, 5.85 + 2.7 * _pull)
 	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
 	_probe.motion = offset
 	var hit := get_world_3d().direct_space_state.cast_motion(_probe)
@@ -438,7 +445,7 @@ func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 	_boom = minf(safe, _boom + delta * 3.5)
 	camera.global_transform = Transform3D(view, pivot + offset * _boom)
 	var kick := clampf((speed - 10) * 0.51, 0, 10)
-	camera.fov = lerpf(camera.fov, 68 + kick + 6 * pull, 1.0 - exp(-9 * delta))
+	camera.fov = lerpf(camera.fov, 68 + kick + 6 * _pull, 1.0 - exp(-9 * delta))
 	# Keep the reticle clear in tight quarters. Use separate thresholds
 	# for entering and leaving the close view to avoid flicker at edges.
 	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)

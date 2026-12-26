@@ -326,7 +326,7 @@ func _index_enemies(mobs:Array):
 
 # Both host movement and client prediction use the same upright bodies.
 # Clip the step against the near edge of each body before moving against
-# terrain. A glancing hit keeps the tangent, even at full slide speed.
+# terrain. Only the host applies the shove to enemies.
 func clip_motion(pos:Vector3,flat:Vector3,dt:float) -> Vector3:
 	if enemies.is_empty(): return flat
 	var travel := flat.length()*dt
@@ -355,6 +355,15 @@ func clip_motion(pos:Vector3,flat:Vector3,dt:float) -> Vector3:
 		if distance>contact:
 			var closest := away + flat*minf(dt,-away.dot(flat)/flat.length_squared())
 			if closest.length_squared()>=contact*contact: continue
+		if e.type<Rules.BILL and flat.length_squared()>=Player.BREAKTHROUGH_SPEED*Player.BREAKTHROUGH_SPEED:
+			if game.host and closing<0:
+				# Part the crowd to either side of the path. Split exact head-ons by ID.
+				var side := Vector3(-flat.z,0,flat.x).normalized()
+				var offset := side.dot(away)
+				if offset>0 or (offset==0 and e.id%2==0): side = -side
+				# Repeated contact tops up the lateral impulse without stacking it.
+				e.push += side*maxf(0,16.0-side.dot(e.push))
+			continue
 		flat += normal*(minimum-closing)
 	return flat
 
@@ -503,7 +512,7 @@ func _leap(e,dt:float):
 			e.air = 0.0
 			e.hop = 0.0
 			e.action = Rules.WALK
-			e.wait = 1.4
+			e.wait = Rules.RECOVERY[Rules.LEAP]
 			_vfx("blast",e.pos,Rules.PAN,Rules.LEAP_BLAST)
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
@@ -517,31 +526,32 @@ func _attack(e):
 	var boss = e.type>=Rules.BILL
 	var origin = e.pos+Vector3.UP*Rules.SIZE[e.type]*1.4
 	var dir:Vector3 = (e.target-origin).normalized()
-	e.wait = 1.0
+	e.wait = Rules.RECOVERY[e.action]
 	match e.action:
 		Rules.RUSH:
 			e.dash = 0.8 if boss else 0.48
 			e.hit.clear()
-			e.wait = 2.4
 			return
 		Rules.SPIT,Rules.FAN:
 			for i in range(-Rules.BLADES,Rules.BLADES+1) if boss else [0]:
 				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,1,-1)
-			e.wait = 1.5 if boss else 2.25
 		Rules.WAVE:
 			# The sheet rises behind Bill. Its radius carries where the gaps fall.
 			var ahead := Vector3.FORWARD.rotated(Vector3.UP,e.face)
 			_make_field(Rules.FIRE_WAVE,e.pos-ahead*Rules.WALL_BEHIND,1,e.face,rng.randf_range(0,Rules.WALL_STEP),5.0)
-			e.wait = 2.45
 		Rules.SLAM,Rules.BITE:
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
 				var diff = game.players[id].position-e.pos
 				if _flat(diff).length()<=radius and _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
-					game.hurt(id,17 if e.type==Rules.BRUTE else 8,_flat(diff).normalized()*7+Vector3.UP*4)
+					var away = _flat(diff).normalized()
+					if e.action==Rules.BITE:
+						# Keep rapid bites from juggling a trapped wizard above the crowd.
+						game.hurt(id,8,away*4+Vector3.UP*2,Rules.BITE_GRACE)
+					else:
+						game.hurt(id,17,away*7+Vector3.UP*4)
 			if e.action==Rules.SLAM:
 				_vfx("blast",e.pos,Rules.PAN,radius)
-				e.wait = 2.05
 	e.action = Rules.WALK
 
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):

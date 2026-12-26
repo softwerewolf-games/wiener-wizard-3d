@@ -184,9 +184,10 @@ func _physics_process(dt: float) -> bool:
 		cmd.dash = true
 	if tick in range(32,50):
 		cmd.move = Vector2.RIGHT
-	if tick == 32: _test(absf(player.velocity.z + 22)<0.02,"dash still gives a short burst")
+	if tick == 32: _test(absf(player.velocity.z + 26)<0.02,"dash bursts at 26 m/s")
 	if tick == 50:
-		_test(player.velocity.x > 2 and player.velocity.z < -11 and player.velocity.length()<14,"dash fades in the air while strafing")
+		var flat := Vector2(player.velocity.x,player.velocity.z)
+		_test(flat.x > 2 and flat.y < -13 and absf(flat.length()-14.4)<0.1,"dash fades in the air while strafing")
 		cmd.jump = true
 	if tick == 51:
 		_test(player.velocity.y > 9,"double jump")
@@ -202,7 +203,7 @@ func _physics_process(dt: float) -> bool:
 			cmd.jump = true
 		elif first > 0 and second == 0:
 			second = Vector2(player.velocity.x,player.velocity.z).length()
-			_test(second > 11 and second < 13 and second >= first-0.1 and player.velocity.y>9,"hop keeps only the momentum left after a dash")
+			_test(absf(second-14.4)<0.1 and second >= first-0.1 and player.velocity.y>9,"hop keeps only the momentum left after a dash")
 	if tick == 130:
 		_test(second > 0 and peak > 3,"reached apex and landed")
 		_test(player._boom > 0.99,"camera returns to full follow distance")
@@ -274,25 +275,54 @@ func _physics_process(dt: float) -> bool:
 		_wall_jumps(dt)
 		_dash_checks(dt)
 		_leaning(dt)
+		_speed_camera(dt)
 		print("Peak %.2f m, hop %.2f -> %.2f m/s, errors %d" % [peak,first,second,errors])
 		quit(1 if errors else 0)
 		return false
 	player.simulate(dt, cmd)
 	return false
 
+func _speed_camera(dt:float):
+	var at := Vector3(8,0,-20)
+	var pivot := at+Vector3.UP*1.32
+	for i in 60: player._camera_step(dt,PLAYER.SPEED,at)
+	var near:float = player.camera.global_position.distance_to(pivot)
+	for i in 10: player._camera_step(dt,PLAYER.DASH_SPEED,at)
+	var dash:float = player.camera.global_position.distance_to(pivot)
+	_test(dash>near and player.speed_lines<0.01,"dash pulls back without speed lines")
+	player._camera_step(dt,PLAYER.SLIDE_SPEED_LIMIT,at)
+	var first_frame:float = player.camera.global_position.distance_to(pivot)
+	_test(first_frame>dash and first_frame<dash+0.5 and player.speed_lines<0.2,"camera and streaks ease into a fast slide")
+	for i in 60: player._camera_step(dt,PLAYER.SLIDE_SPEED_LIMIT,at)
+	var far:float = player.camera.global_position.distance_to(pivot)
+	_test(far>near+2 and player.speed_lines>0.99,"top speed reaches full pullback and streaks")
+	player._camera_step(dt,0,at)
+	_test(player.camera.global_position.distance_to(pivot)>far-0.5 and player.speed_lines>0.8,"braking eases the view back in")
+	for i in 60: player._camera_step(dt,0,at)
+	_test(absf(player.camera.global_position.distance_to(pivot)-near)<0.01 and player.speed_lines<0.01,"stopping restores the normal view")
+
 func _dash_checks(dt:float):
+	var cmd := {"move":Vector2.UP,"aim":Vector3.FORWARD,"jump":false,"dash":false,"slide":true}
 	for incoming in [0.0,18.0,40.0]:
 		_throw(dt,Vector3(8,0.01,0),Vector3.FORWARD*incoming,[],0)
 		player.dash_cooldown = 0
 		for i in 15:
-			player.simulate(dt,{"move":Vector2.UP,"aim":Vector3.FORWARD,"jump":false,"dash":i==0,"slide":true})
+			cmd.dash = i==0
+			player.simulate(dt,cmd)
 		var carried:float = -player.velocity.z
-		_test(player.sliding and absf(carried-maxf(incoming,11.88))<0.15,"dash into slide carries %.2f m/s from %.0f" % [carried,incoming])
+		_test(player.sliding and absf(carried-maxf(incoming,14.4))<0.15,"dash into slide carries %.2f m/s from %.0f" % [carried,incoming])
+		if incoming==0:
+			for i in ceili(player.dash_cooldown/dt): player.simulate(dt,cmd)
+			for i in 15:
+				cmd.dash = i==0
+				player.simulate(dt,cmd)
+				if i==0: _test(absf(player.velocity.z+26)<0.02,"second dash restores the burst")
+			_test(absf(player.velocity.z+14.4)<0.15,"repeated flat dashes cannot stack speed")
 	_throw(dt,Vector3(0,0.01,48),Vector3.ZERO,[],0)
 	player.dash_cooldown = 0
 	for i in 8:
 		player.simulate(dt,{"move":Vector2.UP,"aim":Vector3.BACK,"jump":i==5,"dash":i==0,"slide":false})
-	_test(player.velocity.z < -11 and player.velocity.z > -13 and player.velocity.y>8,"a wall kick cannot bank dash speed")
+	_test(absf(player.velocity.z+14.4)<0.1 and player.velocity.y>8,"a wall kick cannot bank dash speed")
 
 # Throw the wizard at a wall whose face is at z = 49.5 and jump at one tick.
 func _throw(dt: float, from: Vector3, speed: Vector3, press: Array, ticks: int, stick := Vector2.ZERO, slide := false) -> void:

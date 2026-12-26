@@ -28,7 +28,10 @@ const ACID = 15
 const HP = [19,30,24,85,680,850]
 const SIZE = [1.0,1.12,0.97,1.62,2.55,2.75]
 const SPEED = [3.45,5.25,3.2,2.9,4.8,5.2]
-const WIND = [0.0,0.32,0.8,0.64,1.05,0.9,0.95,0.6]
+# Seconds by action. Recovery starts after the strike, rush or landing.
+const WIND = [0.0,0.18,0.45,0.32,0.55,0.68,0.68,0.5]
+const RECOVERY = [0.0,0.28,1.2,1.05,1.0,1.55,1.0,0.95]
+const BITE_GRACE = 0.15
 # Shock Mustard jumps directly between enemies, including dry ones.
 const ARC_TARGETS = 6
 const ARC_TARGETS_TOP = 14

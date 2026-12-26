@@ -16,13 +16,13 @@ Spells target enemies automatically. Select **Auto** under a spell in the shop o
 
 A dash with no directional input goes forward. Its burst fades even in midair. Hold slide downhill to build speed, steer to carve, then jump off the ramp and hop again at touchdown. You keep the speed you brought into a dash. Release slide on the ground to brake.
 
-Enemies can stop a dash or a slide and leave you in reach of their attacks. Steer past the edge of the pack or jump early enough to clear the front row. Bigger enemies need more clearance.
+At 32 m/s or faster you can shove regular enemies aside without losing speed. Bosses still block you, and attacks can still hit you. At lower speeds, steer past the edge of the pack or jump early enough to clear the front row. Bigger enemies need more clearance.
 
 Painted ridges are too steep to walk. Hold slide to surf them: steer up the face to stay on, down it to gain speed. Let go of the stick and you slip off the bottom. Holding slide as you land on a slope turns the fall into speed, and leaving a curved wall throws you the way it points. Jump as you hit a wall, just before or just after, to kick off it at the speed you came in with. Steer along the wall to bend the kick. Each spot works once until you land, so chain between walls. It does not use your double jump.
 
 Wooden chutes with painted sides carry a slide round the bend by themselves.
 
-The camera tilts with the slope and pulls back as you accelerate. The dash recharges after 0.85 seconds.
+The camera tilts with the slope and pulls back smoothly as you accelerate. Above 32 m/s, speed lines fade in around the edges of the screen. The dash recharges after 0.85 seconds.
 
 ## Wizard rigs
 

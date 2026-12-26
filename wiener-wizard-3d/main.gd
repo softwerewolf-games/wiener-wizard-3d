@@ -611,7 +611,7 @@ func boost(id:int,impulse:Vector3):
 func _impulse(v:Vector3):
 	if players.has(me): players[me].velocity += v
 
-func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO) -> bool:
+func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO,grace:float=0.45) -> bool:
 	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return false
 	var p = players[id]
 	if p.hp <= 0: return false
@@ -624,7 +624,7 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO) -> bool:
 		p.saved_once = true
 		p.hp = p.ranks[Progress.WIND]
 	combat.arsenal.on_hurt(combat,id,p)
-	invulnerable[id] = elapsed + 0.45+p.ranks[Progress.FEET]/60.0
+	invulnerable[id] = elapsed + grace+p.ranks[Progress.FEET]/60.0
 	if impulse: boost(id,impulse)
 	if id == me: sound("hit" if p.hp > 0 else "down")
 	if p.hp <= 0:

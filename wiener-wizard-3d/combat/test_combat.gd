@@ -31,7 +31,7 @@ func scald(id,amount):
 func boost(id,v):
 	players[id].velocity += v
 
-func hurt(id,d,_knockback=Vector3.ZERO) -> bool:
+func hurt(id,d,_knockback=Vector3.ZERO,_grace=0.45) -> bool:
 	damage[id] = damage.get(id,0)+d
 	return true
 
@@ -1058,10 +1058,17 @@ func _test_contact():
 	var body = combat._spawn(R.GRUNT,Vector3.ZERO)
 	var edge := Vector3.BACK
 	var fast := Vector3.FORWARD*Director.Player.SLIDE_SPEED_LIMIT
+	var threshold := Vector3.FORWARD*Director.Player.BREAKTHROUGH_SPEED
 	var glance := Vector3(8,0,-20)
 	_check(combat.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"glancing contact keeps lateral speed")
+	_check(combat.clip_motion(edge,threshold*0.999,DT)==Vector3.ZERO,"just below breakthrough speed the crowd still blocks")
 	_check(combat.clip_motion(Vector3(1.01,0,1),fast,DT)==fast,"a narrow miss at slide speed stays clear")
 	_check(combat.clip_motion(edge*0.8,-fast,DT)==-fast,"overlap never blocks an escape")
+	_check(body.push==Vector3.ZERO,"slow contacts, misses and exits do not shove enemies")
+	_check(combat.clip_motion(edge,threshold,DT)==threshold and absf(body.push.x)>0,"a head-on hit at the threshold shoves the grunt sideways")
+	var shove:Vector3 = body.push
+	combat.clip_motion(edge,fast,DT)
+	_check(body.push==shove and body.hp==body.full,"repeat contact stacks neither knockback nor damage")
 	var replica = Director.new()
 	root.add_child(replica)
 	replica.setup(self)
@@ -1069,10 +1076,11 @@ func _test_contact():
 	host = false
 	replica.apply_snapshot(packet)
 	_check(replica.clip_motion(edge,glance,DT).is_equal_approx(Vector3.RIGHT*8),"client predicts the same contact from a snapshot")
+	_check(replica.clip_motion(edge,threshold,DT)==threshold and not replica.enemies[body.id].has("push"),"client predicts passage without moving the enemy")
 	replica.free()
 	host = true
 	body.hp = 0
-	_check(combat.clip_motion(edge,fast,DT)==fast,"defeated enemies leave the path clear")
+	_check(combat.clip_motion(edge,glance,DT)==glance,"defeated enemies leave the path clear")
 	var cook = combat._spawn(R.COOK,Vector3.ZERO)
 	_check(combat.clip_motion(Vector3(0,2,2),fast,DT).length()<2,"a boss blocks a low jump")
 	cook.hop = 0.5
