@@ -451,12 +451,48 @@ func _speed_lines(strength:float):
 		color.a = strength*smoothstep(0,0.22,phase)
 		draw_primitive([tail,head+width,head+edge*0.06,head-width],[Color(color,0),color,color,color],[])
 
+func _damage_numbers(cam:Camera3D,parade):
+	if parade.numbers.is_empty(): return
+	var occupied:Array[Rect2] = []
+	var batches := {}
+	# Give fresh hits the spot nearest the enemy. Lift older ones out of the way.
+	for i in range(parade.numbers.size()-1,-1,-1):
+		var hit = parade.numbers[i]
+		if cam.is_position_behind(hit.pos): continue
+		var at := cam.unproject_position(hit.pos)/scale
+		if not Rect2(Vector2.ZERO,size).has_point(at): continue
+		var age:float = (parade.clock-hit.start)/parade.NUMBER_LIFE
+		# Keep the height gained while stacking when the camera turns.
+		hit.rise = maxf(hit.rise,12+64*sqrt(age))
+		var pt := (34 if hit.lethal else 28)+3*roundi(2*(1-smoothstep(0,0.2,age)))
+		var width := BOLD.get_string_size(hit.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
+		var bounds := Rect2(at-Vector2(width,pt)*0.5,Vector2(width,pt)).grow(2)
+		bounds.position.y -= hit.rise
+		for other in occupied:
+			if bounds.intersects(other): bounds.position.y = other.position.y-bounds.size.y
+		hit.rise = at.y-bounds.get_center().y
+		if hit.rise>135: continue
+		# Scan bottom to top so moving up never returns to an earlier row.
+		var index := occupied.bsearch_custom(bounds,func(a,b): return a.position.y>b.position.y)
+		occupied.insert(index,bounds)
+		var pos := (bounds.get_center()+Vector2(-width,BOLD.get_ascent(pt)-BOLD.get_descent(pt))*0.5).round()
+		var alpha := 1-smoothstep(0.55,1,age)
+		if not batches.has(pt): batches[pt] = []
+		batches[pt].append({"pos":pos,"label":hit.label,"color":Color(MUSTARD if hit.lethal else CREAM,alpha)})
+	# Keep each font texture together, even when a spell hits a whole crowd.
+	for pt in batches:
+		for n in batches[pt]:
+			draw_string_outline(BOLD,n.pos,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,6,Color(PLUM,n.color.a))
+		for n in batches[pt]:
+			draw_string(BOLD,n.pos,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,n.color)
+
 func _hud():
 	var p = game.players[game.me]
 	var director = game.combat
 	var has_prizes = "prizes" in game and game.prizes != null
 	if ui.page=="playing" and p is CharacterBody3D and p.camera:
 		if p.speed_lines>0.01 and game.controls_enabled(): _speed_lines(p.speed_lines)
+		_damage_numbers(p.camera,director.parade)
 		for id in game.order:
 			if id==game.me: continue
 			var ally = game.players[id]
