@@ -276,9 +276,10 @@ func spill(e):
 	spell_fx.gore.spill(e.pos,R.SIZE[e.type],director._height,director.ground.standing)
 
 func damage_number(pos:Vector3,amount:float,lethal:bool):
+	var shown := roundi(amount)
+	if shown<=0: return
 	if numbers.size()>=MAX_NUMBERS: numbers.pop_front()
-	var label := str(roundi(amount)) if amount>=0.5 else "<1"
-	numbers.append({"pos":pos,"label":label,"lethal":lethal,"start":clock,"rise":0.0})
+	numbers.append({"pos":pos,"label":str(shown),"lethal":lethal,"start":clock,"rise":0.0})
 
 func caption(message:String,pos:Vector3):
 	caption_node.text = message

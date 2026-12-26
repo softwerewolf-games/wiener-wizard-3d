@@ -132,7 +132,8 @@ func tick(dt:float, commands:Dictionary):
 	indexed = false
 	var numbers := []
 	for e in mobs:
-		if e.pending_damage>0 and (step>=e.show_at or e.hp<=0):
+		# A total that rounds to zero stays pending and counts toward later hits.
+		if roundi(e.pending_damage)>0 and (step>=e.show_at or e.hp<=0):
 			if numbers.size()<Parade.MAX_NUMBERS:
 				var height:float = 2.1*Rules.SIZE[e.type]+Rules.LEAP_HEIGHT*4*e.hop*(1-e.hop)
 				numbers.append(["damage",e.pos+Vector3.UP*height,e.pending_damage,e.hp<=0])
@@ -1020,7 +1021,7 @@ func _lose_hp(e,amount:float,direct:bool):
 	if direct:
 		damage_dealt += lost
 		e.show_at = step
-	elif e.pending_damage==0:
+	elif roundi(e.pending_damage)==0 and step>e.show_at:
 		e.show_at = step+14
 	e.pending_damage += lost
 
