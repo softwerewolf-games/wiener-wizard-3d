@@ -276,6 +276,9 @@ func _exercise():
 	ui.arm_choice_lock()
 	_mouse(center,false)
 	assert(chosen==-1) # Releasing a held cast must not buy an upgrade.
+	_mouse(center,true)
+	_mouse(center,false)
+	assert(chosen==-1 and ui.pressed==-1)
 	_press(KEY_1)
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Input lock prevents accidental keyboard picks right on level up.
@@ -283,6 +286,46 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
+	if pictures:
+		var overlay := root.get_texture().get_image()
+		# Locking input must leave the Take labels unchanged.
+		ui.arm_choice_lock()
+		ui.board.queue_redraw()
+		await RenderingServer.frame_post_draw
+		assert(root.get_texture().get_image().get_data()==overlay.get_data())
+		ui.choice_lock = 0.0
+		# The scene must show through both gaps between the three cards.
+		ui.board.hide()
+		await RenderingServer.frame_post_draw
+		var gameplay := root.get_texture().get_image()
+		ui.board.show()
+		# Keep the space between tickets and reroll clear.
+		var scale:Vector2 = Vector2(overlay.get_size())/ui.board.size
+		var reroll:Rect2 = ui.board.actions.back().rect
+		var gap_area := Rect2i((reroll.position-Vector2(230,0))*scale,Vector2(220,reroll.size.y)*scale)
+		assert(overlay.get_region(gap_area).get_data()==gameplay.get_region(gap_area).get_data())
+		for i in 2:
+			var left:Rect2 = ui.board.actions[i].rect
+			var right:Rect2 = ui.board.actions[i+1].rect
+			var gap := Vector2((left.end.x+right.position.x)/2,left.get_center().y)
+			var pixel := Vector2i(gap*scale)
+			assert(overlay.get_pixelv(pixel)==gameplay.get_pixelv(pixel))
+	# Exercise the signature art, both school badges and a full dark loadout.
+	var full = UI.Board.Build.new()
+	full.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,3),Vector2i(3,5),Vector2i(4,5),Vector2i(5,5)]
+	full.loot = range(10)
+	var saved = players[1].build
+	players[1].build = full
+	choices = full.level_choices(null)
+	assert(choices[0].kind=="fusion")
+	var dark:bool = ui.dark
+	ui.dark = true
+	ui._apply_scheme()
+	await _frame("upgrade",4)
+	players[1].build = saved
+	choices = pool
+	ui.dark = dark
+	ui._apply_scheme()
 	_press(KEY_DOWN)
 	assert(ui.board.actions[ui.focus].action=="reroll")
 	_press(KEY_ENTER)
