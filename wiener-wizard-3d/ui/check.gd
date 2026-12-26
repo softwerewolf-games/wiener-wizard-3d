@@ -219,9 +219,14 @@ func _exercise():
 	await _frame("connecting",1)
 	_press(KEY_ESCAPE)
 	await _frame("menu",7)
+	ui.show_message("Check the host address")
+	assert(ui.lifetime>0)
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
 	await _frame("playing",0)
+	assert(ui.lifetime==0)
+	ui.show_message("Unlocked")
+	assert(ui.lifetime==0)
 	if pictures:
 		# Changing wizard must not change the compact progress panel.
 		var corner := Rect2i(0,0,260,100)

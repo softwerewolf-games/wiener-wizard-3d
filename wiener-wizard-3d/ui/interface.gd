@@ -58,6 +58,8 @@ func setup(owner_game):
 	_sync()
 
 func show_message(message: String):
+	# Keep notices in menus and the lobby while run feedback is redesigned.
+	if game.mode in ["playing","victory","defeat"]: return
 	toast = message
 	lifetime = 3.7
 
@@ -87,6 +89,7 @@ func _sync():
 		elif game.paused or game.get("team_paused") == true: state = "pause"
 		elif not game.choices.is_empty() or game.get("waiting_level") == true: state = "upgrade"
 	if section == state: return
+	if game.mode=="playing": lifetime = 0.0
 	# Command-line hosts skip the host screen. Avoid network queries on pause.
 	if state in ["playing","lobby"] and section=="menu" and page!="host" and game.kind=="host" and not game.steam.active:
 		lan = _local_address()
