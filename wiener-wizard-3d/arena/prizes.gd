@@ -6,20 +6,16 @@ const Props = preload("res://arena/props.gd")
 const Build = preload("res://combat/build.gd")
 
 const LABELS := ["Twin Twists  ·  Split projectiles", "Soda Pop  ·  Third jump", "Flash Fry  ·  Burning dashes"]
-const SHRINE_BUFFS := [
-	["MoveSpeed", 12, "Speed Shrine  ·  +12% Move Speed for all!"],
-	["AttackSpeed", 12, "Haste Shrine  ·  +12% Attack Speed for all!"],
-	["Damage", 15, "Power Shrine  ·  +15% Spell Damage for all!"],
-	["MaxHealth", 20, "Hearty Shrine  ·  +20 Max HP for all!"],
-	["BlastRadius", 1, "Spread Shrine  ·  +1 Spell Radius for all!"],
-	["FluidDepth", 25, "Flood Shrine  ·  +25% Puddle Depth for all!"],
-]
 const CHEST_BASE := 12.0
 const CHEST_GROWTH := 1.5
+const PRESS_BASE := 18.0
+const PRESS_GROWTH := 1.35
+const GATE_TICKETS := 25
 const GOLD = Color("ffc243")
 const TEAL = Color("19c9bd")
 const CRIMSON = Color("e03c2f")
 const COPPER = Color("d9762b")
+const PEPPER = Color("ff6fa8")
 
 var boxes := [] # Backwards-compatible array of relic visual nodes (first 3).
 var nodes := [] # Visual MeshInstance3D for every station in grounds.stations.
@@ -34,6 +30,13 @@ const BELL_DISCOVERY_RANGE := 42.0
 var bell_discovered := false
 var boss_countdown := 0.0
 var boss_summoned_pos := Vector3.ZERO
+var trials := {} # Station index to [Hungries left, how many came].
+var orders := 0 # Extra Cooks this stage.
+var gate:MeshInstance3D
+var gate_open := false
+var gate_countdown := 0.0
+var boss_here := false # Copied from the host, which alone knows a final boss.
+var _trial_check := 0
 var _chest_hold := {} # peer_id -> {idx, time}
 var _beacon_time := 0.0
 
@@ -50,20 +53,46 @@ func setup(session):
 		Grounds.STATION_SHRINE: _model(Props.shrine),
 		Grounds.STATION_RUSH_BELL: _model(Props.bell.bind(CRIMSON,GOLD)),
 		Grounds.STATION_SIZZLE_PRESS: _model(Props.press.bind(COPPER)),
+		Grounds.STATION_PEPPER: _model(Props.pepper),
+		Grounds.STATION_ORDER: _model(Props.order),
 		Grounds.STATION_BOSS_BELL: _model(Props.bell.bind(GOLD,CRIMSON,1.35,true)),
 	}
+	var golden := _model(Props.shrine.bind(Props.GOLD))
 	var st_list:Array = game.park.grounds.stations
 	for i in st_list.size():
 		var st:Dictionary = st_list[i]
 		var node := MeshInstance3D.new()
-		node.mesh = meshes[st.kind]
+		node.mesh = golden if is_golden(st) else meshes[st.kind]
 		node.position = st.pos
 		node.rotation.y = st.yaw
 		add_child(node)
 		nodes.append(node)
 		if st.kind == Grounds.STATION_RELIC:
 			boxes.append(node)
+		if st.kind == Grounds.STATION_BOSS_BELL:
+			gate = MeshInstance3D.new()
+			gate.mesh = _model(Props.gate)
+			gate.position = st.pos
+			gate.rotation.y = st.yaw
+			add_child(gate)
 	update(collected)
+	_refresh_visibility()
+
+static func is_golden(st:Dictionary) -> bool:
+	return st.kind == Grounds.STATION_SHRINE and st.meta == 0
+
+# Powers, chest and press prices carry through the run. The rest starts over.
+func enter_stage():
+	used_mask = 0
+	active_shrine = -1
+	shrine_progress = 0.0
+	boss_countdown = 0.0
+	trials.clear()
+	orders = 0
+	gate_open = false
+	gate_countdown = 0.0
+	_chest_hold.clear()
+	setup(game)
 
 func _model(draw:Callable) -> Mesh:
 	var art := Paint.new()
@@ -77,28 +106,23 @@ func chest_cost() -> int:
 	return roundi(CHEST_BASE * pow(CHEST_GROWTH, chests_opened))
 
 func press_cost() -> int:
-	return 18 + presses_used * 6
+	return roundi(PRESS_BASE * pow(PRESS_GROWTH, presses_used))
 
 func is_used(index:int) -> bool:
-	var st:Dictionary = game.park.grounds.stations[index]
-	if st.kind == Grounds.STATION_RELIC: return bool(collected & (1 << st.meta))
 	return bool(used_mask & (1 << index))
 
 func update(mask:int):
 	collected = mask
-	for i in boxes.size():
-		if is_instance_valid(boxes[i]):
-			boxes[i].visible = not (mask & (1 << i))
 	for p in game.players.values():
 		p.triple_jump = bool(mask & 2)
 	if game.combat:
 		game.combat.twin = bool(mask & 1)
 
 func state() -> Array:
-	return [collected, used_mask, chests_opened, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered]
+	return [collected, used_mask, chests_opened, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered, trials, orders, gate_open, gate_countdown, game.combat.finals_alive()]
 
 func apply_state(data:Array):
-	if data.size() < 7: return
+	if data.size() < 13: return
 	if collected != data[0]:
 		update(data[0])
 	used_mask = data[1]
@@ -107,7 +131,12 @@ func apply_state(data:Array):
 	active_shrine = data[4]
 	shrine_progress = data[5]
 	boss_countdown = data[6]
-	bell_discovered = data.size() >= 8 and data[7]
+	bell_discovered = data[7]
+	trials = data[8]
+	orders = data[9]
+	gate_open = data[10]
+	gate_countdown = data[11]
+	boss_here = data[12]
 	_refresh_visibility()
 
 func _refresh_visibility():
@@ -115,9 +144,10 @@ func _refresh_visibility():
 	for i in mini(nodes.size(), st_list.size()):
 		var st:Dictionary = st_list[i]
 		if st.kind == Grounds.STATION_BOSS_BELL:
-			nodes[i].visible = true
+			nodes[i].visible = not gate_open
 		else:
 			nodes[i].visible = not is_used(i)
+	if is_instance_valid(gate): gate.visible = gate_open
 
 func _process(dt:float):
 	_beacon_time += dt
@@ -131,6 +161,13 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 	if not game.host: return
 	var st_list:Array = game.park.grounds.stations
 
+	if gate_countdown > 0.0:
+		gate_countdown = maxf(0.0, gate_countdown - dt)
+		if gate_countdown <= 0.0:
+			game.next_stage()
+			return
+	_step_trials()
+
 	# 1. Tick active Last Call Bell boss countdown.
 	if boss_countdown > 0.0:
 		var prev_sec := ceili(boss_countdown)
@@ -139,7 +176,7 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 		if next_sec < prev_sec and next_sec > 0:
 			game._announce("The Cook arrives in %d..." % next_sec)
 		if boss_countdown <= 0.0:
-			game.combat.summon_at(game.combat.Rules.COOK, boss_summoned_pos)
+			game.combat.summon_finals(boss_summoned_pos, orders)
 
 	# 2. Check bell discovery and Shrine charging (stand in ring).
 	var best_shrine := -1
@@ -235,6 +272,11 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			game.spend_tickets(cost)
 			chests_opened += 1
 			if st.kind == Grounds.STATION_RELIC:
+				used_mask |= (1 << idx)
+				if collected & (1 << st.meta): # Already ours from an earlier stage.
+					_grant_shared_items(st.pos, true)
+					_refresh_visibility()
+					return true
 				update(collected | (1 << st.meta))
 				game._announce(LABELS[st.meta])
 				game.fx([["blast", st.pos + Vector3.UP, st.meta % 3, 4.0]])
@@ -246,9 +288,10 @@ func interact_station(peer_id:int, idx:int) -> bool:
 		Grounds.STATION_RUSH_BELL:
 			if is_used(idx): return false
 			used_mask |= (1 << idx)
-			game.combat.trigger_rush_horde(st.pos)
-			_grant_shared_items(st.pos, true)
-			game._announce("Rush Bell! Elite horde incoming — rare items for the squad!")
+			game.combat.trigger_rush_horde(st.pos, idx)
+			var count:int = game.combat.trial_left(idx)
+			trials[idx] = [count, count]
+			game._announce("Rush Bell! Clear the horde to win rare items!")
 			game.fx([["blast", st.pos + Vector3.UP, 0, 6.0]])
 			_refresh_visibility()
 			return true
@@ -264,10 +307,35 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			_apply_sizzle_press(st.pos)
 			_refresh_visibility()
 			return true
+		Grounds.STATION_PEPPER:
+			if is_used(idx): return false
+			used_mask |= (1 << idx)
+			game.combat.spice += 1
+			game._announce("Ghost Pepper! Tougher crowd, +10% Tickets for the rest of the run!")
+			game.fx([["blast", st.pos + Vector3.UP, 0, 5.0]])
+			_refresh_visibility()
+			return true
+		Grounds.STATION_ORDER:
+			if is_used(idx) or gate_open: return false
+			if boss_countdown > 0.0 or game.combat.finals_alive():
+				game._notify_peer(peer_id, "Too late, the kitchen is already here!")
+				return false
+			used_mask |= (1 << idx)
+			orders += 1
+			game._announce("Double Order! One more Cook, one more rare item each!")
+			game.fx([["blast", st.pos + Vector3.UP, 2, 5.0]])
+			_refresh_visibility()
+			return true
 		Grounds.STATION_BOSS_BELL:
+			if gate_open:
+				if gate_countdown > 0.0: return false
+				gate_countdown = 3.0
+				game._announce("Leaving for stage %d in 3..." % (game.combat.stage + 1))
+				game.fx([["blast", st.pos + Vector3.UP * 2.0, 2, 7.0]])
+				return true
 			if boss_countdown > 0.0:
 				return false
-			if game.combat.enemies.has(game.combat.boss_id) and game.combat.enemies[game.combat.boss_id].final:
+			if game.combat.finals_alive():
 				game._notify_peer(peer_id, "The Cook is already here!")
 				return false
 			bell_discovered = true
@@ -281,12 +349,28 @@ func interact_station(peer_id:int, idx:int) -> bool:
 func _complete_shrine(idx:int):
 	used_mask |= (1 << idx)
 	var st:Dictionary = game.park.grounds.stations[idx]
-	var buff:Array = SHRINE_BUFFS[(idx + game.park.current_seed) % SHRINE_BUFFS.size()]
-	for id in game.order:
-		var p = game.players[id]
-		p.build.add(p, buff[0], buff[1])
-	game._announce(buff[2])
+	game.queue_boon(is_golden(st))
 	game.fx([["blast", st.pos + Vector3.UP * 1.5, 1, 5.5]])
+	_refresh_visibility()
+
+func _step_trials():
+	if trials.is_empty(): return
+	_trial_check += 1
+	if _trial_check % 10: return
+	for idx in trials.keys():
+		trials[idx][0] = game.combat.trial_left(idx)
+		if trials[idx][0] > 0: continue
+		trials.erase(idx)
+		game._announce("Horde cleared! Rare items for the squad!")
+		_grant_shared_items(game.park.grounds.stations[idx].pos, true)
+
+# The last boss of a stage is down. Stay and loot, or take the gate.
+func open_gate():
+	gate_open = true
+	bell_discovered = true
+	boss_countdown = 0.0
+	var at := gate.position
+	for i in 1 + orders: _grant_shared_items(at, true)
 	_refresh_visibility()
 
 func _grant_shared_items(pos:Vector3, rare_only:bool):
@@ -305,35 +389,51 @@ func _apply_sizzle_press(pos:Vector3):
 	game.fx([["blast", pos + Vector3.UP * 1.2, 0, 5.0]])
 
 func nearby_prompt(pos:Vector3) -> Dictionary:
+	var prompt := _station_prompt(pos)
+	if prompt.is_empty() and not trials.is_empty():
+		var trial:Array = trials.values()[0]
+		return {"text": "Rush Bell  ·  %d Hungries left" % trial[0], "ratio": 1.0 - float(trial[0]) / maxi(1, trial[1]), "color": CRIMSON}
+	return prompt
+
+func _station_prompt(pos:Vector3) -> Dictionary:
 	var st_list:Array = game.park.grounds.stations
 	# Active shrine charge takes priority if near it.
 	if active_shrine >= 0 and active_shrine < st_list.size():
 		var sh:Dictionary = st_list[active_shrine]
 		if pos.distance_squared_to(sh.pos) <= 30.0:
-			return {"text": "Charging High-Striker Shrine...", "ratio": shrine_progress, "color": TEAL}
+			return {"text": "Charging High-Striker...", "ratio": shrine_progress, "color": TEAL}
 	var idx := _nearest_interactable(pos)
 	if idx < 0:
 		# Check nearby uncharged shrine.
 		for i in st_list.size():
 			var st:Dictionary = st_list[i]
 			if st.kind == Grounds.STATION_SHRINE and not is_used(i) and pos.distance_squared_to(st.pos) <= 30.0:
-				return {"text": "Stand close to charge High-Striker Shrine", "ratio": 0.0, "color": TEAL}
+				return {"text": "Stand close to charge the %sHigh-Striker" % ("golden " if is_golden(st) else ""), "ratio": 0.0, "color": TEAL}
 		return {}
 	var st:Dictionary = st_list[idx]
 	match st.kind:
 		Grounds.STATION_RELIC:
 			var cost := chest_cost()
-			return {"text": "[E] Gold Chest  ·  %d Tickets (Power for all)" % cost, "affordable": game.squad_tickets >= cost, "color": GOLD}
+			return {"text": "[E] Gold Chest  ·  %d Tickets (%s for all)" % [cost, "Rare item" if collected & (1 << st.meta) else "Power"], "affordable": game.squad_tickets >= cost, "color": GOLD}
 		Grounds.STATION_CHEST:
 			var cost := chest_cost()
 			return {"text": "[E] Prize Chest  ·  %d Tickets (Item for all)" % cost, "affordable": game.squad_tickets >= cost, "color": GOLD}
 		Grounds.STATION_RUSH_BELL:
-			return {"text": "[E] Rush Bell  ·  Spawn Elites for Rare Items", "affordable": true, "color": CRIMSON}
+			return {"text": "[E] Rush Bell  ·  Beat a horde for Rare Items", "affordable": true, "color": CRIMSON}
 		Grounds.STATION_SIZZLE_PRESS:
 			var cost := press_cost()
 			return {"text": "[E] Sizzle Press  ·  %d Tickets (+1 Spell Tier)" % cost, "affordable": game.squad_tickets >= cost, "color": COPPER}
+		Grounds.STATION_PEPPER:
+			return {"text": "[E] Ghost Pepper  ·  Tougher crowd, +10% Tickets", "affordable": true, "color": PEPPER}
+		Grounds.STATION_ORDER:
+			return {"text": "[E] Double Order  ·  +1 Cook, +1 Rare item each", "affordable": true, "color": GOLD}
 		Grounds.STATION_BOSS_BELL:
+			if gate_countdown > 0.0:
+				return {"text": "Leaving in %d..." % ceili(gate_countdown), "affordable": true, "color": TEAL}
+			if gate_open:
+				return {"text": "[E] Go to stage %d" % (game.combat.stage + 1), "affordable": true, "color": TEAL}
 			if boss_countdown > 0.0:
 				return {"text": "Last Call! The Cook arrives in %d..." % ceili(boss_countdown), "affordable": true, "color": GOLD}
+			if game.combat.finals_alive() if game.host else boss_here: return {}
 			return {"text": "[E] Last Call Bell  ·  Summon The Cook", "affordable": true, "color": GOLD}
 	return {}

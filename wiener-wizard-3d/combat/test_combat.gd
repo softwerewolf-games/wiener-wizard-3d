@@ -210,6 +210,7 @@ func _run():
 	_packed_snapshot()
 	_stride()
 	_test_density()
+	_stages()
 	_crowd()
 	combat.free()
 	print("COMBAT_TEST ", "FAILED" if failed else "PASS")
@@ -281,6 +282,49 @@ func _test_density():
 	combat.summon(R.BILL)
 	combat._die(combat.enemies[combat.boss_id])
 	_check(combat.drops.values()[-2].amount==10 and combat.drops.values().back().type==R.HEART,"boss payout independent of grunts")
+
+# Stage clocks, scaling, risk and the bosses at the end of each stage.
+func _stages():
+	var held := wins
+	_reset()
+	combat.wave = 1
+	combat._direct()
+	var base:float = combat._spawn(R.GRUNT,Vector3.ZERO).full
+	combat.spice = 2
+	_check(is_equal_approx(combat._spawn(R.GRUNT,Vector3.ZERO).full,base*1.16) and is_equal_approx(combat.threat(),1.08),"peppers toughen the crowd")
+	combat.spice = 0
+	combat._shoot(R.FIRE,Vector3.UP,Vector3.RIGHT,1,1)
+	combat._drop(Vector3.ZERO,R.XP,1)
+	combat.enter_stage(2,elapsed)
+	_check(combat.enemies.is_empty() and combat.shots.is_empty() and combat.drops.is_empty() and combat.fields.is_empty(),"a new stage starts clean")
+	_check(is_equal_approx(combat._spawn(R.GRUNT,Vector3.ZERO).full,base*1.5) and combat.stage_value()==2,"stage two hits harder and pays double")
+	combat.enter_stage(2,1000)
+	elapsed = 1000+Director.SWARMS[0]+1
+	_check(combat.swarming() and not combat.last_call,"swarms follow the stage clock")
+	elapsed = 1000+Director.STAGE_DURATION+60
+	combat._direct()
+	_check(combat.last_call and is_equal_approx(combat.effective_time(),elapsed+120),"last call speeds up enemy growth")
+	for row in [[1,0,1],[1,2,3],[2,0,2],[3,1,3]]:
+		combat.enter_stage(row[0],elapsed)
+		combat._spawn_boss(R.BILL,Vector3.ZERO)
+		var bill:Dictionary = combat.enemies[combat.boss_id]
+		combat.summon_finals(Vector3.ZERO,row[1])
+		var finals:Array = combat.enemies.values().filter(func(e): return e.final)
+		_check(finals.size()==row[2] and combat.enemies[combat.boss_id].final,"stage %d with %d orders brings %d bosses"%row)
+		wins = 0
+		for boss in finals:
+			_check(wins==0,"every final boss must fall")
+			combat._die(boss)
+		_check(wins==1 and combat.boss_id==bill.id,"stage won once and Bill keeps the health bar")
+	wins = held
+	_reset()
+	combat.wave = 1
+	combat.trigger_rush_horde(Vector3.ZERO,7)
+	var horde:int = combat.trial_left(7)
+	players[1].position = Vector3(200,0,0)
+	players.erase(2)
+	combat._direct()
+	_check(horde==11 and combat.trial_left(7)==horde,"a rung horde never gets culled")
 
 func _crowd():
 	_reset()

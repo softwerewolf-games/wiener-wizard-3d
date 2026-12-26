@@ -89,9 +89,29 @@ Grunts arrive in groups with reinforcements farther out. Each group shares a lim
 
 The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
 
-Follow the **Loot** marker to find chests. Every chest costs shared tickets, starting at 12 and rising by half with each one the squad opens (12, 18, 27, 41 and so on, up to 692 for the eleventh). Press **E** or stand on it for a moment to open it. Teal Prize Chests give everyone an item. The three gold chests each grant a unique power to the whole squad for the rest of the run. In endless mode a boss returns every five waves.
+Follow the **Loot** marker to find chests. Every chest costs shared tickets, starting at 12 and rising by half with each one the squad opens (12, 18, 27, 41 and so on, up to 692 for the eleventh). Press **E** or stand on it for a moment to open it. Teal Prize Chests give everyone an item. The three gold chests each grant a unique power to the whole squad for the rest of the run, and rare items once you own that power.
 
-The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, and orange dots mark Sizzle Presses. A plus marks a downed teammate.
+### Stages and objectives
+
+A run has three stages, each in a new fairground. Find the **Last Call Bell** and ring it whenever you feel ready. Beat the boss and a gate opens in its place. Stay and loot, or take the gate and bring the whole squad with you. Levels, spells, items, powers, tickets and prices carry over. Clear stage three to win, then play on in overtime.
+
+| Stage clock | Event |
+|---|---|
+| 3:00 and 8:00 | Bill crashes the party. He drops tickets and rare items |
+| 4:00 and 7:00 | A 30 second swarm |
+| 10:00 | Last Call. Enemies pour in and toughen quickly until you leave |
+
+Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage in stages one to three. XP and tickets are worth 1×, 2× and 3×. Stage one ends with The Cook, stage two with a Cook and Bill, stage three with two Cooks.
+
+| Objective | Per stage | What it does |
+|---|---|---|
+| High-Striker | up to 10 | Stand close to charge it. Everyone picks one of three better stats. The golden one deals doubled Premium stats. In co-op the pick joins the next level-up |
+| Rush Bell | up to 5 | Calls a tough horde. Clear it to win everyone a rare item |
+| Sizzle Press | up to 3 | Costs tickets. Raises each wizard's best spell a tier |
+| Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
+| Double Order | up to 2 | Adds a Cook to this stage's boss fight, and a rare item each for winning |
+
+The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, orange dots mark Sizzle Presses, pink dots mark Ghost Peppers and cream dots mark Double Orders. A plus marks a downed teammate.
 
 When any living wizard gets within 42 metres of the **Last Call Bell**, everyone sees a skull and their own distance to the bell. When the bell is off the map, a gold pointer on the rim shows which way to go. Wizards who join later see it too. When The Cook arrives, follow the boss marker instead.
 

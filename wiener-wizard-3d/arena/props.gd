@@ -392,17 +392,17 @@ static func chest(art, body:Color, trim:Color):
 		art.box(Vector3(0,0.86,z*0.775),Vector3(0.06,0.18,0.03),INK)
 	art.use(Tiles.PAINTED)
 
-static func shrine(art):
+static func shrine(art, hue := TEAL):
 	art.use(Tiles.STONE)
 	art.lathe(Vector3.ZERO,[Vector2(2.35,-0.2),Vector2(2.35,0.22),Vector2(2.2,0.34),Vector2(1.95,0.34)],Color("a98a96"),16)
 	art.disc(U*0.36,2.0,Tiles.GAUGE,TARGET,16)
 	art.use(Tiles.PAINTED)
 	for i in 8: art.bulb(Vector3(sin(TAU*i/8),0,cos(TAU*i/8))*2.14+U*0.42,0.13,Color("7ff0e6"))
 	art.use(Tiles.GRAIN)
-	art.box(U*0.75,Vector3(1.35,0.8,1.35),TEAL)
+	art.box(U*0.75,Vector3(1.35,0.8,1.35),hue)
 	art.box(U*3.1,Vector3(0.86,4.4,0.86),CREAM)
 	for x in [-1,1]:
-		for z in [-1,1]: art.box(Vector3(x*0.44,3.1,z*0.44),Vector3(0.16,4.5,0.16),TEAL)
+		for z in [-1,1]: art.box(Vector3(x*0.44,3.1,z*0.44),Vector3(0.16,4.5,0.16),hue)
 	for i in 4:
 		var rot := Basis(U,PI/2*i)
 		var o := rot.z*0.45
@@ -447,6 +447,52 @@ static func bell(art, timber:Color, brass:Color, size := 1.0, last_call := false
 			var o := Vector3(0,6.35,z*0.12)*size
 			art.box(Vector3(0,6.35,z*0.03)*size,Vector3(3.5,0.75,0.16)*size,INK)
 			art.picture(o+rot*Vector3(-1.65,-0.3,0)*size,o+rot*Vector3(1.65,-0.3,0)*size,o+rot*Vector3(1.65,0.3,0)*size,o+rot*Vector3(-1.65,0.3,0)*size,Tiles.POSTER_COOK,LAST_CALL)
+
+# A ghost pepper as tall as a wizard, on a hot plate.
+static func pepper(art):
+	art.use(Tiles.STONE)
+	art.lathe(Vector3.ZERO,[Vector2(1.7,-0.2),Vector2(1.7,0.25),Vector2(1.45,0.45),Vector2(0,0.45)],Color("5d3550"),12)
+	art.use(Tiles.GLOW)
+	art.lathe(U*0.45,[Vector2(1.2,0),Vector2(1.1,0.08),Vector2(0,0.08)],Color("ff8a3a"),12)
+	art.use(Tiles.PAINTED)
+	art.lathe(U*0.6,[Vector2(0.05,0),Vector2(0.38,0.5),Vector2(0.72,1.2),Vector2(0.95,1.9),Vector2(0.84,2.4),Vector2(0.4,2.65),Vector2(0,2.6)],BRICK,10)
+	for i in 5:
+		var out := Vector3(sin(TAU*i/5),0,cos(TAU*i/5))
+		art.pipe(U*3.2+out*0.15,U*3.05+out*0.8,0.13,SAGE,5,0.03)
+	art.pipe(U*3.1,U*3.8+Vector3(0.35,0,0),0.13,SAGE,6)
+	for x in [-1,1]:
+		art.oval(Vector3(x*0.32,2.35,0.82),Vector3(0.17,0.24,0.08),CREAM,7,4)
+		art.oval(Vector3(x*0.30,2.31,0.90),Vector3(0.08,0.12,0.05),INK,6,3)
+
+# The kitchen's order rail, with one ticket too many.
+static func order(art):
+	art.use(Tiles.GRAIN)
+	art.box(U*0.15,Vector3(3.0,0.3,1.5),INK)
+	for x in [-1,1]: art.box(Vector3(x*1.25,1.7,0),Vector3(0.28,3.1,0.28),PLUM)
+	art.use(Tiles.METAL)
+	art.box(U*3.2,Vector3(3.1,0.28,0.42),IRON)
+	art.use(Tiles.PAINTED)
+	for i in 3:
+		var at := Vector3(-0.8+i*0.8,2.35-0.12*(i%2),0.02*i)
+		art.box(at,Vector3(0.62,1.45,0.05),CREAM,Basis(Vector3.BACK,0.07*(i-1)))
+		for k in 3: art.box(at+Vector3(0,0.35-k*0.3,0),Vector3(0.4,0.07,0.07),BRICK if k==0 else INK)
+	art.oval(Vector3(0,3.75,0),Vector3(0.42,0.3,0.42),GOLD,10,5)
+	art.oval(Vector3(0,4.08,0),Vector3.ONE*0.09,INK,5,3)
+
+# The way to the next stage, a lit tunnel of love.
+static func gate(art):
+	art.use(Tiles.STONE)
+	art.lathe(Vector3.ZERO,[Vector2(4.2,-0.2),Vector2(4.2,0.2),Vector2(3.9,0.32),Vector2(0,0.32)],Color("a98a96"),16)
+	art.use(Tiles.GLOW)
+	var rings := [Color("4a2a6b"),Color("8a2f6e"),Color("d9483f"),Color("ff9a3a"),Color("ffe08a")]
+	for i in rings.size():
+		var deep := Vector3.BACK*(0.05+i*0.03)
+		art.pipe(U*3.9-deep,U*3.9+deep,3.05-i*0.62,rings[i],20)
+	art.use(Tiles.PAINTED)
+	art.hoop(U*3.9,3.4,0.42,BRICK,20,6)
+	for i in 16:
+		var a := TAU*i/16
+		for z in [-1,1]: art.bulb(Vector3(sin(a)*3.4,3.9+cos(a)*3.4,z*0.46),0.2)
 
 static func press(art, copper:Color):
 	art.use(Tiles.METAL)

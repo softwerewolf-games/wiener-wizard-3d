@@ -20,8 +20,6 @@ const WHEEL_HUB := 30.0
 const WHEEL_SIZE := 24.0
 const CABINS := 12
 const CARS := 5
-const TRACK := [Vector3(-62,30,98),Vector3(-22,42,132),Vector3(36,33,140),Vector3(88,42,132),
-	Vector3(112,28,100),Vector3(82,34,82),Vector3(40,29,96),Vector3(0,37,84),Vector3(-36,28,78)]
 const TREES := 34 # of each of three kinds
 const TUFTS := 2600 # in the open, plus those along the walls
 const PILES := 14
@@ -32,7 +30,7 @@ var art := Paint.new()
 var wheel := Node3D.new()
 var cabins := MultiMesh.new()
 var cars := MultiMesh.new()
-var rail := Curve3D.new()
+var rail:Curve3D
 var clock := 0.0
 var meadow := Color(0.55,0.62,0.22)
 var tucked:Array[Vector3] = []
@@ -273,18 +271,7 @@ func _batch(label:String, batch:MultiMesh) -> MultiMeshInstance3D:
 	return node
 
 func _coaster():
-	var default_coaster := Grounds.stand(Grounds.COASTER).affine_inverse()
-	var current_coaster:Transform3D = park.grounds.stand_transform(Grounds.COASTER)
-	var track_pts := []
-	for pt in TRACK:
-		var local_pt:Vector3 = default_coaster * pt
-		var world_pt:Vector3 = current_coaster * Vector3(local_pt.x, 0.0, local_pt.z)
-		world_pt.y = pt.y
-		track_pts.append(world_pt)
-	var count := track_pts.size()
-	for i in count+1:
-		var tangent:Vector3 = (track_pts[(i+1)%count]-track_pts[(i+count-1)%count])/6.0
-		rail.add_point(track_pts[i%count],-tangent,tangent)
+	rail = park.grounds.track()
 	var length := rail.get_baked_length()
 	var steps := int(length/4.5)
 	var spots := []
@@ -359,8 +346,12 @@ func _clear_of_interactables(p:Vector3, margin:float) -> bool:
 	for striker in park.strikers:
 		if Vector2(p.x-striker[0].x,p.z-striker[0].z).length()<margin+6: return false
 	for st in park.grounds.stations:
-		if Vector2(p.x-st.pos.x,p.z-st.pos.z).length()<margin+7: return false
+		if not st.extra and Vector2(p.x-st.pos.x,p.z-st.pos.z).length()<margin+7: return false
 	return true
+
+# Extra stations are placed round the solid scenery, and only soft plants give way to them.
+func _by_extra(p:Vector3, margin:float) -> bool:
+	return park.grounds.stations.any(func(st): return st.extra and Vector2(p.x-st.pos.x,p.z-st.pos.z).length()<margin)
 
 func _open(p:Vector3, margin:float) -> bool:
 	if not _clear_of_interactables(p, margin): return false
@@ -490,7 +481,7 @@ func _plant():
 			# Autumn: pull the leaves toward the nearest stand's grass.
 			var tint:Color = _turf(p).lerp([SAGE,MUSTARD,BRICK][rng.randi_range(0,2)],0.45)
 			var basis := Basis(U,rng.randf()*TAU).scaled(Vector3(size,size*rng.randf_range(0.9,1.2),size))
-			_scatter(plots,"Trees%d" % kind,Transform3D(basis,p),tint)
+			if not _by_extra(p,11): _scatter(plots,"Trees%d" % kind,Transform3D(basis,p),tint)
 			# Undergrowth round the trunk.
 			for i in 3: _tuft(plots,rng,p+park._rad(rng.randf()*TAU)*rng.randf_range(0.5,1.6))
 	# Piles lean on the tall walls, out of every line a wizard rides. Their own
@@ -538,7 +529,7 @@ func _plant():
 				if high<0.8: continue
 				var p:Vector3 = piece.frame*piece.spot(at.x,at.y,0)
 				if not _tuft(plots,rng,p,1.25): continue
-				if high>5.0 and rng.randf()<0.11 and _clear_of_interactables(p,0):
+				if high>5.0 and rng.randf()<0.11 and _clear_of_interactables(p,0) and not _by_extra(p,7):
 					var size := rng.randf_range(0.7,1.25)
 					_scatter(plots,"Bush%d" % rng.randi_range(0,2),Transform3D(Basis(U,rng.randf()*TAU).scaled(Vector3.ONE*size),p),_turf(p).lerp(SAGE,0.4))
 	for key in plots: _plot(key[0],plots[key])

@@ -415,23 +415,35 @@ func level_choices(p,avoid:=[]) -> Array:
 	# Fill remaining slots (up to 3 total) with chunky stat tomes.
 	while result.size() < 3:
 		var roll = rng.randi_range(0, 99)
-		var rarity = 0 if roll < 45 else (1 if roll < 82 else 2)
-		var pool = POOLS[rarity]
-		var pick = pool[rng.randi_range(0, pool.size() - 1)]
-		if seen_perks.has(pick[0]): continue
-		seen_perks[pick[0]] = true
-		var perk = PERKS[pick[0]]
-		# Slightly chunkier stat rolls since runs have ~15-20 level-ups instead of 40.
-		var amt:int = maxi(pick[1], roundi(pick[1] * 1.4))
-		result.append({
-			"kind": "stat",
-			"key": pick[0],
-			"amount": amt,
-			"rarity": rarity,
-			"title": "+" + str(amt) + perk[2] + perk[0],
-			"description": perk[1],
-		})
+		var card := _stat_card(0 if roll < 45 else (1 if roll < 82 else 2), 1.4, seen_perks)
+		if not card.is_empty(): result.append(card)
 	return result
+
+# A charged shrine deals three stats, never Standard. A golden one doubles up.
+func boon_choices(golden:bool,avoid:=[]) -> Array:
+	var seen := {}
+	for card in avoid: seen[card.key] = true
+	var result := []
+	while result.size() < 3:
+		var card := _stat_card(2 if golden or rng.randi_range(0,99)<30 else 1, 2.0 if golden else 1.4, seen)
+		if not card.is_empty(): result.append(card)
+	return result
+
+func _stat_card(rarity:int,boost:float,seen:Dictionary) -> Dictionary:
+	var pool = POOLS[rarity]
+	var pick = pool[rng.randi_range(0, pool.size() - 1)]
+	if seen.has(pick[0]): return {}
+	seen[pick[0]] = true
+	var perk = PERKS[pick[0]]
+	var amt:int = maxi(pick[1], roundi(pick[1] * boost))
+	return {
+		"kind": "stat",
+		"key": pick[0],
+		"amount": amt,
+		"rarity": rarity,
+		"title": "+" + str(amt) + perk[2] + perk[0],
+		"description": perk[1],
+	}
 
 func _roll_spell_card(p, seen_spells:Dictionary) -> Dictionary:
 	var depth := schools(held)

@@ -29,6 +29,13 @@ const MAP_LAYER := 20
 const MAP_WIDTH := 512.0 # orthographic width in world metres
 var map_texture:ViewportTexture
 var timer := 0.0
+# Haze, ambient, sun colour and sun strength, sky tint: dusk, night, then grease fire.
+const MOODS := [[HAZE,Color("a9a6e8"),Color("ffe0a6"),0.68,Color.WHITE],
+	[Color("6a62a8"),Color("8f9cf0"),Color("b4c8ff"),0.55,Color("5b62b8")],
+	[Color("c4513c"),Color("d49ab8"),Color("ffb070"),0.72,Color("e8785e")]]
+var env: Environment
+var sun: DirectionalLight3D
+var backdrop: ShaderMaterial
 var jump_frames: Array[Transform3D] = []
 var strikers: Array = []
 
@@ -118,13 +125,23 @@ func _process(dt: float):
 	if is_instance_valid(lights):
 		lights.position.y = 0.24+0.16*sin(timer*4.6)
 
+func set_mood(stage:int):
+	var mood:Array = MOODS[stage-1]
+	backdrop.set_shader_parameter("haze",mood[0])
+	env.fog_light_color = mood[0]
+	env.ambient_light_color = mood[1]
+	sun.light_color = mood[2]
+	sun.light_energy = mood[3]
+	var tint:Color = mood[4]
+	backdrop.set_shader_parameter("tint",Vector3(tint.r,tint.g,tint.b))
+
 func _dusk():
 	var world := WorldEnvironment.new()
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_32
-	var backdrop := ShaderMaterial.new()
+	backdrop = ShaderMaterial.new()
 	backdrop.shader = preload("res://arena/sky.gdshader")
 	backdrop.set_shader_parameter("haze",HAZE)
 	env.sky.sky_material = backdrop
@@ -144,7 +161,7 @@ func _dusk():
 	env.fog_density = 0.55
 	world.environment = env
 	add_child(world)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.light_color = Color("ffe0a6")
 	sun.light_energy = 0.68
 	sun.rotation_degrees = Vector3(-43,-38,0)
