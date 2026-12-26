@@ -134,6 +134,12 @@ func _run():
 	var sheet = combat.fields.values()[0]
 	_check(sheet.pos.z>7 and sheet.radius<R.WALL_STEP,"the sheet rises behind Bill")
 	sheet.radius = 3.0
+	combat.parade.draw_frame(0.016)
+	var flames = combat.parade.spell_fx.brush.batch.multimesh
+	var lit := 0
+	for i in range(-25,26):
+		if not R.gap(i*R.WALL/25,sheet.radius): lit += 1
+	_check(flames.visible_instance_count==2*lit,"Bill's spell flames skip safe lanes")
 	players[1].position = Vector3(3,0,-3)
 	players[2].position = Vector3(10,0,-3)
 	for i in 90: combat._field_step(sheet,1.0/60)
@@ -151,7 +157,8 @@ func _run():
 	_check(cook.type==R.COOK and cook.final,"final Cook")
 	cook.action = R.FAN
 	combat._attack(cook)
-	_check(combat.shots.size()==5,"spatula volley")
+	combat.parade.draw_frame(0.016)
+	_check(combat.shots.size()==5 and combat.parade.spell_fx.props.drawn("cleaver")==5,"five spinning cleavers")
 	players[1].position = cook.pos+Vector3.UP*4
 	players[2].position = cook.pos
 	damage.clear()
@@ -1108,6 +1115,14 @@ func _test_bosses():
 		var bill = _boss(R.BILL,row[0])
 		_step(0.05)
 		_check(bill.action==row[1],"Bill picks by range %d" % row[1])
+		_step(R.WIND[row[1]])
+		combat.parade.draw_frame(0.016)
+		_check(combat.parade.spell_fx.brush.batch.multimesh.visible_instance_count>0,"Bill's attack uses spell flames")
+	_reset()
+	var blade = combat._shoot(R.PAN,Vector3.UP,Vector3.FORWARD*16,1,-1)
+	combat._fly(blade,1.0/60)
+	combat.effect(combat.events)
+	_check(combat.parade.spell_fx.bursts.any(func(b): return b.spell==Book.DISCUS),"cleaver hits use the Discus slash")
 	# The Cook keeps his distance, throws up close and leaps from afar.
 	var cook = _boss(R.COOK,5.0)
 	_step(0.05)
@@ -1143,6 +1158,8 @@ func _test_bosses():
 	_check(peer.fields[mark.id].type==R.MARK and absf(peer.fields[mark.id].radius-mark.radius)<0.01,"peer sees the landing spot")
 	var height:float = remote.hop
 	peer._process(0.016)
+	var swipes = peer.parade.spell_fx.brush.batch.multimesh
+	_check(swipes.visible_instance_count>=2,"peer draws landing swipes")
 	_check(remote.hop>height,"peer carries the leap between snapshots")
 	host = true
 	peer.free()
@@ -1151,6 +1168,7 @@ func _test_bosses():
 	combat.parade.draw_frame(0.016)
 	_step(0.4)
 	_check(damage.get(2)==30 and not damage.has(1) and _ground(R.MARK).is_empty() and cook.hop==0 and cook.action!=R.LEAP,"landing hits whoever stayed")
+	_check(combat.parade.spell_fx.bursts.any(func(b): return b.spell==Book.STONE_SHOT and b.radius==R.LEAP_BLAST),"landing uses kinetic spell impact")
 	# He falls in mid leap and leaves no marker behind.
 	cook = _boss(R.COOK,28.0)
 	_step(0.9)
@@ -1591,7 +1609,7 @@ func _test_spell_fx():
 	const DT = 1.0/60
 	var fx_view = combat.parade.spell_fx
 	combat.effect([["blast",Vector3.ZERO,0,4.0],["blast",Vector3.ZERO,R.PAN,4.0,Vector3.ZERO]])
-	_check(fx_view.bursts.is_empty() and combat.parade.sparks.size()==2,"chest and boss keep original renderer")
+	_check(fx_view.bursts.is_empty() and combat.parade.sparks.size()==2,"chest and brute keep original renderer")
 	combat._impact(R.GREASE,Vector3.ZERO,1,1)
 	var slick = combat.snapshot()
 	var id = combat.fields.keys()[0]

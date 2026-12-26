@@ -105,6 +105,18 @@ func _near(pos:Vector3) -> bool:
 
 # --- Shots ------------------------------------------------------------------
 
+func blade(s):
+	var turn:float = brush.clock+s.id*0.37
+	var tilt := _slice(s.pos,turn,Kit.GRISTLE)
+	_prop("cleaver",s.pos,tilt,1.65)
+
+# The Cook throws steel with the same spin as Discus, edged in red.
+func _slice(pos:Vector3, turn:float, edge:int) -> Basis:
+	var tilt:Basis = brush.view*Basis(Vector3.RIGHT,-0.45)*Basis(Vector3.BACK,turn*17)
+	for i in 2:
+		brush._floor(Brush.SWIPE,edge if i else Kit.KINETIC,pos,2.1,0,0.9,tilt*Basis(Vector3.BACK,i*PI),1.05)
+	return tilt
+
 func streak(spell:int) -> float:
 	if spell==B.BACKSPLASH: return 0.0
 	return SHOTS[spell][5] if SHOTS.has(spell) else 0.74
@@ -203,10 +215,7 @@ func projectile(s, spell:int, hue:int, axis:Vector3) -> void:
 				brush._stamp(Brush.DROP,R.WATER,pos-axis*(0.5+1.2*u)+Vector3.DOWN*0.5*u*u+brush.view.x*sin(i*2.4)*0.3,0.32*(1.1-u),0.46*(1.1-u))
 		SPIN:
 			for i in 2: brush._stamp(Brush.SWIPE,Kit.KINETIC,pos,1.75,1.75,0,0.85,1.0,turn*15+i*PI)
-		SLICE:
-			var tilt:Basis = brush.view*Basis(Vector3.RIGHT,-0.45)*Basis(Vector3.BACK,turn*17)
-			for i in 2:
-				brush._floor(Brush.SWIPE,R.SNOW if i else Kit.KINETIC,pos,2.1,0,0.9,tilt*Basis(Vector3.BACK,i*PI),1.05)
+		SLICE: _slice(pos,turn,R.SNOW)
 		SMOKE:
 			for i in 2:
 				var u := fposmod(turn*2+i*0.5,1.0)

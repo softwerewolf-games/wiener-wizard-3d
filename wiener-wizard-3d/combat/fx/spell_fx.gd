@@ -236,6 +236,7 @@ func draw_frame(director, dt:float):
 	hearth.sync(director.fields,grounds.active,clock)
 	for shot in director.shots.values():
 		if shot.type<=R.GAS: _projectile(shot,dt)
+		elif shot.type==R.PAN and _in_view(shot.pos,2.0): plates.blade(shot)
 	for id in trails.keys():
 		if director.shots.has(id): continue
 		var trail:Trail = trails[id]
@@ -255,6 +256,10 @@ func draw_frame(director, dt:float):
 	_draw_pulls(dt)
 	hearth.draw(brush,_in_view,DETAIL_RANGE_SQ)
 	for f in director.fields.values():
+		# The wall can cross the view even when its centre is offscreen.
+		if f.type==R.FIRE_WAVE:
+			_wall(director,f)
+			continue
 		if not _in_view(f.pos,f.radius+2.0): continue
 		if f.type>=Arsenal.OBJECT: plates.construct(f,f.type-Arsenal.OBJECT)
 		elif grounds.active.has(f.id) and eye.distance_squared_to(f.pos)<DETAIL_RANGE_SQ:
@@ -268,6 +273,34 @@ func draw_frame(director, dt:float):
 	for batch in [heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: batch.finish(clock)
 	props.finish()
 	_finish_post()
+
+func _wall(director,f):
+	var side := Vector3.RIGHT.rotated(Vector3.UP,f.face)
+	for i in range(-25,26):
+		var along := i*R.WALL/25
+		if R.gap(along,f.radius): continue
+		var foot:Vector3 = f.pos+side*along
+		foot.y = director.Grounds.drape(f.pos,foot,director._height(foot))
+		if not _in_view(foot,3.0): continue
+		var phase := fposmod(clock*1.5+i*0.37,1.0)
+		var h := 2.2+0.4*sin(clock*13+i*4)
+		brush._stamp(Brush.FLAME,R.FIRE,foot+Vector3.UP*h*0.45,2.8,h,phase)
+		brush._stamp(Brush.FLAME,R.FIRE,foot+Vector3.UP*0.42,2.6,1.1,fposmod(phase+0.5,1.0),1,1.25)
+
+func rush(e):
+	if not _in_view(e.pos,6.0): return
+	var facing := Basis(Vector3.UP,e.face)
+	for side in [-1,1]:
+		for i in 4:
+			var phase := fposmod(clock*2.0+i*0.31,1.0)
+			var at:Vector3 = e.pos+facing*Vector3(side*1.55,0.8,0.95*i)
+			brush._stamp(Brush.FLAME,R.FIRE,at,2.0,2.4-i*0.4,phase,1-i*0.2)
+
+func landing_mark(frame:Transform3D,radius:float):
+	if not _in_view(frame.origin,R.LEAP_BLAST*2): return
+	var tilt := frame.basis*FLAT*Basis(Vector3.BACK,clock*5)
+	for i in 2:
+		brush._floor(Brush.SWIPE,Kit.GRISTLE,frame*(Vector3.UP*0.12),radius*2,0,0.9,tilt*Basis(Vector3.BACK,i*PI))
 
 # One number for the body shaders, bit for bit as status.gdshaderinc reads it.
 static func mask(e) -> int:

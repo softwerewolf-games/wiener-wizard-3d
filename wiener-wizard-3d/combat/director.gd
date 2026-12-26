@@ -642,7 +642,7 @@ func _leap(e,dt:float):
 			e.hop = 0.0
 			e.action = Rules.WALK
 			e.wait = Rules.RECOVERY[Rules.LEAP]
-			_vfx("blast",e.pos,Rules.PAN,Rules.LEAP_BLAST)
+			_vfx("blast",e.pos,Book.SPELLS[Book.STONE_SHOT].style,Rules.LEAP_BLAST,Vector3.ZERO,Book.STONE_SHOT)
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
 				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,30,_flat(diff).normalized()*9+Vector3.UP*6)
@@ -870,7 +870,10 @@ func _fly(s,dt:float):
 				impact = true
 				break
 		if impact:
-			_vfx("blast",s.pos,s.type,1.0)
+			if s.type==Rules.PAN:
+				_vfx("blast",s.pos,Book.SPELLS[Book.DISCUS].style,1.0,Vector3.ZERO,Book.DISCUS)
+			else:
+				_vfx("blast",s.pos,s.type,1.0)
 			# Spit leaves a small pool of acid, as long as spells have room.
 			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3:
 				self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0,true)

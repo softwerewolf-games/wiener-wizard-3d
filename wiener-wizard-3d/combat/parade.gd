@@ -10,7 +10,7 @@ const MINT = Color("41fee1")
 var crowd := preload("crowd/crowd.gd").new()
 var familiars := preload("familiars/familiars.gd").new()
 
-enum { BOX, BALL, DISC, RING, SPIKE, LIGHT }
+enum { BOX, BALL, RING, SPIKE, LIGHT }
 var director
 var spell_fx := preload("fx/spell_fx.gd").new()
 var batches:Array[MultiMesh] = []
@@ -37,9 +37,6 @@ func setup(source):
 	var sphere = SphereMesh.new()
 	sphere.radial_segments = 10
 	sphere.rings = 6
-	var disc = CylinderMesh.new()
-	disc.radial_segments = 24
-	disc.height = 1
 	var hoop = TorusMesh.new()
 	hoop.inner_radius = 0.925
 	hoop.outer_radius = 1.0
@@ -49,9 +46,9 @@ func setup(source):
 	spike.top_radius = 0
 	spike.radial_segments = 6
 	spike.height = 1
-	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new()]
+	var meshes = [BoxMesh.new(),sphere,hoop,spike,BoxMesh.new()]
 	var cap:int = source.MAX_MOBS
-	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152]
+	var caps = [640,3*cap+512,2*cap+192,4*cap+384,10*cap+1152]
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
@@ -140,14 +137,11 @@ func draw_frame(dt:float):
 	familiars.draw_frame(director,dt)
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
-		elif f.type==R.FIRE_WAVE:
-			frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
-			_wall(f.radius)
-			frame = Transform3D.IDENTITY
 		elif f.type==R.MARK:
 			frame = Transform3D(director.Grounds.tilt(f.pos,director._height),f.pos)
 			_ring(Vector3.UP*0.1,R.LEAP_BLAST,WHITE if f.radius>R.LEAP_BLAST*0.8 else RED)
 			_ring(Vector3.UP*0.1,f.radius,SUN)
+			spell_fx.landing_mark(frame,f.radius)
 			frame = Transform3D.IDENTITY
 	for id in director.game.players:
 		var p = director.game.players[id]
@@ -159,7 +153,7 @@ func draw_frame(dt:float):
 		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
 	for s in director.shots.values():
-		if s.type>R.GAS: _missile(s)
+		if s.type==R.GLOB: _missile(s)
 	for item in director.drops.values(): _loot(item)
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
@@ -178,6 +172,7 @@ func _climb(e,dt:float) -> float:
 	return y
 
 func _enemy(e):
+	if e.type==R.BILL and e.action==R.RUSH and e.wind<=0: spell_fx.rush(e)
 	# Only warnings and ice spikes need a local frame. Long attacks can
 	# still reach into view when their caster is behind the camera.
 	if e.wind>0:
@@ -252,30 +247,11 @@ func _warning(e):
 			for i in range(-R.BLADES,R.BLADES+1) if e.action==R.FAN else [0]:
 				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.BLADE_STEP*i)*14,0.095,c)
 
-func _wall(phase:float):
-	var lit := false
-	var last := Vector3.ZERO
-	for i in range(-25,26):
-		var along := i*R.WALL/25
-		var spot := _ground_point(Vector3(along,0.14,0))
-		var open := R.gap(along,phase)
-		if lit and not open: _line(last,spot,0.32,SUN)
-		lit = not open
-		last = spot
-		if open: continue
-		var h := 1.5+0.5*sin(i*4+clock*17)
-		_part(SPIKE,spot+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
-		_part(SPIKE,spot+Vector3.UP*h*0.3,Vector3(0.8,h*0.6,1.5),SUN)
-
 func _missile(s):
 	var p:Vector3 = s.pos
 	var c:Color = R.HUE[s.type]
-	if s.type==R.PAN:
-		_part(DISC,p,Vector3(1.25,0.16,1.25),c)
-		_ring(p,0.86,RED)
-		return
 	var d:Vector3 = s.vel.normalized()
-	_part(BALL,p,Vector3.ONE*(0.73 if s.type==R.GLOB else 0.48),c)
+	_part(BALL,p,Vector3.ONE*0.73,c)
 	_line(p,p-d*1.44,0.16,c)
 	_line(p-d*1.45,p-d*2.2,0.063,WHITE)
 
