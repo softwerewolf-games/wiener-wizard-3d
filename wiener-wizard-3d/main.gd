@@ -11,6 +11,8 @@ const Book = preload("res://combat/spellbook.gd")
 const Build = preload("res://combat/build.gd")
 const LEVEL_TIMEOUT := 20.0
 const RESUME_DELAY := 3.0
+const LEVEL_RESUME := 1.0 # Countdown after a level-up, then as long again unhurt.
+const REROLL_TIME := 8.0 # Least time left to read rerolled cards.
 
 var colors = [Color("ffb825"),Color("37edce"),Color("fa618d"),Color("b196ff")]
 var players := {}
@@ -32,6 +34,8 @@ var pending_levels := 0
 var level_pause := false
 var level_timer := 0.0
 var waiting_level := false
+var level_picks := {} # Peer id to the card they took. Empty while they choose.
+var rerolls_used := 0
 var team_paused := false
 var paused := false
 var paused_by := 0
@@ -156,6 +160,8 @@ func _begin():
 	level_pause = false
 	level_timer = 0.0
 	waiting_level = false
+	level_picks = {}
+	rerolls_used = 0
 	team_paused = false
 	paused = false
 	paused_by = 0
@@ -295,7 +301,9 @@ func _request_seat(hero:int,badges:int,disabled:int,ranks:PackedByteArray):
 				_sync_pause.rpc_id(id,true,paused_by,0.0)
 			if level_pause:
 				offers[id] = players[id].build.level_choices(players[id])
+				level_picks[id] = ""
 				_send_level_offer(id, false)
+				_share_picks()
 			toast("Wizard %d joined!" % (i+1))
 			return
 
@@ -329,7 +337,10 @@ func _peer_left(id):
 	browsing.erase(id)
 	revisions.erase(id)
 	if mode=="lobby": _update_lobby()
-	if level_pause: _check_level_done()
+	level_picks.erase(id)
+	if level_pause:
+		_share_picks()
+		_check_level_done()
 	toast("A wizard left the run")
 
 func controls_enabled() -> bool:
@@ -442,7 +453,7 @@ func _physics_process(dt):
 			level_timer = maxf(0.0, level_timer - dt)
 			if level_timer <= 0.0:
 				for id in offers.keys():
-					_act(id, "pick", 0, revisions.get(id, 0))
+					_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
 			if kind == "host":
 				frame += 1
 				if frame % 4 == 0: _broadcast()
@@ -484,7 +495,7 @@ func _physics_process(dt):
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
 			combat.dash_fire(actor.position,actor.power)
 	prizes.step(dt, inputs)
-	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.collected == 0:
+	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.chests_opened == 0:
 		_announce("Zoom the fairground for Prize Chests, Shrines, Sizzle Presses and the Last Call Bell!")
 	combat.tick(dt,inputs)
 	if combat.damage_dealt>0:
@@ -729,28 +740,63 @@ func on_bill_defeated(pos:Vector3):
 		if p.hp <= 0:
 			p.hp = p.max_hp * 0.55
 			p.revive = 0
-	prizes._grant_shared_chest(pos, true)
+	prizes._grant_shared_items(pos, true)
 	_announce("Bill defeated! +15 Tickets and rare items for the squad!")
 
 func _begin_level_up():
 	level_pause = true
 	level_timer = LEVEL_TIMEOUT
 	offers.clear()
+	level_picks = {}
 	for id in order:
 		offers[id] = players[id].build.level_choices(players[id])
+		level_picks[id] = ""
 		_send_level_offer(id, false)
+	_share_picks()
+
+func _share_picks():
+	if kind != "host": return
+	for id in order:
+		if id != 1: _show_picks.rpc_id(id, level_picks)
+
+@rpc("authority","reliable")
+func _show_picks(picks:Dictionary):
+	level_picks = picks
+
+func rerolls_left() -> int:
+	return Build.REROLL_LIMIT - rerolls_used
+
+func reroll_price() -> int:
+	return Build.level_reroll_cost(rerolls_used, players[me].ranks)
+
+func _reroll(id:int):
+	var p = players[id]
+	var kit = p.build
+	if kit.level_rerolls >= Build.REROLL_LIMIT:
+		_notify_peer(id, "No rerolls left this run")
+		return
+	var cost := Build.level_reroll_cost(kit.level_rerolls, p.ranks)
+	if squad_tickets < cost:
+		_notify_peer(id, "Need %d Tickets to reroll" % cost)
+		return
+	spend_tickets(cost)
+	kit.level_rerolls += 1
+	offers[id] = kit.level_choices(p, offers[id])
+	level_timer = maxf(level_timer, REROLL_TIME)
+	_send_level_offer(id, false)
 
 func _send_level_offer(id:int, is_waiting:bool):
 	revisions[id] = revisions.get(id, 0) + 1
 	var pool:Array = offers.get(id, [])
 	if id == me:
-		_present_level(pool, revisions[id], level_timer, is_waiting, level_pause)
+		_present_level(pool, revisions[id], level_timer, is_waiting, level_pause, players[id].build.level_rerolls)
 	else:
-		_present_level.rpc_id(id, pool, revisions[id], level_timer, is_waiting, level_pause)
+		_present_level.rpc_id(id, pool, revisions[id], level_timer, is_waiting, level_pause, players[id].build.level_rerolls)
 
 @rpc("authority","reliable")
-func _present_level(pool:Array, version:int, timer:float, is_waiting:bool, active:bool):
+func _present_level(pool:Array, version:int, timer:float, is_waiting:bool, active:bool, rerolled:int):
 	if mode != "playing": return
+	rerolls_used = rerolled
 	level_pause = active
 	level_timer = timer
 	waiting_level = is_waiting
@@ -770,8 +816,12 @@ func _check_level_done():
 		return
 	level_pause = false
 	level_timer = 0.0
+	resume_countdown = LEVEL_RESUME
 	for id in order:
+		# Elapsed holds still during the countdown, so this starts when play does.
+		invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + LEVEL_RESUME)
 		_send_level_offer(id, false)
+		if kind == "host" and id != 1: _sync_pause.rpc_id(id, team_paused, paused_by, resume_countdown)
 	_refresh_mouse()
 
 func choose(index:int):
@@ -798,14 +848,19 @@ func _act(id,action:String,index:int,version:int):
 		return
 	if revisions.get(id,0)!=version: return
 	if offers.has(id):
+		if action=="reroll":
+			_reroll(id)
+			return
 		if action!="pick" or index<0 or index>=offers[id].size(): return
 		var item = offers[id][index]
 		p.build.apply_choice(p, item)
 		offers.erase(id)
+		level_picks[id] = item.title
 		if offers.is_empty():
 			_check_level_done()
 		else:
 			_send_level_offer(id, true)
+			_share_picks()
 
 func _finish(result):
 	if not debug_run and not endless and mode=="playing":

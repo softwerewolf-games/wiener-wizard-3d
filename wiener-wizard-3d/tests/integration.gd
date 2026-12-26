@@ -2,6 +2,58 @@ extends SceneTree
 
 var errors := 0
 
+# Rerolls, the timeout pick and what teammates see while they wait.
+func _level_offers(game):
+	var p = game.players[1]
+	var kit = p.build
+	var saved := [kit.held.duplicate(),kit.stats.duplicate(),p.power,p.haste,p.speed_mult,p.max_hp,p.hp]
+	game._begin_level_up()
+	var first:Array = game.choices.duplicate()
+	game.squad_tickets = 4
+	game.trade("reroll")
+	check(game.choices==first and game.squad_tickets==4 and game.rerolls_left()==5,"reroll refused without enough tickets")
+	game.squad_tickets = 100
+	game.level_timer = 1.0
+	var spent := []
+	for i in 5:
+		var before:Array = game.choices.duplicate()
+		spent.append(game.reroll_price())
+		game.trade("reroll")
+		check(not game.choices.any(func(card): return before.any(func(old): return old.title==card.title)),"reroll %d deals new cards"%(i+1))
+	check(spent==[5,10,15,20,25] and game.squad_tickets==25,"each reroll costs 5 more tickets")
+	check(game.level_timer>=8.0,"reroll leaves time to read")
+	first = game.choices.duplicate()
+	game.squad_tickets = 100
+	game.trade("reroll")
+	check(game.choices==first and game.squad_tickets==100 and game.rerolls_left()==0,"five rerolls a run")
+	game.choose(0)
+	game._begin_level_up()
+	check(game.rerolls_left()==0,"reroll limit carries across level-ups")
+	game.choose(0)
+	var spell := {"kind":"spell","upgrade":false}
+	var better := {"kind":"spell","upgrade":true}
+	var stat := {"kind":"stat"}
+	var fusion := {"kind":"fusion"}
+	check(game.Build.safe_choice([fusion,spell,stat])==2 and game.Build.safe_choice([spell,better,stat])==1,"timeout avoids new spells and fusions")
+	game._begin_level_up()
+	game.offers[1] = [{"kind":"spell","code":game.Book.SNOWBALL,"tier":1,"upgrade":false,"title":"New"},
+		{"kind":"stat","key":"Regen","amount":1,"title":"Stat"}]
+	var size:int = kit.held.size()
+	game.level_timer = 0.0
+	game.resume_countdown = 0.0
+	game._physics_process(0.0)
+	check(not game.level_pause and kit.held.size()==size and game.level_picks[1]=="Stat","timeout takes the stat card")
+	kit.held = saved[0]
+	kit.stats = saved[1]
+	p.power = saved[2]
+	p.haste = saved[3]
+	p.speed_mult = saved[4]
+	p.max_hp = saved[5]
+	p.hp = saved[6]
+	game.squad_tickets = 12
+	game.resume_countdown = 0.0
+	game.invulnerable.clear()
+
 func _initialize():
 	call_deferred("_check_run")
 
@@ -76,6 +128,12 @@ func _check_run():
 	game.choose(0)
 	check(not game.level_pause and game.choices.is_empty(),"picking 1 of 3 resumes play")
 	check(p.velocity.distance_to(Vector3(18.0, 9.5, -12.0)) < 0.5,"momentum preserved when returning from level-up")
+	# Play eases back in: a short countdown, then a moment without damage.
+	check(is_equal_approx(game.resume_countdown,1.0),"level-up ends in a 1s countdown")
+	game.resume_countdown = 0.0
+	check(not game.hurt(1,5) and p.hp==p.max_hp,"wizards are safe as play resumes")
+	game.invulnerable.clear()
+	_level_offers(game)
 	# Team-wide pause + 3s countdown preserves momentum and allows aimed toggle.
 	p.build.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,1),Vector2i(3,1),Vector2i(4,1),Vector2i(5,1)]
 	game.request_pause(true)
@@ -119,10 +177,19 @@ func _check_run():
 	game.prizes.bell_discovered = false
 	game.prizes.apply_state(snapshot[4])
 	check(game.prizes.bell_discovered,"full snapshot restores squad bell discovery")
-	# 1. Relic chests (3 hilltop powers shared).
+	# 1. Relic chests (3 hilltop powers shared, each bought at the common chest price).
+	game.squad_tickets = 11
+	p.position = game.prizes.boxes[0].position
+	for _t in 60: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.collected==0 and game.squad_tickets==11,"gold chest stays shut without enough tickets")
+	check(not game.prizes.nearby_prompt(p.position).affordable,"gold chest shows its price")
+	game.squad_tickets = 57
+	for _t in 45: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.collected==1 and game.squad_tickets==45,"standing on an affordable gold chest buys it")
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
-		game.prizes.step(1.0/60.0, {})
+		game.prizes.step(1.0/60.0, {1:{"interact":true}})
+	check(game.squad_tickets==0 and game.prizes.chest_cost()==41,"each gold chest costs half as much again as the last")
 	check(game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three relic chest powers shared")
 	# 2. Shared Prize Chest (costs shared Tickets, gives EVERYONE an item).
 	game.squad_tickets = 100
@@ -143,6 +210,8 @@ func _check_run():
 	var before_p_loot:int = p.build.loot.size()
 	var before_m_loot:int = mate.build.loot.size()
 	check(game.prizes.interact_station(1, chest_idx),"prize chest opened")
+	check(game.squad_tickets==59 and game.prizes.chest_cost()==61,"prize and gold chests share one rising price")
+	check(not game.prizes.interact_station(1, chest_idx) and game.squad_tickets==59,"opened chest cannot be bought twice")
 	check(p.build.loot.size()==before_p_loot+1 and mate.build.loot.size()==before_m_loot+1,"shared prize chest gives everyone an item")
 	# 3. High-Striker Shrine (free charge for squad buff).
 	p.position = st_list[shrine_idx].pos

@@ -14,6 +14,8 @@ const SHRINE_BUFFS := [
 	["BlastRadius", 1, "Spread Shrine  ·  +1 Spell Radius for all!"],
 	["FluidDepth", 25, "Flood Shrine  ·  +25% Puddle Depth for all!"],
 ]
+const CHEST_BASE := 12.0
+const CHEST_GROWTH := 1.5
 const GOLD = Color("ffc243")
 const TEAL = Color("19c9bd")
 const CRIMSON = Color("e03c2f")
@@ -69,13 +71,17 @@ func _model(draw:Callable) -> Mesh:
 	draw.call(art)
 	return art.bake()
 
+# Gold and Prize Chests share one price, which compounds with every chest opened:
+# 12, 18, 27, 41, 61, 91, 137, 205, 308, 461, 692.
 func chest_cost() -> int:
-	return 12 + chests_opened * 4
+	return roundi(CHEST_BASE * pow(CHEST_GROWTH, chests_opened))
 
 func press_cost() -> int:
 	return 18 + presses_used * 6
 
 func is_used(index:int) -> bool:
+	var st:Dictionary = game.park.grounds.stations[index]
+	if st.kind == Grounds.STATION_RELIC: return bool(collected & (1 << st.meta))
 	return bool(used_mask & (1 << index))
 
 func update(mask:int):
@@ -108,9 +114,7 @@ func _refresh_visibility():
 	var st_list:Array = game.park.grounds.stations
 	for i in mini(nodes.size(), st_list.size()):
 		var st:Dictionary = st_list[i]
-		if st.kind == Grounds.STATION_RELIC:
-			nodes[i].visible = not bool(collected & (1 << st.meta))
-		elif st.kind == Grounds.STATION_BOSS_BELL:
+		if st.kind == Grounds.STATION_BOSS_BELL:
 			nodes[i].visible = true
 		else:
 			nodes[i].visible = not is_used(i)
@@ -137,7 +141,7 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 		if boss_countdown <= 0.0:
 			game.combat.summon_at(game.combat.Rules.COOK, boss_summoned_pos)
 
-	# 2. Check Relic chests (proximity pickup) and Shrine charging (stand in ring).
+	# 2. Check bell discovery and Shrine charging (stand in ring).
 	var best_shrine := -1
 	var best_shrine_chargers := 0
 	for i in st_list.size():
@@ -147,15 +151,6 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 				if p.hp > 0 and p.position.distance_squared_to(st.pos) <= BELL_DISCOVERY_RANGE * BELL_DISCOVERY_RANGE:
 					bell_discovered = true
 					game._announce("Last Call Bell found! Follow the skull.")
-					break
-		elif st.kind == Grounds.STATION_RELIC:
-			if collected & (1 << st.meta): continue
-			for p in game.players.values():
-				if p.hp <= 0: continue
-				if (p.position + Vector3.UP).distance_squared_to(st.pos + Vector3.UP * 0.78) <= 6.25:
-					update(collected | (1 << st.meta))
-					game._announce(LABELS[st.meta])
-					game.fx([["blast", st.pos + Vector3.UP, st.meta % 3, 4.0]])
 					break
 		elif st.kind == Grounds.STATION_SHRINE and not is_used(i):
 			var chargers := 0
@@ -194,8 +189,8 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 			_chest_hold.erase(id)
 			continue
 		var st:Dictionary = st_list[near_idx]
-		# Allow brief stand-to-open on affordable Prize Chests too, or instant press [E].
-		if not pressed and st.kind == Grounds.STATION_CHEST and p.position.distance_squared_to(st.pos) <= 6.25:
+		# Standing on an affordable chest opens it after a moment. Pressing [E] is instant.
+		if not pressed and st.kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST] and game.squad_tickets >= chest_cost() and p.position.distance_squared_to(st.pos) <= 6.25:
 			var hold:Dictionary = _chest_hold.get(id, {"idx": near_idx, "time": 0.0})
 			if hold.idx != near_idx:
 				hold = {"idx": near_idx, "time": 0.0}
@@ -217,7 +212,7 @@ func _nearest_interactable(pos:Vector3) -> int:
 	var best_d2 := 25.0 # 5.0 m radius
 	for i in st_list.size():
 		var st:Dictionary = st_list[i]
-		if st.kind in [Grounds.STATION_RELIC, Grounds.STATION_SHRINE]: continue
+		if st.kind == Grounds.STATION_SHRINE: continue
 		if st.kind != Grounds.STATION_BOSS_BELL and is_used(i): continue
 		var d2 := pos.distance_squared_to(st.pos)
 		if d2 < best_d2 and absf(pos.y - st.pos.y) < 4.0:
@@ -231,23 +226,28 @@ func interact_station(peer_id:int, idx:int) -> bool:
 	if idx < 0 or idx >= st_list.size(): return false
 	var st:Dictionary = st_list[idx]
 	match st.kind:
-		Grounds.STATION_CHEST:
+		Grounds.STATION_RELIC, Grounds.STATION_CHEST:
 			if is_used(idx): return false
 			var cost := chest_cost()
 			if game.squad_tickets < cost:
-				game._notify_peer(peer_id, "Need %d Tickets for Prize Chest" % cost)
+				game._notify_peer(peer_id, "Need %d Tickets for %s Chest" % [cost, "Gold" if st.kind == Grounds.STATION_RELIC else "Prize"])
 				return false
 			game.spend_tickets(cost)
-			used_mask |= (1 << idx)
 			chests_opened += 1
-			_grant_shared_chest(st.pos, false)
+			if st.kind == Grounds.STATION_RELIC:
+				update(collected | (1 << st.meta))
+				game._announce(LABELS[st.meta])
+				game.fx([["blast", st.pos + Vector3.UP, st.meta % 3, 4.0]])
+			else:
+				used_mask |= (1 << idx)
+				_grant_shared_items(st.pos, false)
 			_refresh_visibility()
 			return true
 		Grounds.STATION_RUSH_BELL:
 			if is_used(idx): return false
 			used_mask |= (1 << idx)
 			game.combat.trigger_rush_horde(st.pos)
-			_grant_shared_chest(st.pos, true)
+			_grant_shared_items(st.pos, true)
 			game._announce("Rush Bell! Elite horde incoming — rare items for the squad!")
 			game.fx([["blast", st.pos + Vector3.UP, 0, 6.0]])
 			_refresh_visibility()
@@ -289,12 +289,12 @@ func _complete_shrine(idx:int):
 	game.fx([["blast", st.pos + Vector3.UP * 1.5, 1, 5.5]])
 	_refresh_visibility()
 
-func _grant_shared_chest(pos:Vector3, rare_only:bool):
+func _grant_shared_items(pos:Vector3, rare_only:bool):
 	for id in game.order:
 		var p = game.players[id]
 		var code:int = p.build.roll_item(p, rare_only)
 		var label:String = p.build.receive(p, code)
-		game._notify_peer(id, ("Rare Chest: " if rare_only else "Prize Chest: ") + label)
+		game._notify_peer(id, ("Rare Item: " if rare_only else "Prize Chest: ") + label)
 	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
 
 func _apply_sizzle_press(pos:Vector3):
@@ -321,6 +321,9 @@ func nearby_prompt(pos:Vector3) -> Dictionary:
 		return {}
 	var st:Dictionary = st_list[idx]
 	match st.kind:
+		Grounds.STATION_RELIC:
+			var cost := chest_cost()
+			return {"text": "[E] Gold Chest  ·  %d Tickets (Power for all)" % cost, "affordable": game.squad_tickets >= cost, "color": GOLD}
 		Grounds.STATION_CHEST:
 			var cost := chest_cost()
 			return {"text": "[E] Prize Chest  ·  %d Tickets (Item for all)" % cost, "affordable": game.squad_tickets >= cost, "color": GOLD}

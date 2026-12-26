@@ -55,6 +55,8 @@ func layout_overlay():
 		var start_x:float = c.x - 142.0 - total_w * 0.5
 		for i in count:
 			actions.append({"rect":Rect2(start_x + i * width, c.y - 280, width - 12, 536),"action":"pick"+str(i)})
+		if game.rerolls_left()>0:
+			actions.append({"rect":Rect2(c.x-100,c.y+290,412,56),"action":"reroll"})
 	elif ui.page=="pause":
 		var x := c.x-590
 		var buttons := [["resume","Resume"],["guide","How to play"],["leave","Exit to menu"]]
@@ -683,9 +685,18 @@ func _copy(s:String,x:float,y:float,width:int):
 const RARITY = ["Standard","Deluxe","Premium","Signature"]
 func _counter():
 	if game.get("waiting_level") == true:
-		_panel(640,290,"Ready!")
+		var rows:int = game.order.size()
+		var top:float = _panel(640,190+rows*46,"Ready!").y+140
 		var secs := ceili(float(game.get("level_timer") if game.get("level_timer") != null else 0.0))
-		_note("Waiting for the other wizards (%ds)" % secs if secs > 0 else "Waiting for the other wizards", c.y)
+		_note("Waiting for the other wizards (%ds)" % secs if secs > 0 else "Waiting for the other wizards", top-35)
+		for i in rows:
+			var id:int = game.order[i]
+			var y := top+20+i*46
+			var hue:Color = game.colors[game.slot(id)]
+			plate(Rect2(c.x-260,y-18,520,38),hue,PLUM,2)
+			words("P%d%s"%[game.slot(id)+1,"  (you)" if id==game.me else ""],c.x-246,y,18,hue)
+			var pick:String = game.level_picks.get(id,"")
+			words(pick if pick else "Choosing...",c.x+246,y,18,CREAM if pick else MUSTARD,2,370,false)
 		return
 	var kit = game.players[game.me].build
 	var o = c-Vector2(616,358)
@@ -733,7 +744,12 @@ func _counter():
 	plate(Rect2(o.x,o.y+635,946,81),ink,paper)
 	heading("Tickets",o.x+86,o.y+675,23,132)
 	centered(str(kit.tickets),o.x+206,o.y+675,36,accent,113)
-	words("Click a card or press 1 – %d  ·  Momentum preserved on resume" % maxi(1, count), o.x + 280, o.y + 675, 18, muted, 0, 640)
+	words("Click a card or press 1 – %d" % maxi(1, count), o.x + 280, o.y + 675, 18, muted, 0, 225)
+	if actions.size()>count:
+		var cost:int = game.reroll_price()
+		var button := "Reroll [%s]  ·  %d tickets  ·  %d left"%["Y" if ui.pad else "R",cost,game.rerolls_left()]
+		action_button(actions[count].rect,button,ui.focus==count,ui.pressed==count,false,kit.tickets<cost,21)
+	else: words("No rerolls left this run",o.x+722,o.y+675,18,muted,1,400)
 
 func _pause():
 	var o := c-Vector2(590,340)
