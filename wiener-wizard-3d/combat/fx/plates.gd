@@ -751,14 +751,15 @@ func construct(f, spell:int) -> void:
 				brush._stamp(Brush.SMOKE,R.SNOW,pos+brush.view.x*(i-1)*(0.7+0.5*u)+Vector3.UP*(1.1-0.7*u),1.1,0.7,0.2+0.6*u,0.75)
 				brush._stamp(Brush.STAR,R.SNOW,pos+brush.view.x*sin(i*2.4)+Vector3.UP*(1.2+0.5*u),0.5*sin(u*PI),0.5*sin(u*PI),0,1,1.2)
 		B.ONION_RING:
-			var lift:float = 0.0 if grow==1.0 else 0.9 # Fused rings travel at ground height.
+			var lift:float = 0.84 if grow==1.0 else 0.9
+			if grow==1.0: grow = 0.65
 			var at:Vector3 = pos+Vector3.UP*lift
 			_prop("onion",at,Basis(brush.view.x,0.75+0.25*sin(clock*3))*Basis(Vector3.UP,clock*9)*Brush.FLAT,1.55*grow)
 			if not close: return
 			brush._floor(Brush.SWIPE,Kit.KINETIC,at,2.4*grow,0,0.8,Brush.FLAT*Basis(Vector3.BACK,clock*9),1.0)
 			for i in 2:
 				var u := fposmod(clock*2.5+i*0.5,1.0)
-				_prop("crumb",at+Vector3(sin(i*2.4+clock),-0.9*u*u,cos(i*2.4+clock))*0.7,Basis(Vector3.RIGHT,u*9),0.14*(1-u))
+				_prop("crumb",at+Vector3(sin(i*2.4+clock),-0.9*u*u,cos(i*2.4+clock))*0.7*minf(grow,1.0),Basis(Vector3.RIGHT,u*9),0.14*(1-u))
 		B.STICKY_BOUNCE:
 			var at:Vector3 = pos+Vector3.UP*(f.radius*0.6+absf(sin(brush.clock*9+f.id))*0.5)
 			_prop("gumball",at,Basis(_heading(f).cross(Vector3.UP),-clock*9),f.radius*1.9)
