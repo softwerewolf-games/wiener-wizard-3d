@@ -20,6 +20,9 @@ var clock := 0.0
 var levels := {} # last surface height under each enemy
 var climbs := {} # displayed height while crossing a wall
 var sparks := []
+const MAX_NUMBERS := 48
+const NUMBER_LIFE := 0.7
+var numbers := []
 var caption_node:Label3D
 var caption_age := 0.0
 
@@ -112,6 +115,8 @@ func _construct(f):
 
 func draw_frame(dt:float):
 	clock += dt
+	while not numbers.is_empty() and clock-numbers.front().start>=NUMBER_LIFE:
+		numbers.pop_front()
 	counts.fill(0)
 	spell_fx.begin_frame(dt)
 	var enemies = director.enemies.values()
@@ -269,6 +274,11 @@ func _loot(item):
 # Every peer paints its own blood.
 func spill(e):
 	spell_fx.gore.spill(e.pos,R.SIZE[e.type],director._height,director.ground.standing)
+
+func damage_number(pos:Vector3,amount:float,lethal:bool):
+	if numbers.size()>=MAX_NUMBERS: numbers.pop_front()
+	var label := str(roundi(amount)) if amount>=0.5 else "<1"
+	numbers.append({"pos":pos,"label":label,"lethal":lethal,"start":clock,"rise":0.0})
 
 func caption(message:String,pos:Vector3):
 	caption_node.text = message

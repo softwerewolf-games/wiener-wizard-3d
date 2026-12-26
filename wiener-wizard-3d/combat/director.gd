@@ -112,13 +112,21 @@ func tick(dt:float, commands:Dictionary):
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
 	indexed = false
+	var numbers := []
 	for e in mobs:
+		if e.pending_damage>0 and (step>=e.show_at or e.hp<=0):
+			if numbers.size()<Parade.MAX_NUMBERS:
+				var height:float = 2.1*Rules.SIZE[e.type]+Rules.LEAP_HEIGHT*4*e.hop*(1-e.hop)
+				numbers.append(["damage",e.pos+Vector3.UP*height,e.pending_damage,e.hp<=0])
+			e.pending_damage = 0.0
 		if e.hp <= 0: _die(e)
 	for pickup in drops.values(): _collect(pickup,dt)
 	enemy_count = enemies.size()
 	if enemies.has(boss_id):
 		var b = enemies[boss_id]
 		boss_ratio = clampf(b.hp/b.full,0,1)
+	# Append last so damage numbers never crowd out spell or death effects.
+	events.append_array(numbers)
 	if not events.is_empty():
 		game.fx(events)
 		events = []
@@ -173,6 +181,8 @@ func effect(data:Array):
 			game.sound("boss")
 		elif kind == "cast":
 			if event[1] == game.me: game.sound("cast")
+		elif kind == "damage":
+			parade.damage_number(event[1],event[2],event[3])
 		elif kind == "combo":
 			if game.elapsed >= combo_time:
 				combo_time = game.elapsed + 1.4
@@ -310,7 +320,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
 		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
-		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1}
+		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1,"pending_damage":0.0,"show_at":0}
 	enemies[e.id] = e
 	return e
 
@@ -903,7 +913,7 @@ func _drain(e,amount:float,source:String,kind:=""):
 	if e.type>=Rules.BILL:
 		amount = minf(amount,e.sap)
 		e.sap -= amount
-	e.hp -= amount
+	_lose_hp(e,amount,false)
 	if e.hp<=0:
 		e.source = source
 		if kind: e.kind = kind
@@ -922,12 +932,24 @@ func jolt(e,volt:float,amp:float,time:float):
 func amps(stats,power:float) -> float:
 	return Rules.JOLT*power+stats.get("ChargeDamage",0)*0.5
 
+# Group continuous damage over a quarter second. A direct hit or death
+# releases the total immediately, including any earlier hits this tick.
+func _lose_hp(e,amount:float,direct:bool):
+	var lost := maxf(0,minf(amount,e.hp))
+	e.hp -= amount
+	if lost<=0: return
+	if direct:
+		damage_dealt += lost
+		e.show_at = step
+	elif e.pending_damage==0:
+		e.show_at = step+14
+	e.pending_damage += lost
+
 func _damage(e,amount:float,from:Vector3,spell:=-1):
 	if e.hp>0 and amount>=e.hp and spell>=0:
 		e.source = Book.SPELLS[spell].id
 		e.kind = Book.SPELLS[spell].kind
-	damage_dealt += maxf(0,minf(amount,e.hp))
-	e.hp -= amount
+	_lose_hp(e,amount,true)
 	e.flash = 0.1
 	if e.type<Rules.BILL and e.wind<=0 and e.cube<=0:
 		e.push = _flat(e.pos-from).normalized()*4/Rules.SIZE[e.type]

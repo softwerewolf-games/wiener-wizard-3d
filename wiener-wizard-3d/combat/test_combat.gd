@@ -17,12 +17,14 @@ var damage := {}
 var scalds := {}
 var wins := 0
 var combat
+var last_fx := []
 var failed := false
 
 func _initialize():
 	call_deferred("_run")
 
 func fx(data):
+	last_fx = data
 	combat.effect(data)
 
 func scald(id,amount):
@@ -75,6 +77,7 @@ func _run():
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
+	_test_damage_numbers()
 	_test_chain()
 	_test_aimed()
 	_test_discharge()
@@ -1261,6 +1264,38 @@ func _test_fire():
 	players[2].position = linked.pos
 	_settle([],0.4)
 	_check(players[1].ail&1 and scalds.has(1) and players[2].ail&1 and scalds.has(2),"Bill's fire stays dangerous as it spreads after the wall passes")
+
+func _test_damage_numbers():
+	const DT = 1.0/60
+	_reset()
+	var grunt = combat._spawn(R.GRUNT,Vector3.FORWARD*8)
+	var brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	brute.burn = 1.0
+	brute.heat = 8.0
+	combat._damage(grunt,5,grunt.pos)
+	combat._damage(grunt,40,grunt.pos)
+	combat._damage(grunt,3,grunt.pos)
+	combat.tick(DT,{})
+	var numbers = combat.parade.numbers
+	_check(numbers.size()==1 and numbers[0].label=="19" and numbers[0].lethal,"same-tick hits show only HP lost, without overkill")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.effect(bytes_to_var(var_to_bytes(last_fx)))
+	var remote = replica.parade.numbers
+	_check(remote.size()==1 and remote[0].pos.is_equal_approx(grunt.pos+Vector3.UP*2.1) and remote[0].label=="19" and remote[0].lethal,"lethal number survives the wire without a target snapshot")
+	replica.parade.draw_frame(replica.parade.NUMBER_LIFE)
+	_check(remote.is_empty(),"damage numbers expire")
+	replica.free()
+	host = true
+	for i in 13: combat.tick(DT,{})
+	_check(numbers.size()==1,"no per-frame burn spam")
+	combat.tick(DT,{})
+	_check(numbers.size()==2 and numbers.back().label=="2" and not numbers.back().lethal and combat.damage_dealt==19,"burn totals a quarter second without granting direct-hit healing")
+	brute.hp = 0.1
+	combat.tick(DT,{})
+	_check(numbers.size()==3 and numbers.back().label=="<1" and numbers.back().lethal,"fractional lethal burn is visible immediately")
 
 func _test_chain():
 	const DT = 1.0/60
