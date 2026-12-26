@@ -211,17 +211,65 @@ func _check_run():
 	game.leave()
 	_surrounded(game,false)
 	_surrounded(game,true)
+	_debug_loadout(game)
 	game.profile.totals = profile.totals.duplicate()
 	for index in profile.HEROES.size():
 		game.profile.hero = index
 		game.start_run("solo")
 		p = game.players[1]
+		assert(not game.debug_run and p.build.loot.is_empty() and p.build.held.size()==1)
 		assert(p.build.held[0].x==profile.HEROES[index][1] and p._costume._index==index)
 		game.leave()
 	game.queue_free()
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _debug_loadout(game):
+	game.start_run("solo")
+	var p = game.players[1]
+	var kit = p.build
+	var d = game.combat
+	var totals:Dictionary = game.profile.totals.duplicate(true)
+	var records:Dictionary = game.profile.records.duplicate(true)
+	assert(not game.debug_loadout(false,0,1))
+	game.request_pause(true)
+	game.kind = "host"
+	assert(not game.debug_loadout(false,0,1))
+	game.kind = "solo"
+	assert(not game.debug_loadout(false,-7,1) and not game.debug_loadout(true,-1,1))
+	assert(not game.debug_loadout(false,0,5) and not game.debug_run)
+	assert(game.debug_loadout(false,kit.held[0].x,-1) and kit.held.is_empty())
+	for tier in 5: assert(game.debug_loadout(false,0,1))
+	assert(not game.debug_loadout(false,0,1) and kit.held==[Vector2i(0,5)])
+	assert(game.debug_loadout(false,1,1) and kit.stats.BurnDamage==2)
+	kit.toggle_aim(1)
+	d.automatic[1] = [0.45,0.25]
+	for tier in 5: assert(game.debug_loadout(false,0,-1))
+	check(kit.aimed==[0,-1] and d.automatic[1]==[0.25] and kit.stats.is_empty(),"debug tiers preserve other aim and cooldown, remove set bonuses")
+	for recipe in game.Build.RECIPES.size():
+		assert(game.debug_loadout(false,-1-recipe,1))
+		assert(not game.debug_loadout(false,-1-recipe,1))
+		assert(d.fusion.cast(1,p,recipe,p.position,1.0))
+	check(kit.held.size()==7 and kit.held[0]==Vector2i(1,1) and d.fields and d.fusion.reactions,"all six debug masters cast without consuming ingredients")
+	for recipe in game.Build.RECIPES.size(): assert(game.debug_loadout(false,-1-recipe,-1))
+	check(d.fields.is_empty() and d.fusion.reactions.is_empty() and kit.stats.is_empty(),"removing debug masters clears constructs and pending chains")
+	kit.add(p,"Damage",8)
+	var original_power:float = p.power
+	for code in game.Build.ITEMS.size():
+		for count in 9: assert(game.debug_loadout(true,code,1))
+		assert(not game.debug_loadout(true,code,1))
+		for count in 9: assert(game.debug_loadout(true,code,-1))
+		assert(not game.debug_loadout(true,code,-1))
+	check(kit.loot.is_empty() and kit.stats=={"Damage":8} and is_equal_approx(p.power,original_power),"debug item limits and removal preserve unrelated stats")
+	assert(game.debug_loadout(true,7,1))
+	p.hp = 2
+	assert(game.debug_loadout(true,7,-1) and p.hp>0)
+	game._progress({"kills":500})
+	game.win()
+	game._credit()
+	check(game.profile.totals==totals and game.profile.records==records and game.profile.payout==0,"debug edits stop permanent progression and payouts")
+	game.leave()
 
 func _crowd_contact(game):
 	const DT = 1.0/60

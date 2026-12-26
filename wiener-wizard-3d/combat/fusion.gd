@@ -35,6 +35,17 @@ func _stats(id:int) -> Dictionary:
 func _parts(spell:int,id:=-1) -> Array:
 	return d.fields.values().filter(func(f): return f.type==OBJECT+spell and f.has("fused") and (id<0 or f.owner==id))
 
+# Removing a master also stops its pending chain and any persistent summons.
+func cancel(id:int,recipe:int):
+	reactions = reactions.filter(func(r): return r.owner!=id or r.recipe!=recipe)
+	for spell in Build.RECIPES[recipe].slice(1):
+		for f in _parts(spell,id): d.fields.erase(f.id)
+	if recipe==CANDY:
+		for e in d.enemies.values():
+			if e.candy>=0 and e.sweet[0]==id:
+				e.candy = -1
+				e.erase("sweet")
+
 func _part(spell:int,id:int,pos:Vector3,power:float,radius:float,life:float):
 	var f = d._make_field(OBJECT+spell,pos.limit_length(d.Grounds.RIM),power,0,radius,life)
 	if not f: return null

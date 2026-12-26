@@ -64,6 +64,16 @@ Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the
 
 Progress saves locally in `user://progress.cfg`. Co-op shares kills, environmental deeds and pickups. Each player keeps their own character, prizes, movement and hits. The host checks selections against the profile reported at join and handles combat and rewards. Local saves are trusted. Use the same build on all peers.
 
+### Debug loadout
+
+In the editor, a debug build or an export tagged `internal`, start a **solo** run and choose **Pause → Debug loadout**. Changes apply immediately to the paused wizard. The first edit stops further badge progress, records and payouts for that run. Starting a new run restores normal play.
+
+- **Spells** sets any spell to tier 1–5, including locked spells. Use 0 to remove it. You can exceed six spells. Cycle through the pages beside **Loadout** on the pause screen to assign aim buttons.
+- **Master spells** adds or removes each fusion at fixed power without needing or consuming its ingredients.
+- **Items** adjusts each passive stack from 0 to 9.
+
+Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pages. Escape or B returns to pause.
+
 ## Display settings
 
 **Settings** has fullscreen, window size, 3D resolution and VSync. Choices save in `user://display.cfg`.
