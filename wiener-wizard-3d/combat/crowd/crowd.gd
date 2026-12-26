@@ -124,6 +124,12 @@ static func pose_for(e) -> int:
 		return Models.KAREN_LUNGE if regular else Models.LUNGE
 	return REGULARS[e.type] if regular else POSES[e.type]
 
+# Top of the taller look for a type, so markers hold still through a lunge.
+func crown(type:int) -> float:
+	var tall := spans[POSES[type]].y
+	if type<REGULARS.size(): tall = maxf(tall,spans[REGULARS[type]].y)
+	return tall*R.SIZE[type]
+
 static func stretch(e,dt:float) -> float:
 	var delta:Vector3 = e.pos - e.get("stride_pos",e.pos)
 	e.stride_pos = e.pos

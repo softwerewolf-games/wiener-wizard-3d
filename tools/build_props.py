@@ -10,7 +10,7 @@ import json
 from math import cos, hypot, pi, sin, tau
 import struct
 
-from build_familiars import BLACK, CREAM, Model
+from build_familiars import BLACK, CREAM, Model, tube_faces
 from build_wizards import DOGS, Writer
 
 OUT = DOGS.parents[1] / "combat" / "props" / "props.glb"
@@ -648,10 +648,48 @@ def onion():
     return m
 
 
+# --- Markers ---------------------------------------------------------------
+
+# Height, half width, depth to the front and depth to the back, from the crown to the chin.
+SKULL = [(-158, 34, 28, 30), (-146, 78, 62, 70), (-118, 116, 92, 100), (-78, 138, 108, 116), (-34, 142, 108, 114),
+         (0, 130, 100, 100), (24, 136, 106, 88), (42, 126, 102, 76), (58, 106, 95, 67), (78, 89, 87, 59), (106, 80, 80, 52), (130, 68, 68, 44), (140, 50, 50, 32)]
+
+
+def skull():
+    """The mark over an elite. It faces the viewer and reads from across the park."""
+    m, columns, points = Model(), 16, []
+    # One skin from crown to chin, so cheekbones and jaw grow out of the head.
+    for y, wide, front, back in SKULL:
+        for k in range(columns):
+            a = tau * k / columns
+            points.append((wide * cos(a), y, (front if sin(a) > 0 else back) * sin(a)))
+    m.part(points, tube_faces(len(SKULL), columns, True), lambda p: WHITE if p[1] < -40 else CREAM, line=15)
+
+    def face(x, y):
+        """How far forward the skin is, so the features drape over it instead of cutting in."""
+        for (y0, w0, f0, _), (y1, w1, f1, _) in zip(SKULL, SKULL[1:]):
+            if y <= y1:
+                t = (y - y0) / (y1 - y0)
+                return (f0 + (f1 - f0) * t) * max(0, 1 - (x / (w0 + (w1 - w0) * t)) ** 2) ** 0.5
+        return 0
+
+    def oval(x, y, wide, tall, tilt, sides):
+        turns = [(tau * i / sides) for i in range(sides)]
+        return [(x + wide * cos(a) * cos(tilt) - tall * sin(a) * sin(tilt), y + wide * cos(a) * sin(tilt) + tall * sin(a) * cos(tilt)) for a in turns]
+
+    for s in (-1, 1):
+        # Sockets tilt down to the nose, each with an ember.
+        m.slab(oval(60 * s, -16, 46, 37, -0.45 * s, 12), 0, 7, BLACK, line=0, bend=face)
+        m.slab(oval(55 * s, -10, 18, 16, 0, 8), 0, 13, RED, line=0, bend=face)
+    m.slab([(0, 24), (10, 40), (19, 60), (0, 54), (-19, 60), (-10, 40)], 0, 7, BLACK, line=0, bend=face)
+    for x in (-36, 0, 36): m.slab([(x - 5, 88), (x + 5, 88), (x + 5, 110), (x + 5, 130), (x - 5, 130), (x - 5, 110)], 0, 7, BLACK, line=0, bend=face)
+    return m
+
+
 PROPS = [bite, crumb, rod, knot, croissant, flake, chili, bean, scoop, can, popper, burner, pot, wing, cone, icicle, cube, chip,
          scoops, cooler, snowflake, spear, bottle, packet, star, cart, jug, fry, dog, grilled, pickle, keg, syrup, nacho, trap,
          gumball, taffy, wad, kraut, shred, egg, jar, fishbone, meatball, heart, droplet, steak, sausage, kebab, cleaver,
-         cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion]
+         cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion, skull]
 
 
 def main():

@@ -117,7 +117,6 @@ func tick(dt:float, commands:Dictionary):
 	var mobs = enemies.values()
 	for e in mobs:
 		_enemy_step(e,dt)
-		e.pos.y = _height(e.pos)
 	_index_enemies(mobs)
 	indexed = true
 	for id in game.players:
@@ -132,7 +131,8 @@ func tick(dt:float, commands:Dictionary):
 	indexed = false
 	var numbers := []
 	for e in mobs:
-		if e.pending_damage>0 and (step>=e.show_at or e.hp<=0):
+		# A total that rounds to zero stays pending and counts toward later hits.
+		if roundi(e.pending_damage)>0 and (step>=e.show_at or e.hp<=0):
 			if numbers.size()<Parade.MAX_NUMBERS:
 				var height:float = 2.1*Rules.SIZE[e.type]+Rules.LEAP_HEIGHT*4*e.hop*(1-e.hop)
 				numbers.append(["damage",e.pos+Vector3.UP*height,e.pending_damage,e.hp<=0])
@@ -180,7 +180,7 @@ func draw_between(part:float, dt:float):
 			moved.append(item)
 			real.append(to)
 			item.pos = from.lerp(to,part)
-			# A wall is crossed in one step. The parade animates the climb.
+			# The parade smooths sudden drops.
 			if is_same(group,enemies) and absf(from.y-to.y)>1.0: item.pos.y = to.y
 	var leapers := []
 	for e in enemies.values():
@@ -322,6 +322,7 @@ func trigger_rush_horde(pos:Vector3,trial:=-1):
 		var e := _spawn(types[i], at)
 		if trial<0: continue
 		e.trial = trial
+		e.elite = true
 		e.hp *= TRIAL_HP
 		e.full = e.hp
 
@@ -394,9 +395,10 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		hp *= 1.35 + 0.12 * h
 	if type>=Rules.BILL: hp *= 1+0.62*(game.players.size()-1)
 	hp *= STAGE_HP[stage-1]*(1+SPICE_HP*spice)
+	if terrain.is_valid(): pos.y = _height(pos)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
-		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,
+		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,"elite":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
 		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
 		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1,"pending_damage":0.0,"show_at":0}
@@ -483,7 +485,31 @@ func _separate(e,forward:Vector3) -> Vector3:
 						push += diff*(reach/sqrt(d2)-1)*9
 	return push.limit_length(5)
 
+const WALL_STEP := 1.0
+const CLIMB_SPEED := 9.0
+
+# Allow normal uphill attacks, but not contact through a steep ledge.
+func _across_wall(origin:Vector3,target:Vector3,dist:float) -> bool:
+	var rise := maxf(WALL_STEP,dist*0.9+0.3)
+	return absf(target.y-origin.y)>rise and absf(_height(target)-origin.y)>rise
+
 func _enemy_step(e,dt:float):
+	var start:Vector3 = e.pos
+	var leaping:bool = e.action==Rules.LEAP
+	_steer(e,dt)
+	if e.has("ledge"): return
+	var floor_y := _height(e.pos)
+	# Keep the feet on the outside of the wall until they reach the lip.
+	if floor_y-start.y>WALL_STEP and not leaping:
+		e.ledge = Vector3(e.pos.x,floor_y,e.pos.z)
+		e.pos = start
+		e.dash = 0.0
+		e.wind = 0.0
+		e.action = Rules.WALK
+	else:
+		e.pos.y = floor_y
+
+func _steer(e,dt:float):
 	for status in STATUS:
 		e[status] = maxf(0,e[status]-dt)
 	if e.type>=Rules.BILL: e.sap = minf(e.full*BOSS_SAP,e.sap+e.full*BOSS_SAP*dt)
@@ -503,8 +529,10 @@ func _enemy_step(e,dt:float):
 	var delta = _flat(p.position-e.pos)
 	var dist = delta.length()
 	var boss = e.type>=Rules.BILL
-	e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
-	e.push = e.push.move_toward(Vector3.ZERO,dt*44)
+	if e.push!=Vector3.ZERO:
+		e.erase("ledge")
+		e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
+		e.push = e.push.move_toward(Vector3.ZERO,dt*44)
 	e.goo = maxf(0,e.goo-dt)
 	e.slip = maxf(0,e.slip-dt)
 	if e.cube<=0:
@@ -524,6 +552,12 @@ func _enemy_step(e,dt:float):
 	if e.shock>0:
 		if not boss: return
 		dt *= 0.55
+	if e.has("ledge"):
+		e.pos.y = move_toward(e.pos.y,e.ledge.y,CLIMB_SPEED*dt)
+		if e.pos.y>=e.ledge.y:
+			e.pos = e.ledge
+			e.erase("ledge")
+		return
 	if e.action==Rules.LEAP:
 		_leap(e,dt)
 		return
@@ -532,7 +566,9 @@ func _enemy_step(e,dt:float):
 		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(Grounds.MOB_LIMIT)
 		for peer in game.players:
 			var diff = game.players[peer].position-e.pos
-			if not e.hit.has(peer) and _flat(diff).length() < (2.5 if boss else 1.15) and _clearance(peer)<(3.2 if boss else 1.65):
+			var reach := _flat(diff).length()
+			if e.hit.has(peer) or reach >= (2.5 if boss else 1.15): continue
+			if not _across_wall(e.pos,game.players[peer].position,reach) and _clearance(peer)<(3.2 if boss else 1.65):
 				e.hit[peer] = true
 				game.hurt(peer,24 if boss else 13,dir*15+Vector3.UP*7)
 		e.dash -= dt
@@ -544,7 +580,10 @@ func _enemy_step(e,dt:float):
 		return
 	e.wait -= dt
 	e.face = atan2(-delta.x,-delta.z)
-	if e.wait<=0:
+	# Contact and ranged standoff only make sense on the same level.
+	# Check the ground so jumping wizards don't pull enemies through them.
+	var across_wall := _across_wall(e.pos,p.position,dist)
+	if e.wait<=0 and not across_wall:
 		var action = Rules.WALK
 		if boss and dist<45:
 			if e.type==Rules.BILL: action = Rules.RUSH if dist>15 else Rules.WAVE
@@ -570,7 +609,8 @@ func _enemy_step(e,dt:float):
 	if e.wet>0: speed *= 0.82
 	if e.slip>0: speed *= 1.18
 	if e.ice>0: speed *= 0.55 if boss else 0.3
-	if e.type==Rules.SPITTER and dist<11: speed *= -0.4
+	if across_wall: speed = minf(speed,dist/maxf(dt,0.00001))
+	elif e.type==Rules.SPITTER and dist<11: speed *= -0.4
 	elif e.type==Rules.COOK and dist<11: speed *= -0.6
 	elif boss and dist<2.3: speed = 0
 	else:
@@ -582,7 +622,7 @@ func _enemy_step(e,dt:float):
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
 	if e.blocked and not boss: speed = 0.0
-	e.pos = (e.pos+(forward*speed+e.avoid)*dt).limit_length(Grounds.MOB_LIMIT)
+	e.pos = (e.pos+(forward*speed+_flat(e.avoid))*dt).limit_length(Grounds.MOB_LIMIT)
 
 # The Cook drops onto wherever his target stood when he crouched.
 func _leap(e,dt:float):
@@ -602,7 +642,7 @@ func _leap(e,dt:float):
 			e.hop = 0.0
 			e.action = Rules.WALK
 			e.wait = Rules.RECOVERY[Rules.LEAP]
-			_vfx("blast",e.pos,Rules.PAN,Rules.LEAP_BLAST)
+			_vfx("blast",e.pos,Book.SPELLS[Book.STONE_SHOT].style,Rules.LEAP_BLAST,Vector3.ZERO,Book.STONE_SHOT)
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
 				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,30,_flat(diff).normalized()*9+Vector3.UP*6)
@@ -632,7 +672,9 @@ func _attack(e):
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
 				var diff = game.players[id].position-e.pos
-				if _flat(diff).length()<=radius and _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
+				var dist := _flat(diff).length()
+				if dist>radius or _across_wall(e.pos,game.players[id].position,dist): continue
+				if _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
 					var away = _flat(diff).normalized()
 					if e.action==Rules.BITE:
 						# Keep rapid bites from juggling a trapped wizard above the crowd.
@@ -828,7 +870,10 @@ func _fly(s,dt:float):
 				impact = true
 				break
 		if impact:
-			_vfx("blast",s.pos,s.type,1.0)
+			if s.type==Rules.PAN:
+				_vfx("blast",s.pos,Book.SPELLS[Book.DISCUS].style,1.0,Vector3.ZERO,Book.DISCUS)
+			else:
+				_vfx("blast",s.pos,s.type,1.0)
 			# Spit leaves a small pool of acid, as long as spells have room.
 			if s.type==Rules.GLOB and s.pos.y-ground<1.6 and fields.size()<MAX_FIELDS*2/3:
 				self.ground._drop(Rules.ACID,s.pos,1.2,0.6,3.0,true)
@@ -1020,7 +1065,7 @@ func _lose_hp(e,amount:float,direct:bool):
 	if direct:
 		damage_dealt += lost
 		e.show_at = step
-	elif e.pending_damage==0:
+	elif roundi(e.pending_damage)==0 and step>e.show_at:
 		e.show_at = step+14
 	e.pending_damage += lost
 
@@ -1224,6 +1269,8 @@ const STATUS = ["wet","oil","ice","toxic","burn","flash","shock","cube"]
 
 func snapshot() -> Array:
 	var data = [kills,boss_name,boss_ratio,boss_id]
+	# Only climbers need an explicit height. Each pair is a u16 ID and half float.
+	var climbs := PackedByteArray()
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf = PackedByteArray()
@@ -1256,6 +1303,11 @@ func snapshot() -> Array:
 			buf[5*n+i] = tag|((x>>12)<<6)|((z>>12)<<7)
 			match k:
 				0:
+					if obj.has("ledge"):
+						var offset := climbs.size()
+						climbs.resize(offset+4)
+						climbs.encode_u16(offset,obj.id)
+						climbs.encode_half(offset+2,obj.pos.y)
 					buf[5*n+i] |= obj.action<<3
 					buf[6*n+i] = roundi(obj.face*256/TAU)&255
 					# A leap in flight reuses the byte above any wind-up it could hold.
@@ -1282,7 +1334,21 @@ func snapshot() -> Array:
 					buf.encode_half(7*n+2*i,obj.radius)
 			i += 1
 		data.append(buf)
+	data.append(_elite_bits())
+	if not climbs.is_empty(): data.append(climbs)
 	return data
+
+# The enemy record has no spare bit. One bit each in snapshot order marks the
+# elites, and nothing is sent while there are none.
+func _elite_bits() -> PackedByteArray:
+	var bits := PackedByteArray()
+	var i := 0
+	for e in enemies.values():
+		if e.elite:
+			if bits.is_empty(): bits.resize((enemies.size()+7)/8)
+			bits[i>>3] |= 1<<(i&7)
+		i += 1
+	return bits
 
 func apply_snapshot(data:Array):
 	if game.host: return
@@ -1291,6 +1357,12 @@ func apply_snapshot(data:Array):
 	boss_name = data[1]
 	boss_ratio = data[2]
 	boss_id = data[3]
+	var elites:PackedByteArray = data[8]
+	var heights := {}
+	if data.size()>9:
+		var climbs:PackedByteArray = data[9]
+		for offset in range(0,climbs.size(),4):
+			heights[climbs.decode_u16(offset)] = climbs.decode_half(offset+2)
 	var groups = [enemies,shots,fields,drops]
 	for k in 4:
 		var buf:PackedByteArray = data[k+4]
@@ -1305,7 +1377,9 @@ func apply_snapshot(data:Array):
 			var x = buf[2*n+i]+((high&15)<<8)+((tag&64)<<6)-4096
 			var z = buf[3*n+i]+((high>>4)<<8)+((tag&128)<<5)-4096
 			var pos = Vector3(x,0,z)/16.0
-			pos.y = _height(pos) if k==0 or k==2 else buf.decode_half(6*n+2*i)
+			if k==0 and heights.has(id): pos.y = heights[id]
+			elif k==0 or k==2: pos.y = _height(pos)
+			else: pos.y = buf.decode_half(6*n+2*i)
 			var obj = group.get(id,{"id":id,"pos":pos})
 			obj.type = tag&63
 			obj.goal = pos
@@ -1313,6 +1387,7 @@ func apply_snapshot(data:Array):
 				0:
 					obj.action = obj.type>>3
 					obj.type &= 7
+					obj.elite = not elites.is_empty() and bool(elites[i>>3]&(1<<(i&7)))
 					obj.face = buf[6*n+i]*TAU/256
 					obj.hop = 0.0
 					obj.wind = (buf[7*n+i]&127)/120.0

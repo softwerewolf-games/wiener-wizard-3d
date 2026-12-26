@@ -134,7 +134,7 @@ const TIPS = {
 	SQUEEZE_BOTTLE:"Leave a flammable trail.",
 	FROST_CONTROL:"Chill everyone around you.",
 	STICKY_CONTROL:"Pin a group around your target.",
-	ONION_RING:"Spin a damaging ring around you.",
+	ONION_RING:"Two rings orbit you, damaging enemies. Each rank adds one.",
 	STONE_SHOT:"Hit one enemy hard. Shatters frozen ones.",
 	FLAME_VOLLEY:"Fire five shots in a fan.",
 }

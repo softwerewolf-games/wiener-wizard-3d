@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","sausage","pond"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","sausage","pond","elites"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -49,6 +49,32 @@ func _run():
 		await call("_"+scene)
 	print("PASS captured reactions")
 	quit()
+
+func _shot(name:String):
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(folder.path_join(name+".png"))
+
+# Elites of every type beside plain ones, then a rung horde from a wizard's height.
+func _elites():
+	for i in 8:
+		var e = d._spawn(i%4,Vector3(-1+i*1.7,0,1.5 if i%2 else -1.5))
+		e.wait = 99.0
+		e.elite = i<4
+		if i==1: e.cube = 1.0
+	for i in 3: d.parade.draw_frame(DT)
+	await _shot("elites_mixed")
+	d.enemies.clear()
+	d.trigger_rush_horde(Vector3(5,0,-12),0)
+	var cam = root.get_camera_3d()
+	var home:Transform3D = cam.transform
+	cam.position = Vector3(5,3.2,10)
+	cam.look_at(Vector3(5,1,-12))
+	for i in 3:
+		await process_frame
+		d.parade.draw_frame(DT)
+	await _shot("elites_horde")
+	cam.transform = home
 
 func _crowd(spots:Array):
 	for at in spots:

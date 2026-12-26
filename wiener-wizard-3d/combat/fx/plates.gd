@@ -105,6 +105,18 @@ func _near(pos:Vector3) -> bool:
 
 # --- Shots ------------------------------------------------------------------
 
+func blade(s):
+	var turn:float = brush.clock+s.id*0.37
+	var tilt := _slice(s.pos,turn,Kit.GRISTLE)
+	_prop("cleaver",s.pos,tilt,1.65)
+
+# The Cook throws steel with the same spin as Discus, edged in red.
+func _slice(pos:Vector3, turn:float, edge:int) -> Basis:
+	var tilt:Basis = brush.view*Basis(Vector3.RIGHT,-0.45)*Basis(Vector3.BACK,turn*17)
+	for i in 2:
+		brush._floor(Brush.SWIPE,edge if i else Kit.KINETIC,pos,2.1,0,0.9,tilt*Basis(Vector3.BACK,i*PI),1.05)
+	return tilt
+
 func streak(spell:int) -> float:
 	if spell==B.BACKSPLASH: return 0.0
 	return SHOTS[spell][5] if SHOTS.has(spell) else 0.74
@@ -203,10 +215,7 @@ func projectile(s, spell:int, hue:int, axis:Vector3) -> void:
 				brush._stamp(Brush.DROP,R.WATER,pos-axis*(0.5+1.2*u)+Vector3.DOWN*0.5*u*u+brush.view.x*sin(i*2.4)*0.3,0.32*(1.1-u),0.46*(1.1-u))
 		SPIN:
 			for i in 2: brush._stamp(Brush.SWIPE,Kit.KINETIC,pos,1.75,1.75,0,0.85,1.0,turn*15+i*PI)
-		SLICE:
-			var tilt:Basis = brush.view*Basis(Vector3.RIGHT,-0.45)*Basis(Vector3.BACK,turn*17)
-			for i in 2:
-				brush._floor(Brush.SWIPE,R.SNOW if i else Kit.KINETIC,pos,2.1,0,0.9,tilt*Basis(Vector3.BACK,i*PI),1.05)
+		SLICE: _slice(pos,turn,R.SNOW)
 		SMOKE:
 			for i in 2:
 				var u := fposmod(turn*2+i*0.5,1.0)
@@ -751,14 +760,15 @@ func construct(f, spell:int) -> void:
 				brush._stamp(Brush.SMOKE,R.SNOW,pos+brush.view.x*(i-1)*(0.7+0.5*u)+Vector3.UP*(1.1-0.7*u),1.1,0.7,0.2+0.6*u,0.75)
 				brush._stamp(Brush.STAR,R.SNOW,pos+brush.view.x*sin(i*2.4)+Vector3.UP*(1.2+0.5*u),0.5*sin(u*PI),0.5*sin(u*PI),0,1,1.2)
 		B.ONION_RING:
-			var lift:float = 0.0 if grow==1.0 else 0.9 # Fused rings travel at ground height.
+			var lift:float = 0.84 if grow==1.0 else 0.9
+			if grow==1.0: grow = 0.65
 			var at:Vector3 = pos+Vector3.UP*lift
 			_prop("onion",at,Basis(brush.view.x,0.75+0.25*sin(clock*3))*Basis(Vector3.UP,clock*9)*Brush.FLAT,1.55*grow)
 			if not close: return
 			brush._floor(Brush.SWIPE,Kit.KINETIC,at,2.4*grow,0,0.8,Brush.FLAT*Basis(Vector3.BACK,clock*9),1.0)
 			for i in 2:
 				var u := fposmod(clock*2.5+i*0.5,1.0)
-				_prop("crumb",at+Vector3(sin(i*2.4+clock),-0.9*u*u,cos(i*2.4+clock))*0.7,Basis(Vector3.RIGHT,u*9),0.14*(1-u))
+				_prop("crumb",at+Vector3(sin(i*2.4+clock),-0.9*u*u,cos(i*2.4+clock))*0.7*minf(grow,1.0),Basis(Vector3.RIGHT,u*9),0.14*(1-u))
 		B.STICKY_BOUNCE:
 			var at:Vector3 = pos+Vector3.UP*(f.radius*0.6+absf(sin(brush.clock*9+f.id))*0.5)
 			_prop("gumball",at,Basis(_heading(f).cross(Vector3.UP),-clock*9),f.radius*1.9)

@@ -79,6 +79,7 @@ func _run():
 	_test_blood()
 	_test_damage_numbers()
 	_test_chain()
+	_test_onion_rings()
 	_test_aimed()
 	_test_discharge()
 	_reset()
@@ -133,6 +134,12 @@ func _run():
 	var sheet = combat.fields.values()[0]
 	_check(sheet.pos.z>7 and sheet.radius<R.WALL_STEP,"the sheet rises behind Bill")
 	sheet.radius = 3.0
+	combat.parade.draw_frame(0.016)
+	var flames = combat.parade.spell_fx.brush.batch.multimesh
+	var lit := 0
+	for i in range(-25,26):
+		if not R.gap(i*R.WALL/25,sheet.radius): lit += 1
+	_check(flames.visible_instance_count==2*lit,"Bill's spell flames skip safe lanes")
 	players[1].position = Vector3(3,0,-3)
 	players[2].position = Vector3(10,0,-3)
 	for i in 90: combat._field_step(sheet,1.0/60)
@@ -150,7 +157,8 @@ func _run():
 	_check(cook.type==R.COOK and cook.final,"final Cook")
 	cook.action = R.FAN
 	combat._attack(cook)
-	_check(combat.shots.size()==5,"spatula volley")
+	combat.parade.draw_frame(0.016)
+	_check(combat.shots.size()==5 and combat.parade.spell_fx.props.drawn("cleaver")==5,"five spinning cleavers")
 	players[1].position = cook.pos+Vector3.UP*4
 	players[2].position = cook.pos
 	damage.clear()
@@ -205,6 +213,7 @@ func _run():
 		if i%8==0: combat.parade.draw_frame(8.0/60)
 	_check(xp>=8 and combat.kills>=8,"auto attack and XP pickup in opening 18s")
 	print("COMBAT_TEST kills=",combat.kills," xp=",xp," damage=",damage," snapshot_bytes=",var_to_bytes(combat.snapshot()).size())
+	_wall_climb()
 	_outer_combat()
 	_swept_hit()
 	_packed_snapshot()
@@ -325,6 +334,39 @@ func _stages():
 	players.erase(2)
 	combat._direct()
 	_check(horde==11 and combat.trial_left(7)==horde,"a rung horde never gets culled")
+	_elites()
+
+func _elites():
+	const DT = 1.0/60
+	_reset()
+	combat._spawn(R.GRUNT,Vector3(4,0,4))
+	combat.parade.draw_frame(DT)
+	var props = combat.parade.spell_fx.props
+	_check(props.drawn("skull")==0 and combat.snapshot()[8].is_empty(),"no skulls or traffic without elites")
+	combat.trigger_rush_horde(Vector3.ZERO,7)
+	# Mix plain enemies between the elites so the bits must line up.
+	combat._spawn(R.BRUTE,Vector3(6,0,6))
+	combat._spawn(R.CHARGER,Vector3(8,0,6)).elite = true
+	combat.parade.draw_frame(DT)
+	_check(props.drawn("skull")==12,"a skull over each elite and nobody else")
+	var replica = Director.new()
+	root.add_child(replica)
+	replica.setup(self)
+	host = false
+	replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+	var same := func(): return combat.enemies.values().all(func(e): return replica.enemies[e.id].elite==e.elite)
+	_check(replica.enemies.size()==14 and same.call(),"clients know every elite")
+	replica.parade.draw_frame(DT)
+	_check(replica.parade.spell_fx.props.drawn("skull")==12,"clients draw the same skulls")
+	host = true
+	for e in combat.enemies.values().filter(func(e): return e.elite).slice(0,5): combat.enemies.erase(e.id)
+	host = false
+	replica.apply_snapshot(combat.snapshot())
+	replica.parade.draw_frame(DT)
+	_check(same.call() and replica.parade.spell_fx.props.drawn("skull")==7,"a skull leaves with its elite")
+	host = true
+	replica.free()
+	_reset()
 
 func _crowd():
 	_reset()
@@ -435,6 +477,44 @@ func _packed_snapshot():
 	_check(replica.drops.values()[0].goal.distance_to(Vector3(-9,1.48,4))<0.03,"pickup height")
 	replica.free()
 	host = true
+
+func _wall_climb():
+	for type in [R.GRUNT,R.BRUTE,R.CHARGER,R.SPITTER,R.BILL,R.COOK]:
+		_reset()
+		combat.next_spawn = INF
+		combat.terrain = func(pos): return 8.0 if pos.x>=0 and pos.z>=0 else 0.0
+		players.erase(2)
+		players[1].position = Vector3(0.25,8,0.25)
+		players[1].build.held.clear()
+		var e = combat._spawn(type,Vector3(-0.5,0,-0.5))
+		e.wait = 0
+		var climbed := false
+		for i in 150:
+			combat.tick(1.0/60,{})
+			if e.pos.y>=8: break
+			_check(damage.is_empty() and e.wind==0,"no attacks through the corner")
+			if e.pos.y<2 or climbed: continue
+			climbed = true
+			if type!=R.GRUNT: continue
+			var replica = Director.new()
+			root.add_child(replica)
+			replica.setup(self)
+			replica.terrain = combat.terrain
+			e.elite = true
+			host = false
+			replica.apply_snapshot(bytes_to_var(var_to_bytes(combat.snapshot())))
+			host = true
+			_check(absf(replica.enemies[e.id].goal.y-e.pos.y)<0.02,"peer sees the climb")
+			_check(replica.enemies[e.id].elite,"a climbing elite keeps its skull")
+			replica.free()
+			e.stuck = 0.1
+			var held:Vector3 = e.pos
+			combat.tick(1.0/60,{})
+			_check(e.pos==held,"stuck climber holds its position")
+		_check(climbed and e.pos.y==8 and e.pos.x>=0 and e.pos.z>=0,"enemy %d scales a corner"%type)
+		if type==R.GRUNT:
+			for i in 20: combat.tick(1.0/60,{})
+			_check(damage.has(1),"grunt bites after cresting")
 
 func _outer_combat():
 	_reset()
@@ -599,6 +679,34 @@ func _test_roster():
 	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_onion_rings():
+	const DT = 1.0/60
+	for rank in range(1,6):
+		_reset()
+		var p = players[1]
+		p.build.held = [Vector2i(Book.ONION_RING,rank)]
+		var targets := []
+		for i in rank+1:
+			targets.append(combat._spawn(R.BRUTE,Vector3.RIGHT.rotated(Vector3.UP,TAU*i/(rank+1))*3))
+		var inside = combat._spawn(R.BRUTE,Vector3.ZERO)
+		combat._cast_step(1,p,DT,{})
+		for ring in combat.fields.values(): combat._field_step(ring,DT)
+		combat.parade.draw_frame(DT)
+		_check(combat.parade.spell_fx.props.drawn("onion")==rank+1,"onion count at rank %d" % rank)
+		_check(targets.all(func(e): return e.hp<e.full) and inside.hp==inside.full,"each ring hits only along its orbit at rank %d" % rank)
+		p.position = Vector3.RIGHT*5
+		for ring in combat.fields.values():
+			combat._field_step(ring,DT)
+			_check(is_equal_approx(ring.pos.distance_to(p.position),3.0),"rings follow their wizard")
+
+		if rank<5:
+			var remaining:float = combat.fields.values()[0].life
+			p.build.held[0] = Vector2i(Book.ONION_RING,rank+1)
+			for ring in combat.fields.values(): combat._field_step(ring,DT)
+			_check(combat.fields.size()==rank+2,"rank-up adds one ring mid-orbit")
+			for ring in combat.fields.values():
+				_check(is_equal_approx(ring.life,remaining-DT),"rank-up preserves ring expiry")
 
 func _test_aimed():
 	const DT = 1.0/60
@@ -1007,6 +1115,14 @@ func _test_bosses():
 		var bill = _boss(R.BILL,row[0])
 		_step(0.05)
 		_check(bill.action==row[1],"Bill picks by range %d" % row[1])
+		_step(R.WIND[row[1]])
+		combat.parade.draw_frame(0.016)
+		_check(combat.parade.spell_fx.brush.batch.multimesh.visible_instance_count>0,"Bill's attack uses spell flames")
+	_reset()
+	var blade = combat._shoot(R.PAN,Vector3.UP,Vector3.FORWARD*16,1,-1)
+	combat._fly(blade,1.0/60)
+	combat.effect(combat.events)
+	_check(combat.parade.spell_fx.bursts.any(func(b): return b.spell==Book.DISCUS),"cleaver hits use the Discus slash")
 	# The Cook keeps his distance, throws up close and leaps from afar.
 	var cook = _boss(R.COOK,5.0)
 	_step(0.05)
@@ -1042,6 +1158,8 @@ func _test_bosses():
 	_check(peer.fields[mark.id].type==R.MARK and absf(peer.fields[mark.id].radius-mark.radius)<0.01,"peer sees the landing spot")
 	var height:float = remote.hop
 	peer._process(0.016)
+	var swipes = peer.parade.spell_fx.brush.batch.multimesh
+	_check(swipes.visible_instance_count>=2,"peer draws landing swipes")
 	_check(remote.hop>height,"peer carries the leap between snapshots")
 	host = true
 	peer.free()
@@ -1050,6 +1168,7 @@ func _test_bosses():
 	combat.parade.draw_frame(0.016)
 	_step(0.4)
 	_check(damage.get(2)==30 and not damage.has(1) and _ground(R.MARK).is_empty() and cook.hop==0 and cook.action!=R.LEAP,"landing hits whoever stayed")
+	_check(combat.parade.spell_fx.bursts.any(func(b): return b.spell==Book.STONE_SHOT and b.radius==R.LEAP_BLAST),"landing uses kinetic spell impact")
 	# He falls in mid leap and leaves no marker behind.
 	cook = _boss(R.COOK,28.0)
 	_step(0.9)
@@ -1339,7 +1458,52 @@ func _test_damage_numbers():
 	_check(numbers.size()==2 and numbers.back().label=="2" and not numbers.back().lethal and combat.damage_dealt==19,"burn totals a quarter second without granting direct-hit healing")
 	brute.hp = 0.1
 	combat.tick(DT,{})
-	_check(numbers.size()==3 and numbers.back().label=="<1" and numbers.back().lethal,"fractional lethal burn is visible immediately")
+	_check(numbers.size()==2 and not combat.enemies.has(brute.id),"a lethal burn that rounds to zero shows no number")
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	brute.burn = 1.0
+	brute.heat = 60.0
+	brute.hp = 0.6
+	combat.tick(DT,{})
+	_check(numbers.size()==3 and numbers.back().label=="1" and numbers.back().lethal,"a lethal burn that rounds to one shows at once")
+	# Solo, host and client all draw through effect().
+	for row in [[0.01,""],[0.49,""],[0.5,"1"],[0.51,"1"],[1.49,"1"],[1.5,"2"]]:
+		for lethal in [false,true]:
+			numbers.clear()
+			combat.effect([["damage",Vector3.ZERO,row[0],lethal]])
+			_check(numbers.is_empty() if row[1]=="" else numbers.size()==1 and numbers[0].label==row[1],"%s damage shows '%s'"%[row[0],row[1]])
+	_reset()
+	numbers = combat.parade.numbers
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	var full:float = brute.hp
+	combat._damage(brute,0.3,brute.pos)
+	last_fx = []
+	combat.tick(DT,{})
+	_check(numbers.is_empty() and not last_fx.any(func(event): return event[0]=="damage") and is_equal_approx(brute.hp,full-0.3),"a 0.3 hit still hurts but sends no number")
+	combat._damage(brute,0.3,brute.pos)
+	combat.tick(DT,{})
+	_check(numbers.size()==1 and numbers[0].label=="1" and is_equal_approx(brute.hp,full-0.6),"two 0.3 hits add up to 1")
+	combat._damage(brute,0.3,brute.pos)
+	combat.tick(DT,{})
+	_check(numbers.size()==1,"a shown total starts over")
+	# A leftover fraction joins the next quarter second of burn.
+	for i in 20: combat.tick(DT,{})
+	brute.burn = 1.0
+	brute.heat = 5.0
+	for i in 14: combat.tick(DT,{})
+	_check(numbers.size()==1,"a leftover fraction does not cut the burn total short")
+	combat.tick(DT,{})
+	_check(numbers.size()==2 and numbers.back().label=="2","0.3 left over plus 1.25 of burn shows 2")
+	# Burn too weak for one window still shows once it adds up.
+	_reset()
+	numbers = combat.parade.numbers
+	brute = combat._spawn(R.BRUTE,Vector3.RIGHT*9)
+	full = brute.hp
+	brute.burn = 1.0
+	brute.heat = 1.2
+	for i in 15: combat.tick(DT,{})
+	_check(numbers.is_empty(),"0.3 of burn shows nothing")
+	for i in 15: combat.tick(DT,{})
+	_check(numbers.size()==1 and numbers[0].label=="1" and is_equal_approx(brute.hp,full-0.6),"weak burn adds up across windows")
 
 func _test_chain():
 	const DT = 1.0/60
@@ -1445,7 +1609,7 @@ func _test_spell_fx():
 	const DT = 1.0/60
 	var fx_view = combat.parade.spell_fx
 	combat.effect([["blast",Vector3.ZERO,0,4.0],["blast",Vector3.ZERO,R.PAN,4.0,Vector3.ZERO]])
-	_check(fx_view.bursts.is_empty() and combat.parade.sparks.size()==2,"chest and boss keep original renderer")
+	_check(fx_view.bursts.is_empty() and combat.parade.sparks.size()==2,"chest and brute keep original renderer")
 	combat._impact(R.GREASE,Vector3.ZERO,1,1)
 	var slick = combat.snapshot()
 	var id = combat.fields.keys()[0]

@@ -10,7 +10,7 @@ const MINT = Color("41fee1")
 var crowd := preload("crowd/crowd.gd").new()
 var familiars := preload("familiars/familiars.gd").new()
 
-enum { BOX, BALL, DISC, RING, SPIKE, LIGHT }
+enum { BOX, BALL, RING, SPIKE, LIGHT }
 var director
 var spell_fx := preload("fx/spell_fx.gd").new()
 var batches:Array[MultiMesh] = []
@@ -37,9 +37,6 @@ func setup(source):
 	var sphere = SphereMesh.new()
 	sphere.radial_segments = 10
 	sphere.rings = 6
-	var disc = CylinderMesh.new()
-	disc.radial_segments = 24
-	disc.height = 1
 	var hoop = TorusMesh.new()
 	hoop.inner_radius = 0.925
 	hoop.outer_radius = 1.0
@@ -49,9 +46,9 @@ func setup(source):
 	spike.top_radius = 0
 	spike.radial_segments = 6
 	spike.height = 1
-	var meshes = [BoxMesh.new(),sphere,disc,hoop,spike,BoxMesh.new()]
+	var meshes = [BoxMesh.new(),sphere,hoop,spike,BoxMesh.new()]
 	var cap:int = source.MAX_MOBS
-	var caps = [640,3*cap+512,64,2*cap+192,4*cap+384,10*cap+1152]
+	var caps = [640,3*cap+512,2*cap+192,4*cap+384,10*cap+1152]
 	for i in meshes.size():
 		var node = MultiMeshInstance3D.new()
 		var mat = StandardMaterial3D.new()
@@ -127,6 +124,7 @@ func draw_frame(dt:float):
 		var status := spell_fx.mask(e)
 		crowd.draw_enemy(e,dt,status)
 		_enemy(e)
+		if e.elite: _skull(e)
 		if status or e.ice>0: spell_fx.status(e,R.SIZE[e.type])
 		e.pos = at
 	if levels.size()>enemies.size():
@@ -139,14 +137,11 @@ func draw_frame(dt:float):
 	familiars.draw_frame(director,dt)
 	for f in director.fields.values():
 		if f.type>=Arsenal.OBJECT: _construct(f)
-		elif f.type==R.FIRE_WAVE:
-			frame = Transform3D(Basis(Vector3.UP,f.face),f.pos)
-			_wall(f.radius)
-			frame = Transform3D.IDENTITY
 		elif f.type==R.MARK:
 			frame = Transform3D(director.Grounds.tilt(f.pos,director._height),f.pos)
 			_ring(Vector3.UP*0.1,R.LEAP_BLAST,WHITE if f.radius>R.LEAP_BLAST*0.8 else RED)
 			_ring(Vector3.UP*0.1,f.radius,SUN)
+			spell_fx.landing_mark(frame,f.radius)
 			frame = Transform3D.IDENTITY
 	for id in director.game.players:
 		var p = director.game.players[id]
@@ -158,12 +153,12 @@ func draw_frame(dt:float):
 		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
 	for s in director.shots.values():
-		if s.type>R.GAS: _missile(s)
+		if s.type==R.GLOB: _missile(s)
 	for item in director.drops.values(): _loot(item)
 	_particles(dt)
 	for i in batches.size(): batches[i].visible_instance_count = counts[i]
 
-# Enemies cross walls in one step. Show them scrambling up or dropping down.
+# Smooth sudden drops and large corrections between snapshots.
 func _climb(e,dt:float) -> float:
 	var y:float = e.pos.y
 	if climbs.has(e.id):
@@ -177,6 +172,7 @@ func _climb(e,dt:float) -> float:
 	return y
 
 func _enemy(e):
+	if e.type==R.BILL and e.action==R.RUSH and e.wind<=0: spell_fx.rush(e)
 	# Only warnings and ice spikes need a local frame. Long attacks can
 	# still reach into view when their caster is behind the camera.
 	if e.wind>0:
@@ -187,6 +183,26 @@ func _enemy(e):
 		for i in 4:
 			var loc = Vector3(0.52,0.5,0).rotated(Vector3.UP,i*PI*0.5+0.4)
 			_part(SPIKE,loc,Vector3(0.62,1.5+0.35*(i%2),0.6),R.HUE[R.SNOW],Basis(Vector3.BACK.rotated(Vector3.UP,i*PI*0.5+0.4),0.16))
+
+# A skull bobs over each elite and always faces the camera. It grows with
+# distance so a pack still reads from across the park.
+const SKULL := 0.62
+const SKULL_NEAR := 14.0
+const SKULL_GROWTH := 2.4
+
+func _skull(e):
+	var size:float = SKULL*sqrt(R.SIZE[e.type])
+	var at:Vector3 = e.pos+Vector3.UP*crowd.crown(e.type)
+	size *= clampf(spell_fx.eye.distance_to(at)/SKULL_NEAR,1.0,SKULL_GROWTH)
+	# Rest the chin above an ice block, which stands taller than the body.
+	at.y += 0.35+size*0.55+0.08*sin(clock*3.0+e.id)
+	if not spell_fx._in_view(at,size): return
+	var away:Vector3 = spell_fx.eye-at
+	# Lean partway to the camera so the face survives a steep view.
+	away.y *= 0.6
+	if Vector2(away.x,away.z).length_squared()<0.01: away = Vector3.BACK
+	var turn := Basis.looking_at(away,Vector3.UP,true)*Basis(Vector3.UP,0.16*sin(clock*2.0+e.id))
+	spell_fx.props.put("skull",at,turn.scaled_local(Vector3.ONE*size))
 
 func _ground_point(point:Vector3) -> Vector3:
 	var world := frame*point
@@ -231,30 +247,11 @@ func _warning(e):
 			for i in range(-R.BLADES,R.BLADES+1) if e.action==R.FAN else [0]:
 				_path(ground,ground+Vector3.FORWARD.rotated(Vector3.UP,R.BLADE_STEP*i)*14,0.095,c)
 
-func _wall(phase:float):
-	var lit := false
-	var last := Vector3.ZERO
-	for i in range(-25,26):
-		var along := i*R.WALL/25
-		var spot := _ground_point(Vector3(along,0.14,0))
-		var open := R.gap(along,phase)
-		if lit and not open: _line(last,spot,0.32,SUN)
-		lit = not open
-		last = spot
-		if open: continue
-		var h := 1.5+0.5*sin(i*4+clock*17)
-		_part(SPIKE,spot+Vector3.UP*h*0.45,Vector3(1.34,h,1.3),R.HUE[R.FIRE])
-		_part(SPIKE,spot+Vector3.UP*h*0.3,Vector3(0.8,h*0.6,1.5),SUN)
-
 func _missile(s):
 	var p:Vector3 = s.pos
 	var c:Color = R.HUE[s.type]
-	if s.type==R.PAN:
-		_part(DISC,p,Vector3(1.25,0.16,1.25),c)
-		_ring(p,0.86,RED)
-		return
 	var d:Vector3 = s.vel.normalized()
-	_part(BALL,p,Vector3.ONE*(0.73 if s.type==R.GLOB else 0.48),c)
+	_part(BALL,p,Vector3.ONE*0.73,c)
 	_line(p,p-d*1.44,0.16,c)
 	_line(p-d*1.45,p-d*2.2,0.063,WHITE)
 
@@ -276,9 +273,10 @@ func spill(e):
 	spell_fx.gore.spill(e.pos,R.SIZE[e.type],director._height,director.ground.standing)
 
 func damage_number(pos:Vector3,amount:float,lethal:bool):
+	var shown := roundi(amount)
+	if shown<=0: return
 	if numbers.size()>=MAX_NUMBERS: numbers.pop_front()
-	var label := str(roundi(amount)) if amount>=0.5 else "<1"
-	numbers.append({"pos":pos,"label":label,"lethal":lethal,"start":clock,"rise":0.0})
+	numbers.append({"pos":pos,"label":str(shown),"lethal":lethal,"start":clock,"rise":0.0})
 
 func caption(message:String,pos:Vector3):
 	caption_node.text = message
