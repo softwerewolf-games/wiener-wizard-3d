@@ -190,6 +190,8 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 			if mine.size()>=room:
 				if entry.kind in ["Orbit","Summon"]: return false
 				d.fields.erase(mine[0].id) # The oldest device makes room.
+			if entry.kind=="Orbit":
+				return _cast_rings(d,id,p,power,tier,[])
 			var pos:Vector3 = p.position
 			if spell==B.NECROMANCY:
 				var pool = d.ground.bloodiest(pos)
@@ -367,6 +369,29 @@ func contact(d,s,victim) -> bool:
 					_launch(d,id,spell,pos,dir,s.power*0.7,victim.id)
 	return true
 
+func _cast_rings(d,id:int,p,power:float,rank:int,rings:Array,dt:=0.0) -> bool:
+	var count := rank+1
+	var phase:float = rings[0].face if rings else 0.0
+	var life:float = rings[0].life if rings else 7.0*(1+p.build.stats.get("Duration",0)*0.01)
+	var existing := rings.size()
+	for i in range(existing,count):
+		var ring = d._make_field(OBJECT+B.ONION_RING,p.position,power,0,4.0,life)
+		if not ring:
+			# Keep the previous orbit intact and retry when there is room.
+			for j in range(existing,rings.size()): d.fields.erase(rings[j].id)
+			return false
+		ring.owner = id
+		ring.lead = i==0
+		rings.append(ring)
+	for i in count:
+		var ring = rings[i]
+		ring.tier = rank
+		ring.face = phase+TAU*i/count
+		# New rings miss this tick's field loop when added during an upgrade.
+		if i>=existing: ring.face += dt*4
+		ring.pos = p.position+Vector3.RIGHT.rotated(Vector3.UP,ring.face)*3
+	return true
+
 func step(d,f,dt:float):
 	var id:int = f.owner
 	var p = d.game.players.get(id)
@@ -376,8 +401,14 @@ func step(d,f,dt:float):
 	var spell:int = f.type-OBJECT
 	var entry = B.SPELLS[spell]
 	if entry.kind=="Orbit":
+		# Level-ups can land mid-orbit. Keep the current cast's power and expiry.
+		if f.lead:
+			for slot in p.build.held:
+				if slot.x==spell and slot.y>f.tier:
+					var rings = d.fields.values().filter(func(r): return r.type==f.type and r.owner==id and not r.has("fused"))
+					_cast_rings(d,id,p,f.power,slot.y,rings,dt)
 		f.face = wrapf(f.face+dt*4,-PI,PI)
-		f.pos = p.position+Vector3.UP+Vector3.RIGHT.rotated(Vector3.UP,f.face)*3
+		f.pos = p.position+Vector3.RIGHT.rotated(Vector3.UP,f.face)*3
 	elif entry.kind=="Beam": f.pos = p.position+Vector3.UP
 	elif entry.kind=="Summon":
 		var goal:Vector3 = p.position+Vector3.RIGHT.rotated(Vector3.UP,spell*2.4)*2
@@ -396,8 +427,8 @@ func step(d,f,dt:float):
 	match entry.kind:
 		"Orbit":
 			f.tick = 0.12
-			for e in d.enemies.values():
-				if e.hp>0 and d._center(e).distance_to(f.pos)<1.5:
+			for e in d._near(center,1.5):
+				if e.hp>0 and d._center(e).distance_to(center)<1.5:
 					_hit(d,id,spell,e,p.position,f.power,13)
 		"Beam":
 			f.tick = 0.12

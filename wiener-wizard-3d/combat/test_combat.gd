@@ -79,6 +79,7 @@ func _run():
 	_test_blood()
 	_test_damage_numbers()
 	_test_chain()
+	_test_onion_rings()
 	_test_aimed()
 	_test_discharge()
 	_reset()
@@ -671,6 +672,34 @@ func _test_roster():
 	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_onion_rings():
+	const DT = 1.0/60
+	for rank in range(1,6):
+		_reset()
+		var p = players[1]
+		p.build.held = [Vector2i(Book.ONION_RING,rank)]
+		var targets := []
+		for i in rank+1:
+			targets.append(combat._spawn(R.BRUTE,Vector3.RIGHT.rotated(Vector3.UP,TAU*i/(rank+1))*3))
+		var inside = combat._spawn(R.BRUTE,Vector3.ZERO)
+		combat._cast_step(1,p,DT,{})
+		for ring in combat.fields.values(): combat._field_step(ring,DT)
+		combat.parade.draw_frame(DT)
+		_check(combat.parade.spell_fx.props.drawn("onion")==rank+1,"onion count at rank %d" % rank)
+		_check(targets.all(func(e): return e.hp<e.full) and inside.hp==inside.full,"each ring hits only along its orbit at rank %d" % rank)
+		p.position = Vector3.RIGHT*5
+		for ring in combat.fields.values():
+			combat._field_step(ring,DT)
+			_check(is_equal_approx(ring.pos.distance_to(p.position),3.0),"rings follow their wizard")
+
+		if rank<5:
+			var remaining:float = combat.fields.values()[0].life
+			p.build.held[0] = Vector2i(Book.ONION_RING,rank+1)
+			for ring in combat.fields.values(): combat._field_step(ring,DT)
+			_check(combat.fields.size()==rank+2,"rank-up adds one ring mid-orbit")
+			for ring in combat.fields.values():
+				_check(is_equal_approx(ring.life,remaining-DT),"rank-up preserves ring expiry")
 
 func _test_aimed():
 	const DT = 1.0/60
