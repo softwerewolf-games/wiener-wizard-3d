@@ -59,6 +59,11 @@ func _frame(state, buttons):
 	await process_frame
 	await process_frame
 	assert(ui.page==state)
+	assert(ui.board.paper==(UI.Board.PLUM if ui.dark else Color("f7f8fa")))
+	if not ui.dark:
+		var light := Color(ui.board.paper).srgb_to_linear().get_luminance()
+		for label in [ui.board.ink,ui.board.muted,ui.board.accent]:
+			assert((light+0.05)/(Color(label).srgb_to_linear().get_luminance()+0.05)>=4.5)
 	assert(ui.board.actions.size()==buttons,"%s expected %d buttons, got %d" % [state,buttons,ui.board.actions.size()])
 	for button in ui.board.actions:
 		assert(Rect2(Vector2.ZERO,ui.board.size).encloses(button.rect))
@@ -211,12 +216,51 @@ func _exercise():
 	assert(ui.board.actions[ui.focus].action=="solo")
 	_pad(JOY_BUTTON_DPAD_LEFT)
 	assert(ui.board.actions[ui.focus].action=="back")
+	var previous_dark:bool = ui.dark
+	var previous_totals:Dictionary = profile.totals.duplicate()
+	root.size = Vector2i(1024,768)
+	ui.dark = true
+	ui._apply_scheme()
+	profile.apply({"kills":1,"wave":6,"fire":327,"stone_shot":500,"tokens":90,"Extra Padding":5,"Stale Crust":2})
 	ui._activate("grimoire")
 	await _frame("grimoire",13)
+	_press(KEY_DOWN)
+	assert(ui.board.actions[ui.focus].action=="grimoire")
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.board.actions[ui.focus].action=="entry0")
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.board.actions[ui.focus].action=="entry2")
+	_press(KEY_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="entry3")
+	_pad(JOY_BUTTON_A)
+	assert(profile.disabled==1<<3)
+	_pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _frame("grimoire",8)
+	assert(ui.leaf==ui.pages-1 and ui.board.actions[5].action=="entry60")
+	_press(KEY_PAGEDOWN)
+	await _frame("grimoire",13)
+	assert(ui.leaf==0)
+	_click_action("entry3")
+	assert(profile.disabled==0)
 	ui._activate("records")
 	await _frame("records",5)
+	_press(KEY_PAGEUP)
+	await _frame("records",5)
+	assert(ui.leaf==ui.pages-1)
 	ui._activate("counter")
 	await _frame("counter",9)
+	_press(KEY_DOWN)
+	_press(KEY_RIGHT)
+	assert(ui.board.actions[ui.focus].action=="entry1")
+	_press(KEY_ENTER)
+	assert(profile.ranks()[1]==3 and profile.totals.tokens==18)
+	_pad(JOY_BUTTON_LEFT_SHOULDER)
+	await _frame("counter",4)
+	assert(ui.board.actions[1].action=="entry18")
+	profile.totals = previous_totals
+	ui.dark = previous_dark
+	ui._apply_scheme()
+	root.size = Vector2i(1280,720)
 	ui._activate("back")
 	await _frame("menu",7)
 	assert(ui.focus==4)
@@ -383,6 +427,10 @@ func _exercise():
 	await _frame("menu",7)
 	ui._activate("join")
 	await _frame("join",3)
+	var paste:Rect2 = ui.board.actions[2].rect
+	assert(not paste.intersects(ui.address.get_rect()))
+	assert(not paste.intersects(ui.board.actions[0].rect))
+	assert(ui.board.action_at(paste.get_center())==2)
 	ui._activate("back")
 	ui._activate("guide")
 	await _frame("guide",1)
@@ -455,6 +503,18 @@ func _scene_check():
 	ui = scene.ui
 	await _frame("menu",7)
 	assert(scene.preview.crew.size()==3 and scene.preview.camera.current)
+	var saved_totals:Dictionary = scene.profile.totals.duplicate()
+	scene.profile.apply({"kills":60,"wave":6,"fire":327,"tokens":32,"Extra Padding":5,"Stale Crust":2})
+	ui._activate("grimoire")
+	await _frame("grimoire",13)
+	ui._activate("records")
+	await _frame("records",5)
+	ui._activate("counter")
+	await _frame("counter",9)
+	scene.profile.totals = saved_totals
+	ui._open("menu",0)
+	await process_frame
+	await process_frame
 	_press(KEY_ENTER)
 	await _frame("roster",12)
 	var crew = scene.preview.crew

@@ -97,7 +97,9 @@ func _draw():
 	hover_name = ""
 	if ui.page not in ["upgrade","pause"]: actions.clear()
 	var choosing:bool = ui.page=="upgrade" and game.get("waiting_level") != true
-	if not choosing and ui.page not in ["playing","menu","roster","lobby","pause","defeat","victory"]:
+	if ui.page in ["grimoire","records","counter"]:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("210f2699"))
+	elif not choosing and ui.page not in ["playing","menu","roster","lobby","pause","defeat","victory"]:
 		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
@@ -234,7 +236,7 @@ func _dialog():
 			var p := _panel(680,690 if ui.keypad else 410,"Steam password" if ui.address.secret else "Join co-op")
 			var hint := "Leave blank to allow anyone with the code." if editing else "Enter the password from your host."
 			_note(hint if ui.address.secret else "Steam join code or LAN address",p.y+120)
-			var r := Rect2(x-56,p.y+153,522,54)
+			var r := Rect2(x-56,p.y+153,522 if ui.keypad else 418,54)
 			box(r,background,10,2,accent if ui.address.has_focus() else edge)
 			ui.address.position = r.position+Vector2(15,5)
 			ui.address.size = r.size-Vector2(30,10)
@@ -245,7 +247,7 @@ func _dialog():
 					var ch: String = ui.KEYS[i] if i<33 else ("DEL" if i==33 else "Paste")
 					_button(("key"+ch) if i<33 else ("delete" if i==33 else "paste"),ch,Rect2(c.x-286+(i%7)*83,p.y+375+floori(i/7.0)*54,74,43),"",true)
 			else:
-				_button("paste","Paste",Rect2(x+222,p.y+237,90,53),"",true)
+				_button("paste","Paste",Rect2(r.end.x+14,r.position.y,90,r.size.y),"",true)
 		"connecting":
 			_panel(560,290,"Connecting"+".".repeat(int(t*3)%4))
 			_note("Starting the Steam host" if game.host else "Waiting for the host",c.y-7)
@@ -811,9 +813,10 @@ func _prize_art(r:Rect2,tint:Color):
 		var end:Vector2 = corners[(i+1)%4]
 		for j in range(0,8,2):
 			draw_colored_polygon(PackedVector2Array([center,start.lerp(end,j/8.0),start.lerp(end,(j+1)/8.0)]),base.lerp(tint,0.46))
+	var scale_x := minf(1.0,r.size.x/268.0)
 	for side in [-1,1]:
-		_spark(center+Vector2(side*94,side*31),13,Color.WHITE)
-		_spark(center+Vector2(side*106,-side*16),6,Color.WHITE)
+		_spark(center+Vector2(side*94*scale_x,side*31),13*scale_x,Color.WHITE)
+		_spark(center+Vector2(side*106*scale_x,-side*16),6*scale_x,Color.WHITE)
 
 func _choice_card(r:Rect2,i:int,data:Dictionary):
 	var x := r.get_center().x
@@ -1054,7 +1057,8 @@ func _roster():
 		actions.append({"rect":Rect2(origin+r.position*zoom,r.size*zoom),"action":"heat"+str(i)})
 		var active:bool = ui.focus==count+i
 		var selected:bool = profile.heat==i
-		draw_rect(r,MUSTARD if active else (CREAM if selected else TRACK))
+		var selected_fill := CREAM if ui.dark else OFF_WHITE
+		draw_rect(r,MUSTARD if active else (selected_fill if selected else TRACK))
 		if i>highest:
 			draw_circle(r.get_center()-Vector2(0,13),14,CREAM)
 			picture(LOCK,r.get_center().x,r.position.y+18,19)
@@ -1106,67 +1110,117 @@ func _roster_card(hero:Array,unlocked:bool):
 		draw_circle(Vector2(1141,529),16,CREAM)
 		picture(LOCK,1141,529,21)
 
+const COLLECTION_SIZE := 6
+const CARD_SIZE := Vector2(578,156)
+
+func _collection_card(at:Vector2,icon:Texture2D,tint:Color,title:String,detail:String,earned:=false):
+	var focused:bool = ui.page!="records" and ui.focus==actions.size()
+	var rect := Rect2(at,CARD_SIZE)
+	plate(rect,MUSTARD if focused or earned else edge,paper)
+	if focused: draw_rect(rect.grow(-3),MUSTARD,false,6)
+	var art_rect := Rect2(at+Vector2(6,6),Vector2(144,144))
+	_prize_art(art_rect,tint)
+	picture(icon,at.x+78,at.y+78,123)
+	draw_rect(Rect2(at+Vector2(150,6),Vector2(3,144)),PLUM)
+	heading(title,at.x+170,at.y+28,25,298 if earned or ui.page=="grimoire" else 390,ink,0)
+	if earned:
+		draw_rect(Rect2(at+Vector2(470,13),Vector2(90,30)),MUSTARD)
+		sign_text("Earned",at+Vector2(515,28),20,80,PLUM)
+	# Long unlock objectives wrap while the action row stays aligned.
+	var split := detail.rfind(" ",detail.length()/2)
+	if BODY.get_string_size(detail,0,-1,19).x>390 and split>0:
+		words(detail.left(split),at.x+170,at.y+59,19,ink,0,390,false)
+		words(detail.substr(split+1),at.x+170,at.y+81,19,ink,0,390,false)
+	else:
+		words(detail,at.x+170,at.y+69,19,ink,0,390,false)
+	draw_dashed_line(at+Vector2(169,99),at+Vector2(560,99),edge,2,6)
+
+func _spell_card(at:Vector2,index:int,mask:int,active:int):
+	var entry:Dictionary = Book.SPELLS[index]
+	var key:String = game.profile.GATES.get(entry.id,"")
+	var unlocked:bool = game.profile.earned(key,mask)
+	var enabled := bool(active & (1<<index))
+	var hue:Color = COLORS[entry.schools[0].to_lower()]
+	var detail:String = Book.hint(index)[1] if unlocked else game.profile.BADGES[key][3]
+	_collection_card(at,spell(index),hue.lightened(0.32) if unlocked else Color("998da4"),entry.title,detail)
+	for k in entry.schools.size():
+		school_badge(entry.schools[k],at.x+545-34*(entry.schools.size()-1-k),at.y+29)
+	var caption := "  /  ".join(entry.schools).to_upper()
+	if not unlocked:
+		var badge:Array = game.profile.BADGES[key]
+		caption = "%s  ·  %d / %d"%[badge[0],game.profile.value(key),badge[2]]
+	words(caption,at.x+170,at.y+126,16,muted,0,238)
+	var label := ("Enabled" if enabled else "Disabled") if unlocked else "Locked"
+	_button("entry"+str(index),label,Rect2(at+Vector2(417,105),Vector2(144,43)),"",true)
+	if enabled:
+		var tick := at+Vector2(436,125)
+		line([tick+Vector2(-6,0),tick+Vector2(-2,5),tick+Vector2(6,-5)],PLUM if ui.focus==actions.size()-1 else MINT,3)
+	elif not unlocked:
+		var lock := at+Vector2(436,125)
+		draw_circle(lock,10,CREAM)
+		picture(LOCK,lock.x,lock.y,14)
+
+func _badge_card(at:Vector2,key:String,mask:int):
+	var badge:Array = game.profile.BADGES[key]
+	var count := mini(game.profile.value(key),badge[2])
+	var earned:bool = game.profile.earned(key,mask)
+	_collection_card(at,art("badges/"+key.to_snake_case()),MUSTARD if earned else Color("ab9dc9"),badge[0],badge[3],earned)
+	meter(Rect2(at+Vector2(168,116),Vector2(250,21)),float(count)/badge[2],MINT if earned else MUSTARD)
+	words("%d / %d"%[count,badge[2]],at.x+558,at.y+126,18,ink,2,133)
+
+func _power_card(at:Vector2,index:int,rank:int,tokens:int):
+	var prize:Array = game.profile.PRIZES[index]
+	var price:int = prize[1]*(rank+1)
+	_collection_card(at,art(prize_icon(prize[0])),MINT if rank==5 else PRIZE_COLORS[0],prize[0],prize[2])
+	words("RANK  %d / 5"%rank,at.x+170,at.y+126,16,muted)
+	for k in 5:
+		var pip := Rect2(at+Vector2(270+k*27,117),Vector2(23,19))
+		draw_rect(pip,PLUM)
+		draw_rect(pip.grow(-2),MUSTARD if k<rank else TRACK)
+	var label := "Max rank" if rank==5 else "Buy  %d"%price
+	_button("entry"+str(index),label,Rect2(at+Vector2(417,105),Vector2(144,43)),"",true,rank<5 and tokens>=price)
+
 func _collection():
 	var profile = game.profile
-	var mask = profile.earned_mask()
-	var prizes = ui.page=="counter"
-	var spells = ui.page=="grimoire"
-	var keys = profile.BADGES.keys()
+	var mask:int = profile.earned_mask()
+	var prizes:bool = ui.page=="counter"
+	var spells:bool = ui.page=="grimoire"
+	var keys:Array = profile.BADGES.keys()
 	keys.erase("Meat")
-	keys = keys.slice(keys.find("FirstBlood"))+keys.slice(0,keys.find("FirstBlood"))
-	var total = profile.PRIZES.size() if prizes else (Book.SPELLS.size() if spells else keys.size())
-	ui.pages = ceili(total/6.0)
-	var o := c-Vector2(565,355)
-	heading("Power ups" if prizes else "Grimoire",c.x,o.y+30,43,630)
-	_button("back","< Back",Rect2(o.x,o.y,140,52))
+	var start := keys.find("FirstBlood")
+	keys = keys.slice(start)+keys.slice(0,start)
+	var total:int = profile.PRIZES.size() if prizes else (Book.SPELLS.size() if spells else keys.size())
+	var active:int = profile.available() if spells else 0
+	var ranks:PackedByteArray = profile.ranks() if prizes else PackedByteArray()
+	var tokens:int = profile.totals.get("tokens",0)
+	ui.pages = ceili(float(total)/COLLECTION_SIZE)
+	var o := c-Vector2(590,361)
+	_marquee("Power Ups" if prizes else "Grimoire",c-Vector2(0,333))
+	_button("back","< Back",Rect2(o,Vector2(142,52)))
+	plate(Rect2(o+Vector2(919,0),Vector2(260,52)),MUSTARD)
 	if prizes:
-		centered("Exchange tokens for permanent upgrades.",c.x,o.y+88,21)
-		picture(art("ui/power-up-token"),o.x+902,o.y+40,54)
-		centered("%d tokens"%profile.totals.get("tokens",0),o.x+1030,o.y+40,22)
+		picture(art("ui/power-up-token"),o.x+949,o.y+26,43)
+		centered("%d tokens"%tokens,o.x+1071,o.y+26,23,CREAM,192)
+		centered("Exchange tokens for permanent upgrades.",c.x,o.y+95,22,CREAM,620,5)
 	else:
-		_button("grimoire","Spells",Rect2(c.x-210,o.y+71,198,49),"",true,spells)
-		_button("records","Badges",Rect2(c.x+12,o.y+71,198,49),"",true,not spells)
-		centered("%d of %d active"%[profile.count(profile.available()),total] if spells else "%d of %d earned"%[keys.filter(func(k): return profile.earned(k,mask)).size(),total],o.x+997,o.y+25,18)
+		_button("grimoire","Spells",Rect2(c.x-210,o.y+70,198,48),"",true,spells)
+		_button("records","Badges",Rect2(c.x+12,o.y+70,198,48),"",true,not spells)
+		var summary := "%d of %d active"%[profile.count(active),total] if spells else "%d of %d earned"%[keys.filter(func(k): return profile.earned(k,mask)).size(),total]
+		centered(summary,o.x+1049,o.y+26,21,CREAM,240)
 		if spells:
-			_button("enable","Enable all",Rect2(o.x+841,o.y+71,134,49),"",true)
-			_button("minimum","Keep 12",Rect2(o.x+985,o.y+71,134,49),"",true)
-	for j in 6:
-		var i = ui.leaf*6+j
-		if i>=total: break
-		var y = o.y+177+j*85
-		if not prizes and not spells:
-			var key = keys[i]
-			var row = profile.BADGES[key]
-			var x = o.x+j%2*570
-			y = o.y+210+floori(j/2.0)*170
-			box(Rect2(x,y-74,557,152),paper)
-			picture(art("badges/"+key.to_snake_case()),x+70,y,111)
-			heading(row[0],x+139,y-39,24,393,ink,0)
-			words(row[3],x+139,y,18,ink,0,400,false)
-			var count = mini(profile.value(key),row[2])
-			meter(Rect2(x+139,y+32,239,13),float(count)/row[2],teal)
-			centered("%d / %d"%[count,row[2]],x+456,y+38,16,teal,139)
-			continue
-		box(Rect2(o.x,y-39,1128,78),paper)
-		var label:String
-		if prizes:
-			var prize = profile.PRIZES[i]
-			picture(art(prize_icon(prize[0])),o.x+52,y,68)
-			heading(prize[0],o.x+105,y-15,22,475,ink,0)
-			words(prize[2],o.x+105,y+15,18,ink,0,530,false)
-			var rank = profile.ranks()[i]
-			for k in 5: draw_circle(Vector2(o.x+680+k*43,y),12,teal if rank>k else muted,rank>k,2,true)
-			label = "Max" if rank==5 else "Buy  %d"%(prize[1]*(rank+1))
-		else:
-			var entry = Book.SPELLS[i]
-			var key = profile.GATES.get(entry.id,"")
-			var unlocked = profile.earned(key,mask)
-			picture(spell(i),o.x+46,y,60)
-			heading(entry.title,o.x+92,y-15,22,640,ink,0)
-			words(Book.hint(i)[1] if unlocked else profile.objective(key),o.x+92,y+15,17,ink,0,696,false)
-			for k in entry.schools.size(): school_badge(entry.schools[k],o.x+823+k*34,y)
-			label = ("On" if profile.available() & (1<<i) else "Off") if unlocked else "Locked"
-		_button("entry"+str(i),label,Rect2(o.x+910,y-25,191,51),"",true,label=="On")
-	_button("prev","Previous",Rect2(c.x-334,o.y+661,192,47),"",true)
-	centered("%d / %d"%[ui.leaf+1,ui.pages],c.x,o.y+684,20)
-	_button("next","Next",Rect2(c.x+142,o.y+661,192,47),"",true)
+			_button("enable","Enable all",Rect2(o.x+919,o.y+70,126,48),"",true)
+			_button("minimum","Keep 12",Rect2(o.x+1055,o.y+70,124,48),"",true)
+	var first:int = ui.leaf*COLLECTION_SIZE
+	var count := mini(COLLECTION_SIZE,total-first)
+	var top := 140+(3-ceili(count/2.0))*87
+	for j in count:
+		var i := first+j
+		var single := j%2==0 and j==count-1
+		var at := o+Vector2(301 if single else (j%2)*602,top+floori(j/2.0)*174)
+		if prizes: _power_card(at,i,ranks[i],tokens)
+		elif spells: _spell_card(at,i,mask,active)
+		else: _badge_card(at,keys[i],mask)
+	_button("prev","Previous",Rect2(c.x-304,o.y+667,188,50),"",true)
+	plate(Rect2(c.x-91,o.y+667,182,50),CREAM)
+	centered("Page %d / %d"%[ui.leaf+1,ui.pages],c.x,o.y+692,20,CREAM,160)
+	_button("next","Next",Rect2(c.x+116,o.y+667,188,50),"",true)
