@@ -125,7 +125,6 @@ func debug_spell(p,code:int,delta:int,timers:Array) -> bool:
 		if held.size()<=timers.size(): timers[held.size()-1] = 0.0
 	else:
 		held[i] = Vector2i(code,target)
-	update_sets(p)
 	return true
 
 func debug_item(p,code:int,delta:int) -> bool:
@@ -136,7 +135,7 @@ func debug_item(p,code:int,delta:int) -> bool:
 	else:
 		if code not in loot: return false
 		loot.erase(code)
-		# Undo only this copy, leaving level rewards and set bonuses intact.
+		# Undo only this copy, leaving level rewards intact.
 		for key in ITEMS[code][3]:
 			add(p,key,-ITEMS[code][3][key])
 			if stats[key]==0: stats.erase(key)
@@ -170,42 +169,6 @@ func recipes() -> Array:
 		if Vector2i(-1-i,5) not in held and Vector2i(pair[1],5) in held and Vector2i(pair[2],5) in held:
 			available.append(i)
 	return available
-
-const SETS = {
-	"Kinetic":[{"ShatterDamage":4},{"ShatterDamage":6,"Damage":8}],
-	"Flame":[{"BurnDamage":2},{"BurnDamage":3,"OilResidue":1}],
-	"Tide":[{"FluidDepth":25},{"FluidDepth":40,"SoakDuration":60}],
-	"Storm":[{"ChargeDamage":3},{"ChargeDamage":4,"ChargeLinger":1}],
-	"Sticky":[{"Cling":30},{"Cling":50,"Damage":6}],
-	"Frost":[{"ChillPotency":25},{"ChillPotency":40,"ShatterDamage":4}],
-	"Rot":[{"Virulence":1},{"Virulence":2,"AcidPotency":20}],
-	"Gristle":[{"Leech":4},{"Leech":6,"MaxHealth":10}],
-}
-var bonuses := {}
-
-static func schools(slots:Array) -> Dictionary:
-	var depth := {}
-	for slot in slots:
-		for spell in components(slot):
-			for school in B.SPELLS[spell].schools: depth[school] = depth.get(school,0)+1
-	return depth
-
-func update_sets(p):
-	var depth = schools(held)
-	var next := {}
-	for school in depth:
-		if depth[school]<2: continue
-		var effects = SETS[school][mini(depth[school],3)-2]
-		for key in effects: next[key] = next.get(key,0)+effects[key]
-	# Apply the net change once, including when reordering an unchanged set.
-	for key in bonuses:
-		if key not in next:
-			add(p,key,-bonuses[key])
-			if stats[key]==0: stats.erase(key)
-	for key in next:
-		var difference:int = next[key]-bonuses.get(key,0)
-		if difference: add(p,key,difference)
-	bonuses = next
 
 # Pick-1-of-3 level-up cards for the continuous run loop:
 # combines Master Fusions, Spell unlocks / +1 Tier upgrades, and chunky stat tomes.
@@ -320,13 +283,7 @@ func _roll_spell_card(p,seen_spells:Dictionary,upgrade_first:bool,fresh:bool) ->
 		discovery_count += 1
 		if not offered_partner and valid and (discovery_count>=2 or rng.randf()<0.5):
 			candidates = valid
-	var depth := schools(held)
-	var weights := PackedFloat32Array()
-	for code in candidates:
-		var pull := 0
-		for school in B.SPELLS[code].schools: pull += depth.get(school,0)
-		weights.append(24.0+10.0*mini(pull,3))
-	var code:int = candidates[rng.rand_weighted(weights)]
+	var code:int = candidates[rng.randi_range(0,candidates.size()-1)]
 	if fresh and code in valid: offered_partner = true
 	return {
 		"kind": "spell",
@@ -356,7 +313,6 @@ func apply_choice(p, choice:Dictionary) -> String:
 					var freed = _drop(held.find(Vector2i(sp, 5)))
 					if hand < 0: hand = freed
 				_put(Vector2i(-1 - rid, 5), hand)
-				update_sets(p)
 				return "Fused " + RECIPES[rid][0] + "!"
 		"spell":
 			var code:int = choice.code
@@ -374,11 +330,9 @@ func apply_choice(p, choice:Dictionary) -> String:
 						if hand < 0: hand = freed
 						next_slot.y += 1
 					_put(next_slot, hand)
-					update_sets(p)
 					return B.SPELLS[code].title + " → T" + str(next_slot.y)
 			if held.size() < 6:
 				grant(Vector2i(code, choice.get("tier", 1)))
-				update_sets(p)
 				return B.SPELLS[code].title
 		_:
 			add(p, choice.key, choice.amount)

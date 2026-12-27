@@ -40,7 +40,7 @@ Taking a new book occupies one of four spots for this run. Another copy raises i
 | **Roller Skates** | +5% run speed per rank | Cover more ground with moving spells and escape the mob. |
 | **Thick Bun** | +12 max HP per rank and restore the increase to a living wizard | More room to play close to a pack. Never revive someone through a card. |
 
-Use the existing icons and stat plumbing where they match. Keep tome IDs and ranks separate from aggregate stats, chest loot and school sets. A +8% item cannot fill a slot or advance a tome. Preserve other bonuses through changes, stage gates and debug edits. Clear the books and transient effects on a new run. No permanent unlocks, replacement UI or save migration needed.
+Use the existing icons and stat plumbing where they match. Keep tome IDs and ranks separate from aggregate stats and chest loot. A +8% item cannot fill a slot or advance a tome. Preserve other bonuses through changes, stage gates and debug edits. Clear the books and transient effects on a new run. No permanent unlocks, replacement UI or save migration needed.
 
 ### Make the reactions different
 
@@ -61,7 +61,7 @@ Implement at shared cast, impact and damage sites in [director](director.gd), [a
 
 ## Deal toward a build
 
-1. **Three distinct cards.** Keep a legal fusion visible, an owned spell upgrade when possible and at least one useful tome while one is available. With no fusion and a free spell slot, leave room for discovery. Keep six normal weapon slots, two aim buttons, tier rules, current school sets, press upgrades and fusion slot recovery.
+1. **Three distinct cards.** Keep a legal fusion visible, an owned spell upgrade when possible and at least one useful tome while one is available. With no fusion and a free spell slot, leave room for discovery. Keep six normal weapon slots, two aim buttons, tier rules, press upgrades and fusion slot recovery.
 2. **Help the player find a partner.** Within the first two ordinary new-spell opportunities, show an unlocked, enabled complement to a held starter if available. For example, offer Snow Cone for Pretzel Bite. Use a small symmetric table of real interactions, including more than fusion recipes. Return to variety after showing the partner. Avoid forcing one route every run.
 3. **Let the choice recur.** Show one of Family Size or Chain Reaction in the first two ordinary hands. After taking a new tome, offer its next rank within two fresh level deals if still legal. Alternate discoveries with upgrades while slots remain, rotating among owned books. Once full, only offer ranks of those four. A reroll is a replacement hand, not a new level. Skip duplicates, capped values, inactive effects and last-hand repeats where possible.
 4. **Use shrines for control.** Mix at least one owned and one new tome whenever both are legal. Golden +2 stops at five. Clearly show any clipped gain and compensate a spare rank with a small immediate bonus. Fill exhausted hands with clearly labeled instant rewards, e.g. power, max HP or regeneration, separate from books. Avoid a fifth book, dead ends and unbounded rejection loops. Never charge for an identical reroll. Keep the existing costs, count and timer. Timeout prefers an owned spell upgrade, then an owned rank, then a safe instant bonus. Never auto-fill a slot or consume fusion ingredients.
