@@ -248,10 +248,12 @@ func _run():
 	for seat in [host, guest, late]: seat.resume_countdown = 0.0
 	# The whole squad changes stage together, and late joiners land in it.
 	host.combat.spice = 1
+	for seat in [host, guest, late]: seat.combat.parade.spell_fx.gore.spill(Vector3.ZERO,1.0,seat.combat._height,seat.combat.ground.standing)
 	host.next_stage()
 	await _frames(12)
 	for seat in [host, guest, late]:
 		check(seat.combat.stage==2 and seat.map_seed==host.map_seed and seat.park.current_seed==host.map_seed,"stage two reaches every peer")
+		check(seat.combat.parade.spell_fx.gore.spots.all(func(s): return not seat.combat.parade.spell_fx.gore.wet(s)),"old blood is gone for every peer")
 		check(seat.prizes.nodes.size()==host.prizes.nodes.size() and seat.combat.stage_start==host.combat.stage_start,"stations and stage clock agree")
 	check(late.resume_countdown>1.0 and late.players[4].position.distance_to(host.players[4].position)<1.0,"peers land on the plaza")
 	host.resume_countdown = 0.0
