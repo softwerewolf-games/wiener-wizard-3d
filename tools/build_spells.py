@@ -1147,10 +1147,8 @@ def gristle_on_hit():
     return m
 
 
-@spell
-def blood_price():
-    """Blood Price."""
-    m, sheet = kit()
+def coin(m, sheet):
+    """A gold coin on edge, leaning back."""
     lean = paired(turned(6, 12, 14), turned(90, 0, 0))
     edge = sheet.region(128, 16, "#c8871a")
     for x in range(0, 128, 6): edge.line([(x, 0), (x, 16)], 2.2, "#6c430c", smooth=1)
@@ -1160,6 +1158,14 @@ def blood_price():
     for s in (-1, 1):
         m.lathe([(.60, s * .09), (.58, s * .11)], face, 18, INK * .4, lean)
         m.tube([(sin(2 * pi * i / 18) * .54, s * .11, cos(2 * pi * i / 18) * .54, .035) for i in range(18)], "#e0a01c", 5, closed=True, move=lean, line=INK * .6)
+
+
+@spell
+def blood_price():
+    """Blood Price."""
+    m, sheet = kit()
+    coin(m, sheet)
+    for s in (-1, 1):
         # A fat drop standing out of each side.
         flat = paired(turned(6, 12, 14), lambda p, s=s: (p[0], p[1] - .06, p[2] * .42 + s * .12))
         m.lathe([(0, -.32), (.17, -.27), (.24, -.12), (.20, .06), (.09, .26), (0, .46)], skin(sheet, "#c01c22", (32, 24), spots=5, marks=1), 10, move=flat)
