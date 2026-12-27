@@ -7,7 +7,7 @@ enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY, LEFT
 const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
-	["Family Size", "FamilySize", 8, "blast_radius", "Wider attacks and longer jumps."],
+	["Family Size", "FamilySize", 8, "blast_radius", "Your spells hit a bigger area."],
 	["Chain Reaction", "ChainReaction", 1, "charge_linger", "Kills splash. Combos jump between groups."],
 	["Double Dip", "DoubleDip", 4, "overload_damage", "Repeat hits within 2s. Switch spells for twice the bonus."],
 	["Quick Service", "AttackSpeed", 7, "attack_speed", "Cast more often while a combo is primed."],
@@ -155,13 +155,10 @@ func effect(id:int,rank:int,old:=0) -> String:
 
 func _hint(id:int,kit,rank:int) -> String:
 	if id==LEFTOVERS: return "Enemies that die spread their burn and poison to %d others nearby."%heirs(rank)
-	if id!=CHAIN and id!=SIZE: return BOOKS[id][4]
-	if id==SIZE and ranks.has(CHAIN):
-		return "Wider hits. Chain Reaction now jumps %.1f m."%reach(ranks[CHAIN],1.0+0.08*rank)
+	if id!=CHAIN: return BOOKS[id][4]
 	var spells := {}
 	for slot in kit.held:
 		for spell in kit.components(slot): spells[spell] = true
-	var chain := id==CHAIN
 	# Describe a working pair before suggesting one to seek out.
 	var fire := spells.has(B.FIREBOLT) or spells.has(B.FLAME_SWEEP)
 	var fuel := spells.has(B.OIL_FLASK) or spells.has(B.SQUEEZE_BOTTLE)
@@ -171,11 +168,11 @@ func _hint(id:int,kit,rank:int) -> String:
 	var heavy := B.SHATTERS.any(func(code): return spells.has(code))
 	for parts in [2,1]:
 		if int(fire)+int(fuel)==parts:
-			return "Kills splash. Ignite oil to jump to more fuel." if chain else "Wider oil pools and fire blasts."
+			return "Kills splash. Ignite oil to jump to more fuel."
 		if int(zap)+int(wet)==parts:
-			return "Kills splash. Shock wet foes to arc to another pool." if chain else "Wider pools and longer lightning jumps."
+			return "Kills splash. Shock wet foes to arc to another pool."
 		if int(cold)+int(heavy)==parts:
-			return "Kills splash. Shatter chilled foes to fling shards." if chain else "Wider hits and bigger shatters."
+			return "Kills splash. Shatter chilled foes to fling shards."
 	return BOOKS[id][4]
 
 func _card(id:int,kit,golden:bool,shrine:bool) -> Dictionary:
