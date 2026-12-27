@@ -6,6 +6,11 @@ const Props = preload("res://arena/props.gd")
 const Build = preload("res://combat/build.gd")
 
 const LABELS := ["Twin Twists  ·  Split projectiles", "Soda Pop  ·  Third jump", "Flash Fry  ·  Burning dashes"]
+const RELIC_INFO := [
+	["Twin Twists", "Every wizard's projectiles split in two"],
+	["Soda Pop", "Every wizard gains a third jump"],
+	["Flash Fry", "Every wizard's dashes leave a trail of fire"],
+]
 const CHEST_BASE := 12.0
 const CHEST_GROWTH := 1.5
 const PRESS_BASE := 18.0
@@ -21,8 +26,7 @@ var boxes := [] # Backwards-compatible array of relic visual nodes (first 3).
 var nodes := [] # Visual MeshInstance3D for every station in grounds.stations.
 var game
 var collected := 0
-var used_mask := 0
-var chests_opened := 0
+var used := PackedByteArray()
 var presses_used := 0
 var active_shrine := -1
 var shrine_progress := 0.0
@@ -39,6 +43,9 @@ var boss_here := false # Copied from the host, which alone knows a final boss.
 var _trial_check := 0
 var _chest_hold := {} # peer_id -> {idx, time}
 var _beacon_time := 0.0
+var _charge_ring:MeshInstance3D
+var _charge_puck:MeshInstance3D
+var _charge_mat:StandardMaterial3D
 
 func setup(session):
 	game = session
@@ -59,6 +66,7 @@ func setup(session):
 	}
 	var golden := _model(Props.shrine.bind(Props.GOLD))
 	var st_list:Array = game.park.grounds.stations
+	_reset_used(st_list.size())
 	for i in st_list.size():
 		var st:Dictionary = st_list[i]
 		var node := MeshInstance3D.new()
@@ -75,15 +83,47 @@ func setup(session):
 			gate.position = st.pos
 			gate.rotation.y = st.yaw
 			add_child(gate)
+	_build_charge_visuals()
 	update(collected)
 	_refresh_visibility()
+
+func _build_charge_visuals():
+	_charge_mat = StandardMaterial3D.new()
+	_charge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_charge_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_charge_mat.albedo_color = Color(TEAL, 0.72)
+	_charge_ring = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 4.35
+	ring.outer_radius = 4.7
+	ring.rings = 28
+	ring.ring_segments = 8
+	_charge_ring.mesh = ring
+	_charge_ring.material_override = _charge_mat
+	_charge_ring.visible = false
+	add_child(_charge_ring)
+	_charge_puck = MeshInstance3D.new()
+	var puck := CylinderMesh.new()
+	puck.top_radius = 0.62
+	puck.bottom_radius = 0.62
+	puck.height = 0.28
+	puck.radial_segments = 12
+	_charge_puck.mesh = puck
+	_charge_puck.material_override = _charge_mat
+	_charge_puck.visible = false
+	add_child(_charge_puck)
+
+func _reset_used(count:int):
+	used = PackedByteArray()
+	used.resize(ceili(float(maxi(1, count)) / 8.0))
+	used.fill(0)
 
 static func is_golden(st:Dictionary) -> bool:
 	return st.kind == Grounds.STATION_SHRINE and st.meta == 0
 
 # Powers, chest and press prices carry through the run. The rest starts over.
 func enter_stage():
-	used_mask = 0
+	_reset_used(game.park.grounds.stations.size())
 	active_shrine = -1
 	shrine_progress = 0.0
 	boss_countdown = 0.0
@@ -100,16 +140,35 @@ func _model(draw:Callable) -> Mesh:
 	draw.call(art)
 	return art.bake()
 
-# Gold and Prize Chests share one price, which compounds with every chest opened:
+# Each wizard has their own rising chest price:
 # 12, 18, 27, 41, 61, 91, 137, 205, 308, 461, 692.
-func chest_cost() -> int:
-	return roundi(CHEST_BASE * pow(CHEST_GROWTH, chests_opened))
+func chest_cost(peer_id:int = 1) -> int:
+	var opened := 0
+	if game and game.players.has(peer_id):
+		opened = game.players[peer_id].build.chests_opened
+	return roundi(CHEST_BASE * pow(CHEST_GROWTH, opened))
 
 func press_cost() -> int:
 	return roundi(PRESS_BASE * pow(PRESS_GROWTH, presses_used))
 
 func is_used(index:int) -> bool:
-	return bool(used_mask & (1 << index))
+	var byte_idx := index >> 3
+	if byte_idx < 0 or byte_idx >= used.size(): return false
+	return bool(used[byte_idx] & (1 << (index & 7)))
+
+func _mark_used(index:int):
+	var byte_idx := index >> 3
+	if byte_idx < 0: return
+	if byte_idx >= used.size():
+		var old_size := used.size()
+		used.resize(byte_idx + 1)
+		for k in range(old_size, used.size()): used[k] = 0
+	used[byte_idx] |= (1 << (index & 7))
+
+func any_used() -> bool:
+	for b in used:
+		if b != 0: return true
+	return false
 
 func update(mask:int):
 	collected = mask
@@ -119,24 +178,24 @@ func update(mask:int):
 		game.combat.twin = bool(mask & 1)
 
 func state() -> Array:
-	return [collected, used_mask, chests_opened, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered, trials, orders, gate_open, gate_countdown, game.combat.finals_alive()]
+	return [collected, used, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered, trials, orders, gate_open, gate_countdown, game.combat.finals_alive()]
 
 func apply_state(data:Array):
-	if data.size() < 13: return
+	if data.size() < 12: return
 	if collected != data[0]:
 		update(data[0])
-	used_mask = data[1]
-	chests_opened = data[2]
-	presses_used = data[3]
-	active_shrine = data[4]
-	shrine_progress = data[5]
-	boss_countdown = data[6]
-	bell_discovered = data[7]
-	trials = data[8]
-	orders = data[9]
-	gate_open = data[10]
-	gate_countdown = data[11]
-	boss_here = data[12]
+	if data[1] is PackedByteArray:
+		used = data[1]
+	presses_used = data[2]
+	active_shrine = data[3]
+	shrine_progress = data[4]
+	boss_countdown = data[5]
+	bell_discovered = data[6]
+	trials = data[7]
+	orders = data[8]
+	gate_open = data[9]
+	gate_countdown = data[10]
+	boss_here = data[11]
 	_refresh_visibility()
 
 func _refresh_visibility():
@@ -156,6 +215,19 @@ func _process(dt:float):
 		if not nodes[i].visible: continue
 		if st_list[i].kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST]:
 			nodes[i].position.y = st_list[i].pos.y + 0.08 * sin(_beacon_time * 3.0 + i)
+	if is_instance_valid(_charge_ring) and is_instance_valid(_charge_puck):
+		var show_charge := active_shrine >= 0 and active_shrine < st_list.size() and not is_used(active_shrine) and shrine_progress > 0.001
+		_charge_ring.visible = show_charge
+		_charge_puck.visible = show_charge
+		if show_charge:
+			var sh:Dictionary = st_list[active_shrine]
+			var col:Color = GOLD if is_golden(sh) else TEAL
+			var pulse := 0.68 + 0.25 * sin(_beacon_time * 8.0)
+			_charge_mat.albedo_color = Color(col.lightened(0.25 * shrine_progress), pulse)
+			_charge_ring.position = sh.pos + Vector3.UP * (0.28 + 0.06 * sin(_beacon_time * 6.0))
+			var ring_scale := lerpf(1.04, 0.88, shrine_progress)
+			_charge_ring.scale = Vector3(ring_scale, 1.0, ring_scale)
+			_charge_puck.position = sh.pos + Vector3.UP * lerpf(1.2, 5.1, shrine_progress)
 
 func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 	if not game.host: return
@@ -180,7 +252,7 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 
 	# 2. Check bell discovery and Shrine charging (stand in ring).
 	var best_shrine := -1
-	var best_shrine_chargers := 0
+	var best_chargers := []
 	for i in st_list.size():
 		var st:Dictionary = st_list[i]
 		if st.kind == Grounds.STATION_BOSS_BELL and not bell_discovered:
@@ -190,23 +262,24 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 					game._announce("Last Call Bell found! Follow the skull.")
 					break
 		elif st.kind == Grounds.STATION_SHRINE and not is_used(i):
-			var chargers := 0
-			for p in game.players.values():
-				if p.hp <= 0: continue
+			var chargers := []
+			for id in game.order:
+				var p = game.players[id]
+				if p.hp <= 0 or game.is_busy(id): continue
 				if p.position.distance_squared_to(st.pos) <= 22.0 and absf(p.position.y - st.pos.y) < 3.5:
-					chargers += 1
-			if chargers > best_shrine_chargers:
-				best_shrine_chargers = chargers
+					chargers.append(id)
+			if chargers.size() > best_chargers.size():
+				best_chargers = chargers
 				best_shrine = i
 
 	if best_shrine >= 0:
 		if active_shrine != best_shrine:
 			active_shrine = best_shrine
 			shrine_progress = 0.0
-		var rate := 0.5 + 0.35 * (best_shrine_chargers - 1) # 2.0s solo, ~1.2s duo, ~0.8s squad
+		var rate := 0.5 + 0.35 * (best_chargers.size() - 1) # 2.0s solo, ~1.2s duo, ~0.8s squad
 		shrine_progress = minf(1.0, shrine_progress + dt * rate)
 		if shrine_progress >= 1.0:
-			_complete_shrine(active_shrine)
+			_complete_shrine(active_shrine, best_chargers)
 			active_shrine = -1
 			shrine_progress = 0.0
 	else:
@@ -218,7 +291,9 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 	# 3. Check explicit interact [E / X] for Chests, Rush Bells, Sizzle Presses, and Last Call Bell.
 	for id in game.order:
 		var p = game.players[id]
-		if p.hp <= 0: continue
+		if p.hp <= 0 or game.is_busy(id):
+			_chest_hold.erase(id)
+			continue
 		var cmd:Dictionary = inputs.get(id, {})
 		var pressed:bool = cmd.get("interact", false)
 		var near_idx := _nearest_interactable(p.position)
@@ -227,7 +302,7 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 			continue
 		var st:Dictionary = st_list[near_idx]
 		# Standing on an affordable chest opens it after a moment. Pressing [E] is instant.
-		if not pressed and st.kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST] and game.squad_tickets >= chest_cost() and p.position.distance_squared_to(st.pos) <= 6.25:
+		if not pressed and st.kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST] and game.tickets_of(id) >= chest_cost(id) and p.position.distance_squared_to(st.pos) <= 6.25:
 			var hold:Dictionary = _chest_hold.get(id, {"idx": near_idx, "time": 0.0})
 			if hold.idx != near_idx:
 				hold = {"idx": near_idx, "time": 0.0}
@@ -258,36 +333,37 @@ func _nearest_interactable(pos:Vector3) -> int:
 	return best
 
 func interact_station(peer_id:int, idx:int) -> bool:
-	if not game.host: return false
+	if not game.host or not game.players.has(peer_id): return false
 	var st_list:Array = game.park.grounds.stations
 	if idx < 0 or idx >= st_list.size(): return false
 	var st:Dictionary = st_list[idx]
+	var p = game.players[peer_id]
 	match st.kind:
 		Grounds.STATION_RELIC, Grounds.STATION_CHEST:
 			if is_used(idx): return false
-			var cost := chest_cost()
-			if game.squad_tickets < cost:
+			var cost := chest_cost(peer_id)
+			if not game.spend_tickets(peer_id, cost):
 				game._notify_peer(peer_id, "Need %d Tickets for %s Chest" % [cost, "Gold" if st.kind == Grounds.STATION_RELIC else "Prize"])
 				return false
-			game.spend_tickets(cost)
-			chests_opened += 1
+			p.build.chests_opened += 1
+			_mark_used(idx)
 			if st.kind == Grounds.STATION_RELIC:
-				used_mask |= (1 << idx)
 				if collected & (1 << st.meta): # Already ours from an earlier stage.
-					_grant_shared_items(st.pos, true)
+					_grant_personal_chest(peer_id, st.pos, true, Grounds.STATION_RELIC)
 					_refresh_visibility()
 					return true
 				update(collected | (1 << st.meta))
+				var info:Array = RELIC_INFO[st.meta]
+				game.open_chest_reveal(peer_id, {"kind": "relic", "code": st.meta, "rarity": 3, "title": info[0], "description": info[1]}, 1, Grounds.STATION_RELIC)
 				game._announce(LABELS[st.meta])
 				game.fx([["blast", st.pos + Vector3.UP, st.meta % 3, 4.0]])
 			else:
-				used_mask |= (1 << idx)
-				_grant_shared_items(st.pos, false)
+				_grant_personal_chest(peer_id, st.pos, false, Grounds.STATION_CHEST)
 			_refresh_visibility()
 			return true
 		Grounds.STATION_RUSH_BELL:
 			if is_used(idx): return false
-			used_mask |= (1 << idx)
+			_mark_used(idx)
 			game.combat.trigger_rush_horde(st.pos, idx)
 			var count:int = game.combat.trial_left(idx)
 			trials[idx] = [count, count]
@@ -298,18 +374,17 @@ func interact_station(peer_id:int, idx:int) -> bool:
 		Grounds.STATION_SIZZLE_PRESS:
 			if is_used(idx): return false
 			var cost := press_cost()
-			if game.squad_tickets < cost:
+			if not game.spend_tickets(peer_id, cost):
 				game._notify_peer(peer_id, "Need %d Tickets for Sizzle Press" % cost)
 				return false
-			game.spend_tickets(cost)
-			used_mask |= (1 << idx)
+			_mark_used(idx)
 			presses_used += 1
 			_apply_sizzle_press(st.pos)
 			_refresh_visibility()
 			return true
 		Grounds.STATION_PEPPER:
 			if is_used(idx): return false
-			used_mask |= (1 << idx)
+			_mark_used(idx)
 			game.combat.spice += 1
 			game._announce("Ghost Pepper! Tougher crowd, +10% Tickets for the rest of the run!")
 			game.fx([["blast", st.pos + Vector3.UP, 0, 5.0]])
@@ -320,7 +395,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			if boss_countdown > 0.0 or game.combat.finals_alive():
 				game._notify_peer(peer_id, "Too late, the kitchen is already here!")
 				return false
-			used_mask |= (1 << idx)
+			_mark_used(idx)
 			orders += 1
 			game._announce("Double Order! One more Cook, one more rare item each!")
 			game.fx([["blast", st.pos + Vector3.UP, 2, 5.0]])
@@ -346,12 +421,19 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			return true
 	return false
 
-func _complete_shrine(idx:int):
-	used_mask |= (1 << idx)
+func _complete_shrine(idx:int, chargers:Array):
+	_mark_used(idx)
 	var st:Dictionary = game.park.grounds.stations[idx]
-	game.queue_boon(is_golden(st))
+	game.offer_shrine_boon(chargers, is_golden(st))
 	game.fx([["blast", st.pos + Vector3.UP * 1.5, 1, 5.5]])
 	_refresh_visibility()
+
+func _grant_personal_chest(peer_id:int, pos:Vector3, rare_only:bool, chest_kind:int):
+	var p = game.players[peer_id]
+	var code:int = p.build.roll_item(p, rare_only)
+	p.build.receive(p, code)
+	game.open_chest_reveal(peer_id, Build.item_info(code), p.build.loot.count(code), chest_kind)
+	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
 
 func _step_trials():
 	if trials.is_empty(): return
@@ -388,41 +470,43 @@ func _apply_sizzle_press(pos:Vector3):
 		game._notify_peer(id, "Sizzle Press: " + msg)
 	game.fx([["blast", pos + Vector3.UP * 1.2, 0, 5.0]])
 
-func nearby_prompt(pos:Vector3) -> Dictionary:
-	var prompt := _station_prompt(pos)
+func nearby_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
+	var prompt := _station_prompt(pos, peer_id)
 	if prompt.is_empty() and not trials.is_empty():
 		var trial:Array = trials.values()[0]
 		return {"text": "Rush Bell  ·  %d Hungries left" % trial[0], "ratio": 1.0 - float(trial[0]) / maxi(1, trial[1]), "color": CRIMSON}
 	return prompt
 
-func _station_prompt(pos:Vector3) -> Dictionary:
+func _station_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 	var st_list:Array = game.park.grounds.stations
+	var wallet:int = game.tickets_of(peer_id)
 	# Active shrine charge takes priority if near it.
 	if active_shrine >= 0 and active_shrine < st_list.size():
 		var sh:Dictionary = st_list[active_shrine]
 		if pos.distance_squared_to(sh.pos) <= 30.0:
-			return {"text": "Charging High-Striker...", "ratio": shrine_progress, "color": TEAL}
+			var label := "Charging Golden High-Striker..." if is_golden(sh) else "Charging High-Striker..."
+			return {"text": label, "ratio": shrine_progress, "color": GOLD if is_golden(sh) else TEAL}
 	var idx := _nearest_interactable(pos)
 	if idx < 0:
 		# Check nearby uncharged shrine.
 		for i in st_list.size():
 			var st:Dictionary = st_list[i]
 			if st.kind == Grounds.STATION_SHRINE and not is_used(i) and pos.distance_squared_to(st.pos) <= 30.0:
-				return {"text": "Stand close to charge the %sHigh-Striker" % ("golden " if is_golden(st) else ""), "ratio": 0.0, "color": TEAL}
+				return {"text": "Stand close to charge the %sHigh-Striker" % ("golden " if is_golden(st) else ""), "ratio": 0.0, "color": GOLD if is_golden(st) else TEAL}
 		return {}
 	var st:Dictionary = st_list[idx]
 	match st.kind:
 		Grounds.STATION_RELIC:
-			var cost := chest_cost()
-			return {"text": "[E] Gold Chest  ·  %d Tickets (%s for all)" % [cost, "Rare item" if collected & (1 << st.meta) else "Power"], "affordable": game.squad_tickets >= cost, "color": GOLD}
+			var cost := chest_cost(peer_id)
+			return {"text": "[E] Gold Chest  ·  %d Tickets (%s)" % [cost, "Rare item" if collected & (1 << st.meta) else "Squad Power"], "affordable": wallet >= cost, "color": GOLD}
 		Grounds.STATION_CHEST:
-			var cost := chest_cost()
-			return {"text": "[E] Prize Chest  ·  %d Tickets (Item for all)" % cost, "affordable": game.squad_tickets >= cost, "color": GOLD}
+			var cost := chest_cost(peer_id)
+			return {"text": "[E] Prize Chest  ·  %d Tickets" % cost, "affordable": wallet >= cost, "color": GOLD}
 		Grounds.STATION_RUSH_BELL:
 			return {"text": "[E] Rush Bell  ·  Beat a horde for Rare Items", "affordable": true, "color": CRIMSON}
 		Grounds.STATION_SIZZLE_PRESS:
 			var cost := press_cost()
-			return {"text": "[E] Sizzle Press  ·  %d Tickets (+1 Spell Tier)" % cost, "affordable": game.squad_tickets >= cost, "color": COPPER}
+			return {"text": "[E] Sizzle Press  ·  %d Tickets (+1 Spell Tier)" % cost, "affordable": wallet >= cost, "color": COPPER}
 		Grounds.STATION_PEPPER:
 			return {"text": "[E] Ghost Pepper  ·  Tougher crowd, +10% Tickets", "affordable": true, "color": PEPPER}
 		Grounds.STATION_ORDER:

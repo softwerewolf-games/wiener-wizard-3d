@@ -27,18 +27,22 @@ var mode := "menu"
 
 var map_seed := 0
 var fixed_seed := -1
-var squad_tickets := 0
 var squad_level := 0
 var squad_xp := 0
 var pending_levels := 0
-var pending_boons := [] # Charged shrines, true for golden.
 var offer_kind := "level"
-var ticket_change := 0.0 # Fractions of a ticket from bonuses.
+var ticket_change := {} # Peer id to fractions of a ticket from bonuses.
 var level_pause := false
 var level_timer := 0.0
 var waiting_level := false
 var level_picks := {} # Peer id to the card they took. Empty while they choose.
 var rerolls_used := 0
+var busy := {} # Host: peer_id -> {"kind": "chest"|"shrine", "timer": float, "golden": bool}
+var busy_peers := [] # Replicated list of peer_ids currently choosing in a chest/shrine modal.
+var queued_boons := {} # Host: peer_id -> Array[bool] (true = golden) deferred during a squad level-up.
+var chest_reveal := {} # Local client: active chest reveal card payload.
+var chest_version := 0
+var personal_boon := false # Local client: true when choices are from a personal shrine boon.
 var team_paused := false
 var paused := false
 var paused_by := 0
@@ -130,8 +134,26 @@ func _show_preview():
 func slot(id:int) -> int:
 	return slots.get(id,0)
 
+func is_busy(id:int) -> bool:
+	if host: return busy.has(id)
+	if id == me: return not chest_reveal.is_empty() or (not choices.is_empty() and personal_boon)
+	return id in busy_peers
+
+func all_alive_busy() -> bool:
+	var any_alive := false
+	for id in order:
+		var p = players.get(id)
+		if p and p.hp > 0:
+			any_alive = true
+			if not busy.has(id): return false
+	return any_alive
+
 func is_frozen() -> bool:
-	return team_paused or paused or resume_countdown > 0.0 or level_pause
+	if team_paused or paused or resume_countdown > 0.0 or level_pause:
+		return true
+	if host:
+		return not busy.is_empty() and all_alive_busy()
+	return players.size() <= 1 and (not chest_reveal.is_empty() or not choices.is_empty())
 
 func start_run(style:String, address:String=""):
 	if mode != "menu": return
@@ -165,7 +187,6 @@ func _begin():
 	debug_run = false
 	profile.payout = 0
 	heat = profile.heat if host else 0
-	squad_tickets = 0
 	squad_level = 0
 	squad_xp = 0
 	pending_levels = 0
@@ -174,9 +195,14 @@ func _begin():
 	waiting_level = false
 	level_picks = {}
 	rerolls_used = 0
-	pending_boons.clear()
+	busy.clear()
+	busy_peers.clear()
+	queued_boons.clear()
+	chest_reveal = {}
+	chest_version = 0
+	personal_boon = false
 	offer_kind = "level"
-	ticket_change = 0.0
+	ticket_change.clear()
 	team_paused = false
 	paused = false
 	paused_by = 0
@@ -236,10 +262,16 @@ func _end_run():
 	team_paused = false
 	paused = false
 	resume_countdown = 0.0
-	squad_tickets = 0
 	squad_level = 0
 	squad_xp = 0
 	pending_levels = 0
+	busy.clear()
+	busy_peers.clear()
+	queued_boons.clear()
+	chest_reveal = {}
+	chest_version = 0
+	personal_boon = false
+	ticket_change.clear()
 	browsing.clear()
 	market.clear()
 	revisions.clear()
@@ -277,9 +309,8 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 		p.max_hp += 0.6*ranks[Progress.PADDING]
 		p.hp = p.max_hp
 		p.speed_mult += 0.005*ranks[Progress.RAIL]
-		if host and id == 1:
-			squad_tickets += 2 * ranks[Progress.FLOAT_XP]
-	p.build.tickets = squad_tickets
+		if host:
+			p.build.tickets += 2 * ranks[Progress.FLOAT_XP]
 	p.build.wave = mini(20,combat.wave)
 	p.triple_jump = bool(prizes.collected & 2)
 	if host:
@@ -416,19 +447,22 @@ func _peer_left(id):
 	browsing.erase(id)
 	revisions.erase(id)
 	level_picks.erase(id)
+	busy.erase(id)
+	queued_boons.erase(id)
+	ticket_change.erase(id)
 	if level_pause:
 		_share_picks()
 		_check_level_done()
 
 func controls_enabled() -> bool:
-	return mode == "playing" and not is_frozen() and choices.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
+	return mode == "playing" and not is_frozen() and choices.is_empty() and chest_reveal.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
 
 func _refresh_mouse():
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if controls_enabled() else Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
 	if (event is InputEventKey and event.is_action_pressed("ui_cancel")) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed):
-		if mode=="playing" and (level_pause or not choices.is_empty() or waiting_level): return
+		if mode=="playing" and (level_pause or not choices.is_empty() or not chest_reveal.is_empty() or waiting_level): return
 		elif mode=="playing":
 			request_pause(not (team_paused or paused))
 		elif mode in ["connecting","password"]: leave()
@@ -535,6 +569,14 @@ func _physics_process(dt):
 				frame += 1
 				if frame % 4 == 0: _broadcast()
 		return
+	if host and not busy.is_empty() and all_alive_busy():
+		_step_busy_timers(dt)
+		if kind == "host":
+			frame += 1
+			if frame % 4 == 0: _broadcast()
+		return
+	if not host and players.size() <= 1 and (not chest_reveal.is_empty() or not choices.is_empty()):
+		return
 
 	if not started:
 		started = true
@@ -546,17 +588,22 @@ func _physics_process(dt):
 	elif "--bot" in test_flags: cmd = _bot_command(p)
 	if not host:
 		_command.rpc_id(1,frame,cmd.move,cmd.aim,cmd.jump,cmd.dash,cmd.slide,cmd.cast,cmd.get("interact",false))
-		p.simulate(dt,cmd)
-		predictions[frame] = p.position
-		predictions.erase(frame-180)
+		if not is_busy(me):
+			p.simulate(dt,cmd)
+			predictions[frame] = p.position
+			predictions.erase(frame-180)
 		for id in targets:
 			if players.has(id) and id != me:
 				players[id].position = players[id].position.lerp(targets[id],minf(1,dt*18))
 		return
 	elapsed += dt
+	_step_busy_timers(dt)
 	inputs[me] = cmd
 	for id in order:
 		var actor = players[id]
+		if busy.has(id):
+			inputs[id] = _idle(actor)
+			continue
 		if not inputs.has(id) or actor.hp <= 0 or (id != me and frame - last_input.get(id,[0,0])[1] > 20):
 			inputs[id] = _idle(actor)
 		var dash_ready = actor.dash_cooldown <= dt
@@ -572,7 +619,7 @@ func _physics_process(dt):
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
 			combat.dash_fire(actor.position,actor.power)
 	prizes.step(dt, inputs)
-	if elapsed >= 22.0 and elapsed - dt < 22.0 and prizes.chests_opened == 0:
+	if elapsed >= 22.0 and elapsed - dt < 22.0 and not players.values().any(func(a): return a.build.chests_opened > 0):
 		_announce("Loot the fairground, find the Last Call Bell and beat The Cook to reach stage 2!")
 	combat.tick(dt,inputs)
 	if combat.damage_dealt>0:
@@ -612,11 +659,11 @@ func _snapshot_roster() -> Dictionary:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
-		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,squad_tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed],values,last_input.get(id,[0])[0]]
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed,p.build.chests_opened],values,last_input.get(id,[0])[0]]
 	return roster
 
 func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
-	return var_to_bytes([elapsed,roster,world,endless,prizes.state(),squad_tickets,level_timer,combat.rush_bonus,combat.last_call,combat.stage,combat.stage_start,combat.spice]).compress(FileAccess.COMPRESSION_DEFLATE)
+	return var_to_bytes([elapsed,roster,world,endless,prizes.state(),busy.keys(),level_timer,combat.rush_bonus,combat.last_call,combat.stage,combat.stage_start,combat.spice]).compress(FileAccess.COMPRESSION_DEFLATE)
 
 func _broadcast():
 	if players.size()<2: return
@@ -654,7 +701,7 @@ func _receive(tick:int,idx:int,total:int,part:PackedByteArray):
 	if data is Array and data.size() >= 12 and data[9]==combat.stage:
 		_sync(tick,data[0],data[1],data[2],data[3])
 		prizes.apply_state(data[4])
-		squad_tickets = data[5]
+		busy_peers = data[5] if data[5] is Array else []
 		level_timer = data[6]
 		combat.rush_bonus = data[7]
 		combat.last_call = data[8]
@@ -691,6 +738,7 @@ func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 		combat.wave_ticks = row[6][3]
 		p.build.loot = row[6][4]
 		p.build.stats = row[6][5]
+		if row[6].size() > 8: p.build.chests_opened = row[6][8]
 		p.build.wave = mini(20,combat.wave)
 		if fresh or id != me:
 			targets[id] = row[1]
@@ -725,7 +773,7 @@ func _impulse(v:Vector3):
 	if players.has(me): players[me].velocity += v
 
 func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO,grace:float=0.45) -> bool:
-	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return false
+	if not host or not players.has(id) or busy.has(id) or elapsed < invulnerable.get(id,0.0): return false
 	var p = players[id]
 	if p.hp <= 0: return false
 	var dodge = 0.005*p.ranks[Progress.APRON]+0.01*p.build.stats.get("Dodge",0)
@@ -748,7 +796,7 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO,grace:float=0.45) -> 
 # Ground wears a wizard down without the knockback or grace period of a hit.
 # Wizards shrug off half, and resistance adds to that up to 85%.
 func scald(id:int,amount:float):
-	if not host or not players.has(id) or elapsed < invulnerable.get(id,0.0): return
+	if not host or not players.has(id) or busy.has(id) or elapsed < invulnerable.get(id,0.0): return
 	var p = players[id]
 	if p.hp<=0: return
 	p.hp = maxf(0,p.hp-amount*(1-minf(0.85,0.5+0.01*p.build.stats.get("FireResistance",0))))
@@ -774,10 +822,21 @@ func _revives(dt):
 			sound("revive")
 			_refresh_mouse()
 
-func spend_tickets(amount:int):
-	squad_tickets = maxi(0, squad_tickets - amount)
-	for p in players.values():
-		p.build.tickets = squad_tickets
+func tickets_of(id:int) -> int:
+	return players[id].build.tickets if players.has(id) else 0
+
+func add_tickets(id:int, amount:int):
+	if not players.has(id) or amount <= 0: return
+	var p = players[id]
+	p.build.tickets += amount
+	p.deeds.tickets = p.deeds.get("tickets", 0) + amount
+
+func spend_tickets(id:int, amount:int) -> bool:
+	if not players.has(id): return false
+	var p = players[id]
+	if p.build.tickets < amount: return false
+	p.build.tickets -= amount
+	return true
 
 # Tuned for ~15-20 chunky level-ups across a 12-minute run.
 func need(level:int,actor=null) -> int:
@@ -789,15 +848,13 @@ func award(amount:int):
 	if not host or mode!="playing": return
 	sound("pickup")
 	var leader = players.get(1)
-	if leader:
-		ticket_change += amount * combat.stage_value() * (1.0 + 0.005 * leader.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
+	for id in order:
+		var p = players[id]
+		var frac:float = ticket_change.get(id, 0.0) + amount * combat.stage_value() * (1.0 + 0.005 * p.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
 		# Tiny pickups add up, so a small bonus is never rounded away.
-		var gained := floori(ticket_change + 0.0001)
-		ticket_change = maxf(0.0, ticket_change - gained)
-		squad_tickets += gained
-		for p in players.values():
-			p.build.tickets = squad_tickets
-			p.deeds.tickets = p.deeds.get("tickets",0) + gained
+		var gained := floori(frac + 0.0001)
+		ticket_change[id] = maxf(0.0, frac - gained)
+		add_tickets(id, gained)
 	squad_xp += amount * combat.stage_value()
 	var leveled := 0
 	var req := need(squad_level, leader)
@@ -813,48 +870,145 @@ func award(amount:int):
 		pending_levels += leveled
 		if not level_pause: _next_offer()
 
-# Solo, a charged shrine pays out on the spot. In co-op it waits for the next
-# level-up, so one wizard's detour does not stop everybody else mid-slide.
-func queue_boon(golden:bool):
-	pending_boons.append(golden)
-	if players.size()==1:
-		if not level_pause: _next_offer()
-	else: _announce("%sHigh-Striker charged! Pick a boon at the next level-up." % ("Golden " if golden else ""))
+# A charged shrine pays out immediately to each wizard who charged it.
+# In co-op, choosing players enter `busy` so enemies peel off to teammates.
+func offer_shrine_boon(chargers:Array, golden:bool):
+	if not host: return
+	for id in chargers:
+		if not players.has(id) or players[id].hp <= 0: continue
+		if level_pause or busy.has(id):
+			var q:Array = queued_boons.get(id, [])
+			q.append(golden)
+			queued_boons[id] = q
+			continue
+		_begin_personal_boon(id, golden)
+
+func _begin_personal_boon(id:int, golden:bool):
+	if not players.has(id): return
+	var reason := "golden" if golden else "boon"
+	busy[id] = {"kind": "shrine", "timer": LEVEL_TIMEOUT, "golden": golden}
+	offers[id] = players[id].build.boon_choices(golden)
+	_send_level_offer(id, false, reason, false, LEVEL_TIMEOUT)
+	_refresh_mouse()
+
+func open_chest_reveal(id:int, reward:Dictionary, stack_count:int, chest_kind:int):
+	if not host or not players.has(id): return
+	revisions[id] = revisions.get(id, 0) + 1
+	var payload := reward.duplicate()
+	payload["count"] = stack_count
+	payload["chest_kind"] = chest_kind
+	payload["version"] = revisions[id]
+	busy[id] = {"kind": "chest", "timer": LEVEL_TIMEOUT, "golden": false}
+	if id == me:
+		_present_chest(payload)
+	else:
+		_present_chest.rpc_id(id, payload)
+	_refresh_mouse()
+
+@rpc("authority","reliable")
+func _present_chest(payload:Dictionary):
+	if mode != "playing": return
+	chest_reveal = payload
+	chest_version = int(payload.get("version", 0))
+	if not payload.is_empty():
+		sound("upgrade")
+		if is_instance_valid(ui):
+			ui.arm_chest_reveal()
+	_refresh_mouse()
+
+func dismiss_chest():
+	if chest_reveal.is_empty(): return
+	var ver := chest_version
+	chest_reveal = {}
+	if host: _end_chest(me, ver)
+	else: _rpc_dismiss_chest.rpc_id(1, ver)
+	_refresh_mouse()
+
+@rpc("any_peer","reliable")
+func _rpc_dismiss_chest(version:int):
+	if host: _end_chest(multiplayer.get_remote_sender_id(), version)
+
+func _end_chest(id:int, version:int):
+	if not host or not players.has(id): return
+	if version >= 0 and revisions.get(id, 0) != version: return
+	if busy.get(id, {}).get("kind", "") != "chest": return
+	busy.erase(id)
+	invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + 1.0)
+	if id == me: chest_reveal = {}
+	else: _present_chest.rpc_id(id, {})
+	_drain_queued_boon(id)
+	_refresh_mouse()
+
+func _drain_queued_boon(id:int):
+	if level_pause or busy.has(id) or not players.has(id): return
+	var q:Array = queued_boons.get(id, [])
+	if q.is_empty(): return
+	var golden:bool = q.pop_front()
+	if q.is_empty(): queued_boons.erase(id)
+	else: queued_boons[id] = q
+	_begin_personal_boon(id, golden)
+
+func _step_busy_timers(dt:float):
+	if busy.is_empty(): return
+	for id in busy.keys():
+		if not players.has(id):
+			busy.erase(id)
+			continue
+		var entry:Dictionary = busy[id]
+		entry.timer = maxf(0.0, float(entry.timer) - dt)
+		if entry.timer <= 0.0:
+			if entry.kind == "chest":
+				_end_chest(id, revisions.get(id, 0))
+			elif offers.has(id):
+				_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
+			else:
+				busy.erase(id)
 
 func _next_offer() -> bool:
 	if pending_levels > 0:
 		pending_levels -= 1
 		_begin_level_up()
-	elif not pending_boons.is_empty():
-		_begin_level_up("golden" if pending_boons.pop_front() else "boon")
-	else: return false
-	return true
+		return true
+	return false
 
-func _deal(p, avoid := []) -> Array:
-	if offer_kind=="level": return p.build.level_choices(p, avoid)
-	return p.build.boon_choices(offer_kind=="golden", avoid)
+func _deal(p, reason:String = "level", avoid := []) -> Array:
+	if reason=="level": return p.build.level_choices(p, avoid)
+	return p.build.boon_choices(reason=="golden", avoid)
 
 func on_bill_defeated(pos:Vector3):
 	if not host: return
-	squad_tickets += 15*combat.stage_value()
-	for p in players.values():
-		p.build.tickets = squad_tickets
+	var bonus:int = 15 * combat.stage_value()
+	for id in order:
+		add_tickets(id, bonus)
+		var p = players[id]
 		if p.hp <= 0:
 			p.hp = p.max_hp * 0.55
 			p.revive = 0
 	prizes._grant_shared_items(pos, true)
-	_announce("Bill defeated! +%d Tickets and rare items for the squad!" % (15*combat.stage_value()))
+	_announce("Bill defeated! +%d Tickets and rare items for the squad!" % bonus)
 
 func _begin_level_up(reason := "level"):
+	# Move any open personal shrine boons into the queue and close chest reveals
+	# (items were already granted on open) so the squad level-up takes clean focus.
+	for id in busy.keys():
+		var entry:Dictionary = busy[id]
+		if entry.kind == "shrine":
+			var q:Array = queued_boons.get(id, [])
+			q.push_front(bool(entry.get("golden", false)))
+			queued_boons[id] = q
+		elif entry.kind == "chest":
+			if id == me: chest_reveal = {}
+			else: _present_chest.rpc_id(id, {})
+	busy.clear()
 	offer_kind = reason
 	level_pause = true
 	level_timer = LEVEL_TIMEOUT
 	offers.clear()
 	level_picks = {}
 	for id in order:
-		offers[id] = _deal(players[id])
+		offers[id] = _deal(players[id], reason)
 		level_picks[id] = ""
-		_send_level_offer(id, false)
+		_send_level_offer(id, false, reason, true, level_timer)
 	_share_picks()
 
 func _share_picks():
@@ -879,22 +1033,29 @@ func _reroll(id:int):
 		_notify_peer(id, "No rerolls left this run")
 		return
 	var cost := Build.level_reroll_cost(kit.level_rerolls, p.ranks)
-	if squad_tickets < cost:
+	if not spend_tickets(id, cost):
 		_notify_peer(id, "Need %d Tickets to reroll" % cost)
 		return
-	spend_tickets(cost)
 	kit.level_rerolls += 1
-	offers[id] = _deal(p, offers[id])
-	level_timer = maxf(level_timer, REROLL_TIME)
-	_send_level_offer(id, false)
+	var is_personal:bool = busy.get(id, {}).get("kind", "") == "shrine"
+	var reason:String = ("golden" if busy[id].get("golden", false) else "boon") if is_personal else offer_kind
+	offers[id] = _deal(p, reason, offers[id])
+	if is_personal:
+		busy[id].timer = maxf(float(busy[id].timer), REROLL_TIME)
+		_send_level_offer(id, false, reason, false, float(busy[id].timer))
+	else:
+		level_timer = maxf(level_timer, REROLL_TIME)
+		_send_level_offer(id, false, reason, true, level_timer)
 
-func _send_level_offer(id:int, is_waiting:bool):
+func _send_level_offer(id:int, is_waiting:bool, reason:String = "", squad_pause:bool = true, timer:float = -1.0):
 	revisions[id] = revisions.get(id, 0) + 1
 	var pool:Array = offers.get(id, [])
+	var kind_str:String = reason if reason else offer_kind
+	var t_val:float = timer if timer >= 0.0 else level_timer
 	if id == me:
-		_present_level(pool, revisions[id], level_timer, is_waiting, level_pause, players[id].build.level_rerolls, offer_kind)
+		_present_level(pool, revisions[id], t_val, is_waiting, squad_pause and level_pause, players[id].build.level_rerolls, kind_str)
 	else:
-		_present_level.rpc_id(id, pool, revisions[id], level_timer, is_waiting, level_pause, players[id].build.level_rerolls, offer_kind)
+		_present_level.rpc_id(id, pool, revisions[id], t_val, is_waiting, squad_pause and level_pause, players[id].build.level_rerolls, kind_str)
 
 @rpc("authority","reliable")
 func _present_level(pool:Array, version:int, timer:float, is_waiting:bool, active:bool, rerolled:int, reason:String):
@@ -902,6 +1063,7 @@ func _present_level(pool:Array, version:int, timer:float, is_waiting:bool, activ
 	offer_kind = reason
 	rerolls_used = rerolled
 	level_pause = active
+	personal_boon = not active and not pool.is_empty()
 	level_timer = timer
 	waiting_level = is_waiting
 	choices = pool
@@ -921,8 +1083,10 @@ func _check_level_done():
 	for id in order:
 		# Elapsed holds still during the countdown, so this starts when play does.
 		invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + LEVEL_RESUME)
-		_send_level_offer(id, false)
+		_send_level_offer(id, false, "level", false, 0.0)
 		if kind == "host" and id != 1: _sync_pause.rpc_id(id, team_paused, paused_by, resume_countdown)
+	for id in order:
+		_drain_queued_boon(id)
 	_refresh_mouse()
 
 func choose(index:int):
@@ -956,11 +1120,18 @@ func _act(id,action:String,index:int,version:int):
 		var item = offers[id][index]
 		p.build.apply_choice(p, item)
 		offers.erase(id)
+		if busy.get(id, {}).get("kind", "") == "shrine":
+			busy.erase(id)
+			invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + 1.0)
+			_send_level_offer(id, false, "level", false, 0.0)
+			_drain_queued_boon(id)
+			_refresh_mouse()
+			return
 		level_picks[id] = item.title
 		if offers.is_empty():
 			_check_level_done()
 		else:
-			_send_level_offer(id, true)
+			_send_level_offer(id, true, offer_kind, true, level_timer)
 			_share_picks()
 
 func _finish(result):
@@ -977,14 +1148,18 @@ func _finish(result):
 	waiting_level = false
 	choices = []
 	offers.clear()
+	busy.clear()
+	busy_peers.clear()
+	queued_boons.clear()
+	chest_reveal = {}
+	personal_boon = false
 	_refresh_mouse()
 
 func win():
 	if not host or endless or mode!="playing": return
 	if combat.stage<combat.STAGES:
 		var bonus:int = prizes.GATE_TICKETS*combat.stage_value()
-		squad_tickets += bonus
-		for p in players.values(): p.build.tickets = squad_tickets
+		for id in order: add_tickets(id, bonus)
 		_rally()
 		prizes.open_gate()
 		_announce("Stage %d cleared! +%d Tickets. Loot up, then take the gate!" % [combat.stage,bonus])
@@ -1116,6 +1291,7 @@ func _bot_command(p):
 func _test(dt):
 	test_clock += dt
 	if "--marathon" in test_flags:
+		if not chest_reveal.is_empty(): dismiss_chest()
 		if choices: choose(0)
 		if frame % 3600 == 0 or mode != "playing":
 			print("MARATHON ", [mode,elapsed,combat.kills,combat.round_number,combat.boss_name,players[me].hp,players[me].level,players[me].power,players[me].haste])
@@ -1123,6 +1299,7 @@ func _test(dt):
 			get_tree().quit(0 if mode == "victory" else 1)
 		return
 	max_players_seen = maxi(players.size(),max_players_seen)
+	if not chest_reveal.is_empty(): dismiss_chest()
 	if not choices.is_empty(): choose(0)
 	if players.has(me):
 		var p = players[me]

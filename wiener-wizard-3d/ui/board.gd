@@ -53,7 +53,9 @@ const PAUSE_HERO := Vector2(-556,-275)
 func layout_overlay():
 	actions.clear()
 	c = size/2
-	if ui.page=="upgrade" and game.choices and game.get("waiting_level") != true:
+	if ui.page=="chest":
+		actions.append({"rect":Rect2(c.x-150,c.y+210,300,58),"action":"take_chest"})
+	elif ui.page=="upgrade" and game.choices and game.get("waiting_level") != true:
 		var count:int = game.choices.size()
 		var width:float = minf(300.0, 920.0 / maxi(1, count))
 		var total_w:float = count * width
@@ -95,10 +97,12 @@ func action_at(point:Vector2) -> int:
 func _draw():
 	c = size/2
 	hover_name = ""
-	if ui.page not in ["upgrade","pause"]: actions.clear()
+	if ui.page not in ["upgrade","pause","chest"]: actions.clear()
 	var choosing:bool = ui.page=="upgrade" and game.get("waiting_level") != true
 	if ui.page in ["grimoire","records","counter"]:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f2699"))
+	elif ui.page=="chest":
+		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26b8"))
 	elif not choosing and ui.page not in ["playing","menu","roster","lobby","pause","defeat","victory"]:
 		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
@@ -109,6 +113,7 @@ func _draw():
 		"grimoire","records","counter": _collection()
 		"settings": _settings()
 		"playing": _hud()
+		"chest": _chest_reveal()
 		"shop","upgrade": _counter()
 		"pause": _pause()
 		"debug": ui.loadout.draw(self,game.players[game.me].build)
@@ -579,6 +584,7 @@ func _hud():
 			if boss and boss.type == director.Rules.COOK and not game.prizes.gate_open: boss_bell = null
 			var title := "Gate" if game.prizes.gate_open else "Bell"
 			_minimap(p,boss_bell,boss,title)
+			_world_prices(p.camera,p)
 			if boss_bell:
 				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,title,Color("ffc243"))
 		if director.enemies.has(director.boss_id):
@@ -590,6 +596,8 @@ func _hud():
 	_run_header(p,director)
 	_vitals(p,director.enemy_count)
 	_team()
+	if has_prizes and p.hp>0:
+		_station_hud(p)
 	if p.hp<=0:
 		plate(Rect2(c.x-225,c.y+76,450,70),HEALTH)
 		centered("Down! A teammate can revive you.",c.x,c.y+98,22,CREAM,420)
@@ -600,6 +608,50 @@ func _hud():
 		plate(Rect2(c.x-160,c.y-84,320,168),MUSTARD)
 		sign_text("Resuming in",c-Vector2(0,43),28,280)
 		sign_text(str(ceili(cd)),c+Vector2(0,23),76,200,MUSTARD)
+
+func _world_prices(cam:Camera3D, p):
+	var st_list:Array = game.park.grounds.stations
+	var wallet:int = p.build.tickets
+	var chest_price:int = game.prizes.chest_cost(game.me)
+	var press_price:int = game.prizes.press_cost()
+	for i in mini(game.prizes.nodes.size(), st_list.size()):
+		if not game.prizes.nodes[i].visible: continue
+		var st:Dictionary = st_list[i]
+		var is_chest:bool = st.kind in [Grounds.STATION_CHEST, Grounds.STATION_RELIC]
+		if not is_chest and st.kind != Grounds.STATION_SIZZLE_PRESS: continue
+		var d2:float = p.position.distance_squared_to(st.pos)
+		if d2 > 784.0: continue # 28 m
+		var world_pt:Vector3 = st.pos + Vector3.UP * (2.35 if is_chest else 3.4)
+		if cam.is_position_behind(world_pt): continue
+		var at := cam.unproject_position(world_pt) / scale
+		if not Rect2(Vector2(28, 76), size - Vector2(56, 152)).has_point(at): continue
+		if at.x > size.x - 252 and at.y < 340: continue
+		var cost := chest_price if is_chest else press_price
+		var afford := wallet >= cost
+		var trim := (MUSTARD if st.kind == Grounds.STATION_RELIC else MINT) if afford else Color("9e7888")
+		var r := Rect2(at - Vector2(36, 14), Vector2(72, 28))
+		plate(r, trim, PLUM, 2)
+		picture(TICKET, r.position.x + 15, at.y, 18)
+		centered(str(cost), r.end.x - 22, at.y, 17, CREAM if afford else HEALTH, 40)
+
+func _station_hud(p):
+	var prompt:Dictionary = game.prizes.nearby_prompt(p.position, game.me)
+	if prompt.is_empty(): return
+	var col:Color = prompt.get("color", MUSTARD)
+	var afford:bool = prompt.get("affordable", true)
+	var text:String = prompt.get("text", "")
+	var y := size.y - 148.0
+	if prompt.has("ratio"):
+		var w := clampf(BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 64.0, 290.0, 480.0)
+		var r := Rect2(c.x - w * 0.5, y - 28.0, w, 58.0)
+		plate(r, col, PLUM, 3)
+		centered(text, c.x, r.position.y + 18.0, 18, CREAM, w - 24.0)
+		meter(Rect2(r.position.x + 16.0, r.position.y + 34.0, w - 32.0, 14.0), float(prompt.ratio), col)
+	else:
+		var w := clampf(BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 48.0, 240.0, 560.0)
+		var r := Rect2(c.x - w * 0.5, y - 20.0, w, 40.0)
+		plate(r, col if afford else HEALTH, PLUM, 3)
+		centered(text, c.x, y, 18, CREAM if afford else Color("ff9e9e"), w - 24.0)
 
 func _stage() -> int:
 	var number = game.combat.get("stage")
@@ -633,9 +685,10 @@ func _team():
 		var ally = game.players[id]
 		var index:int = game.slot(id)
 		var down:bool = ally.hp<=0
-		plate(Rect2(26,y-16,198,32),HEALTH if down else game.colors[index],PLUM,2)
-		words("P%d%s"%[index+1," +" if down else ""],36,y,16,game.colors[index])
-		meter(Rect2(81,y-7,132,14),ally.revive if down else ally.hp/ally.max_hp,HEALTH if down else MINT)
+		var busy_ally:bool = game.has_method("is_busy") and game.is_busy(id)
+		plate(Rect2(26,y-16,198,32),HEALTH if down else (MUSTARD if busy_ally else game.colors[index]),PLUM,2)
+		words("P%d%s"%[index+1," +" if down else (" *" if busy_ally else "")],36,y,16,game.colors[index])
+		meter(Rect2(81,y-7,132,14),ally.revive if down else ally.hp/ally.max_hp,HEALTH if down else (MUSTARD if busy_ally else MINT))
 		y += 40
 
 func _vitals(p,enemies:int):
@@ -888,6 +941,127 @@ func _counter():
 		var button := "Reroll [%s]  ·  %d tickets  ·  %d left"%["Y" if ui.pad else "R",cost,game.rerolls_left()]
 		action_button(actions[count].rect,button,ui.focus==count,ui.pressed==count,false,kit.tickets<cost,21)
 	else: centered("No rerolls left this run",o.x+722,o.y+675,18,CREAM,400,4)
+
+func _draw_chest_graphic(center:Vector2, shake:float, squash:float, lid_open:float, is_gold:bool, glow:Color, glow_alpha:float):
+	var body_col := Color("d6681e") if is_gold else Color("178496")
+	var trim_col := MUSTARD
+	var w := 196.0 * (2.0 - squash)
+	var h := 102.0 * squash
+	var base := center + Vector2(shake, 34.0)
+	if glow_alpha > 0.01:
+		for k in [1.0, 0.72, 0.45]:
+			draw_circle(center + Vector2(shake * 0.4, 4.0), 130.0 * k, Color(glow, glow_alpha * (0.16 if k == 1.0 else (0.28 if k == 0.72 else 0.48))))
+	# Chest base
+	var box_r := Rect2(base.x - w * 0.5, base.y - h * 0.5, w, h)
+	draw_rect(box_r.grow(4), PLUM)
+	draw_rect(box_r, body_col)
+	for sx in [-0.34, 0.34]:
+		draw_rect(Rect2(base.x + w * sx - 10.0, box_r.position.y, 20.0, h), trim_col)
+	# Light spilling from the crack / open interior
+	if glow_alpha > 0.02 or lid_open > 0.01:
+		var slit_h := lerpf(6.0, 34.0, lid_open)
+		draw_rect(Rect2(box_r.position.x + 6.0, box_r.position.y - slit_h * 0.5, w - 12.0, slit_h), Color(glow.lightened(0.45), clampf(glow_alpha + lid_open, 0.0, 1.0)))
+	# Lid lifts and tilts upward as lid_open goes 0 -> 1
+	var lid_h := 54.0 * squash
+	var lid_y := box_r.position.y - lid_h + 6.0 - lid_open * 58.0
+	var lid_r := Rect2(base.x - w * 0.52, lid_y, w * 1.04, lid_h)
+	draw_rect(lid_r.grow(4), PLUM)
+	draw_rect(lid_r, body_col.lightened(0.1))
+	draw_rect(Rect2(lid_r.position.x, lid_r.position.y + 8.0, lid_r.size.x, 12.0), body_col.lightened(0.22))
+	for sx in [-0.34, 0.0, 0.34]:
+		draw_rect(Rect2(base.x + w * sx - 9.0, lid_r.position.y, 18.0, lid_h), trim_col)
+	# Brass clasp / keyhole
+	var lock_r := Rect2(base.x - 18.0, box_r.position.y - 14.0, 36.0, 40.0)
+	draw_rect(lock_r.grow(3), PLUM)
+	draw_rect(lock_r, trim_col)
+	draw_circle(Vector2(base.x, box_r.position.y + 2.0), 6.0, PLUM)
+	draw_rect(Rect2(base.x - 3.5, box_r.position.y + 4.0, 7.0, 13.0), PLUM)
+
+func _chest_reveal():
+	var data:Dictionary = game.chest_reveal
+	if data.is_empty(): return
+	var rarity := clampi(int(data.get("rarity", 0)), 0, 3)
+	var tint:Color = PRIZE_COLORS[rarity]
+	var anim:float = ui.chest_anim
+	var is_gold:bool = int(data.get("chest_kind", Grounds.STATION_CHEST)) == Grounds.STATION_RELIC
+	var is_relic:bool = data.get("kind", "item") == "relic"
+	var code:int = int(data.get("code", 0))
+	var count:int = int(data.get("count", 1))
+	var chest_title := "GOLD CHEST" if is_gold else "PRIZE CHEST"
+	# Phase 1: Anticipation (0.0 -> 0.85s)
+	if anim < 0.85:
+		var p := clampf(anim / 0.85, 0.0, 1.0)
+		var tease_r := rarity if p > 0.72 else mini(rarity, int(anim * 8.0) % (rarity + 1))
+		var glow_col:Color = PRIZE_COLORS[tease_r]
+		var shake := sin(anim * (24.0 + 38.0 * p)) * (4.0 + 15.0 * p)
+		var squash := 1.0 - 0.16 * smoothstep(0.65, 1.0, p)
+		_marquee(chest_title, Vector2(c.x, c.y - 210.0))
+		_draw_chest_graphic(c + Vector2(0, 10.0), shake, squash, 0.0, is_gold, glow_col, 0.35 + 0.65 * p)
+		if p > 0.25:
+			for k in 6:
+				var ang := t * 2.4 + k * TAU / 6.0
+				var rad := lerpf(160.0, 88.0, p)
+				_spark(c + Vector2(cos(ang), sin(ang)) * rad, 8.0 + 6.0 * p, glow_col)
+		centered("Click or press Enter to skip", c.x, c.y + 240.0, 17, CREAM, 340.0, 3)
+		return
+	# Phase 2 & 3: Burst (0.85 -> 1.25s) and Settled Reveal Card (1.25s+)
+	var q := clampf((anim - 0.85) / 0.40, 0.0, 1.0)
+	# Spinning sunburst rays in the rarity color
+	var ray_center := c + Vector2(0, -48.0)
+	var ray_rad := lerpf(90.0, 320.0, smoothstep(0.0, 1.0, q))
+	for i in 16:
+		var a0 := t * 0.45 + i * TAU / 16.0
+		var a1 := a0 + TAU / 32.0
+		var ray_col := Color(tint, (0.28 if i % 2 == 0 else 0.14) * clampf(q * 1.4, 0.0, 1.0))
+		draw_colored_polygon(PackedVector2Array([ray_center, ray_center + Vector2(cos(a0), sin(a0)) * ray_rad, ray_center + Vector2(cos(a1), sin(a1)) * ray_rad]), ray_col)
+	# Expanding shockwave flash right at open
+	if q < 0.85:
+		var flash := 1.0 - q / 0.85
+		draw_arc(ray_center, 60.0 + 280.0 * q, 0.0, TAU, 48, Color(tint.lightened(0.4), flash * 0.85), 14.0 * flash)
+		draw_circle(ray_center, 150.0 * flash, Color(Color.WHITE, flash * 0.45))
+	if anim < 1.25:
+		# Chest pops open and item springs upward
+		var overshoot := 1.0 + 0.22 * sin(q * PI)
+		_draw_chest_graphic(c + Vector2(0, lerpf(10.0, 130.0, q)), 0.0, 1.0, q, is_gold, tint, 0.9 * (1.0 - 0.4 * q))
+		var icon_y := lerpf(c.y + 10.0, c.y - 72.0, smoothstep(0.0, 1.0, q))
+		var icon_sz := 164.0 * clampf(q * 1.3, 0.15, 1.0) * overshoot
+		if is_relic:
+			_spark(Vector2(c.x, icon_y), icon_sz * 0.46, MUSTARD)
+			_spark(Vector2(c.x, icon_y), icon_sz * 0.28, CREAM)
+		else:
+			picture(art("items/" + ITEM_ART[clampi(code, 0, ITEM_ART.size() - 1)]), c.x, icon_y, icon_sz)
+		for k in 8:
+			var ang := k * TAU / 8.0 + 0.3
+			var dist := 60.0 + 145.0 * q
+			_spark(ray_center + Vector2(cos(ang), sin(ang)) * dist, 14.0 * (1.0 - 0.45 * q), Color.WHITE if k % 2 == 0 else tint)
+		return
+	# Settled reveal card
+	var card := Rect2(c.x - 216.0, c.y - 260.0, 432.0, 444.0)
+	plate(card, tint, paper, 6)
+	draw_rect(card.grow(-3), tint, false, 5.0)
+	var inner := card.grow(-6)
+	draw_rect(Rect2(inner.position, Vector2(inner.size.x, 46.0)), PLUM)
+	sign_text(chest_title, Vector2(c.x, inner.position.y + 23.0), 23, inner.size.x - 40.0, tint)
+	_prize_art(Rect2(inner.position + Vector2(0, 46.0), Vector2(inner.size.x, 192.0)), tint)
+	var bob := sin(t * 3.0) * 5.0
+	var art_center := Vector2(c.x, inner.position.y + 142.0 + bob)
+	if is_relic:
+		_spark(art_center, 66.0, PLUM)
+		_spark(art_center, 56.0, MUSTARD)
+		_spark(art_center, 30.0, CREAM)
+	else:
+		picture(art("items/" + ITEM_ART[clampi(code, 0, ITEM_ART.size() - 1)]), art_center.x, art_center.y, 152.0)
+	if count > 1:
+		var badge := Rect2(inner.end.x - 66.0, inner.position.y + 56.0, 54.0, 32.0)
+		plate(badge, MUSTARD, PLUM, 2)
+		centered("×%d" % count, badge.get_center().x, badge.get_center().y, 18, MUSTARD, 46.0)
+	draw_rect(Rect2(inner.position.x, inner.position.y + 238.0, inner.size.x, 3.0), PLUM)
+	plate(Rect2(c.x - 86.0, inner.position.y + 221.0, 172.0, 36.0), PLUM, tint, 0)
+	centered(RARITY[rarity].to_upper(), c.x, inner.position.y + 239.0, 17, PLUM)
+	heading(str(data.get("title", "")), c.x, inner.position.y + 294.0, 32, inner.size.x - 32.0)
+	_copy(str(data.get("description", "")), c.x, inner.position.y + 368.0, int(inner.size.x - 44.0))
+	if not actions.is_empty():
+		action_button(actions[0].rect, "Take", true, ui.pressed == 0, true, false, 30)
 
 func _hero_card(at:Vector2,dims:Vector2,tint:Color):
 	plate(Rect2(at,dims),MUSTARD)
