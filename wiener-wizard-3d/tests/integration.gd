@@ -397,6 +397,7 @@ func _check_run():
 	_surrounded(game,false)
 	_surrounded(game,true)
 	_permanent_upgrades(game)
+	_resume_timing(game)
 	_debug_loadout(game)
 	game.profile.totals = profile.totals.duplicate()
 	for index in profile.HEROES.size():
@@ -410,6 +411,33 @@ func _check_run():
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _resume_timing(game):
+	const DT := 1.0/60.0
+	game.start_run("solo")
+	game.debug_run = true
+	var p = game.players[1]
+	for ticks in [180,60]:
+		var label := "pause" if ticks==180 else "level-up"
+		if ticks==180:
+			game.request_pause(true)
+			check(not game._wants_capture(),"pause releases the pointer")
+			game.resume()
+		else:
+			game._begin_level_up()
+			check(not game._wants_capture(),"level cards release the pointer")
+			game.choose(0)
+		var start:float = game.elapsed
+		var step:int = game.combat.step
+		var at:Vector3 = p.position
+		p.velocity = Vector3(12,8,-5)
+		for i in ticks-1: game._physics_process(DT)
+		check(game.is_frozen() and not game.controls_enabled() and game._wants_capture(),label+" prepares the mouse while input stays locked")
+		check(p.position==at and game.elapsed==start and game.combat.step==step,label+" holds movement and combat until the final tick")
+		game._physics_process(DT)
+		check(game.resume_countdown==0 and game.controls_enabled() and not game.is_frozen(),label+" unlocks controls exactly on tick %d"%ticks)
+		check(p.position!=at and game.combat.step==step+1 and is_equal_approx(game.elapsed,start+DT),label+" moves and fights on that same tick without catching up")
+	game.leave()
 
 func _permanent_upgrades(game):
 	game.start_run("solo")

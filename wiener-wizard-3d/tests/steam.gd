@@ -91,6 +91,17 @@ func _frames(count):
 		await physics_frame # Snapshots leave on physics ticks.
 		await process_frame
 
+func _resume_party(host, guests:Array, reason:String):
+	var step:int = host.combat.step
+	var left := roundi(host.resume_countdown*60)
+	check(left>1 and guests.all(func(peer): return peer._wants_capture() and not peer.controls_enabled()),reason+" prepares guest input during the countdown")
+	await _frames(left-1)
+	check(host.combat.step==step and host.is_frozen(),reason+" holds the squad until the last tick")
+	await _frames(1)
+	check(host.combat.step==step+1 and host.controls_enabled(),reason+" restarts host combat as the timer clears")
+	await _frames(4) # Allow the reliable resume to traverse the test transport.
+	check(guests.all(func(peer): return peer.controls_enabled()),reason+" returns control to every guest")
+
 # One party, several runs: same room, nobody rejoins.
 func _rounds(host):
 	var guest = _player(6)
@@ -236,7 +247,7 @@ func _run():
 	guest.resume()
 	await _frames(8)
 	check(not host.team_paused and host.resume_countdown > 2.0 and late.resume_countdown > 2.0,"unpause starts synchronized 3s countdown")
-	for seat in [host, guest, friend, late]: seat.resume_countdown = 0.0
+	await _resume_party(host,[guest,friend,late],"team pause")
 	# Synchronized co-op level-up pause (pick 1 of 3, disconnect releases wait).
 	host.award(12)
 	await _frames(8)
@@ -258,7 +269,7 @@ func _run():
 	check(not host.level_pause and not late.waiting_level,"disconnect releases level-up pause")
 	check(host.elapsed<host.invulnerable[4] and late.rerolls_used==1,"squad resumes unhurt")
 	check(host.players.size()==3 and host.steam.api.published==CODE,"seat reopens")
-	for seat in [host, guest, late]: seat.resume_countdown = 0.0
+	await _resume_party(host,[guest,late],"level-up")
 	# The whole squad changes stage together, and late joiners land in it.
 	host.combat.spice = 1
 	for seat in [host, guest, late]: seat.combat.parade.spell_fx.gore.spill(Vector3.ZERO,1.0,seat.combat._height,seat.combat.ground.standing)

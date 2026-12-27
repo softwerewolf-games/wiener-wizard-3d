@@ -146,7 +146,10 @@ func all_alive_busy() -> bool:
 	return any_alive
 
 func is_frozen() -> bool:
-	if team_paused or paused or resume_countdown > 0.0 or level_pause:
+	return resume_countdown > 0.0 or _waiting_for_players()
+
+func _waiting_for_players() -> bool:
+	if team_paused or paused or level_pause:
 		return true
 	if host:
 		return not busy.is_empty() and all_alive_busy()
@@ -447,11 +450,15 @@ func _peer_left(id):
 		_share_picks()
 		_check_level_done()
 
+func _wants_capture() -> bool:
+	return mode == "playing" and not _waiting_for_players() and choices.is_empty() and chest_reveal.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
+
 func controls_enabled() -> bool:
-	return mode == "playing" and not is_frozen() and choices.is_empty() and chest_reveal.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
+	return resume_countdown <= 0.0 and _wants_capture()
 
 func _refresh_mouse():
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if controls_enabled() else Input.MOUSE_MODE_VISIBLE
+	# Recapture when the last menu closes. Ignore mouse motion until play resumes.
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _wants_capture() else Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
 	if (event is InputEventKey and event.is_action_pressed("ui_cancel")) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed):
@@ -543,18 +550,12 @@ func _physics_process(dt):
 		return
 	if mode != "playing": return
 
-	# Handle team-wide pause, 3-second unpause countdown, and co-op level-up pause.
-	# Crucially, we NEVER zero velocity or run actor.simulate() while frozen, so 100%
-	# of every wizard's air/slide/dash momentum is preserved on resume.
-	if team_paused or paused:
-		if host and kind == "host":
-			frame += 1
-			if frame % 4 == 0: _broadcast()
-		return
-	if resume_countdown > 0.0:
+	# Resume on the tick that clears the overlay. Three seconds of 60 Hz
+	# subtractions can leave a tiny positive remainder and cost another tick.
+	if resume_countdown > 0.0 and not (team_paused or paused):
 		resume_countdown = maxf(0.0, resume_countdown - dt)
-		if resume_countdown <= 0.0:
-			_refresh_mouse()
+		if is_zero_approx(resume_countdown): resume_countdown = 0.0
+	if team_paused or paused or resume_countdown > 0.0:
 		if host and kind == "host":
 			frame += 1
 			if frame % 4 == 0: _broadcast()
