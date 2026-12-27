@@ -507,9 +507,13 @@ func _sync_pause(is_paused:bool, by_slot:int, countdown:float):
 func resume():
 	request_pause(false)
 
+static func supports_debug_loadout(platform:String,debug:bool,internal:bool) -> bool:
+	# Dropbox playtests use the standard Windows release.
+	return platform=="Windows" or debug or internal
+
 func can_debug_loadout() -> bool:
-	return (OS.is_debug_build() or OS.has_feature("internal")) and host and kind=="solo" \
-		and mode=="playing" and paused and not level_pause and players.has(me)
+	return host and kind=="solo" and mode=="playing" and paused and not level_pause and players.has(me) \
+		and supports_debug_loadout(OS.get_name(),OS.is_debug_build(),OS.has_feature("internal"))
 
 # Local only. Never route these edits through trade() or the upgrade RPC.
 func debug_loadout(item:bool,code:int,delta:int) -> bool:
