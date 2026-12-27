@@ -31,68 +31,87 @@ const PAGES = [
 ]
 
 const SPELLS = [
-	{"id":"firebolt", "title":"Chili Blast", "kind":"Projectile", "schools":["Flame"], "style":0, "ticks":44},
-	{"id":"oil_flask", "title":"Fryer Grease", "kind":"Pour", "schools":["Flame"], "style":1, "ticks":156},
-	{"id":"brine_bolt", "title":"Hotdog Water", "kind":"Projectile", "schools":["Tide","Storm"], "style":2, "ticks":140},
-	{"id":"arc_lightning", "title":"Shock Mustard", "kind":"Chain", "schools":["Storm"], "style":3, "ticks":92},
-	{"id":"snowball", "title":"Snow Cone", "kind":"Projectile", "schools":["Frost","Tide"], "style":4, "ticks":150},
-	{"id":"acid_spray", "title":"Expired Kraut", "kind":"Volley", "schools":["Rot"], "style":5, "ticks":68},
-	{"id":"cleave", "title":"Cleave", "kind":"Sweep", "schools":["Kinetic"], "style":1, "ticks":40},
-	{"id":"flame_sweep", "title":"Flame Cleave", "kind":"Sweep", "schools":["Flame"], "style":0, "ticks":44},
-	{"id":"frost_sweep", "title":"Chill Cleave", "kind":"Sweep", "schools":["Frost"], "style":4, "ticks":44},
-	{"id":"gristle_sweep", "title":"Blood Cleave", "kind":"Sweep", "schools":["Gristle"], "style":0, "ticks":46},
-	{"id":"skewer", "title":"Shish Kebab", "kind":"Thrust", "schools":["Kinetic"], "style":1, "ticks":52},
-	{"id":"sticky_thrust", "title":"Taffy Pull", "kind":"Thrust", "schools":["Sticky"], "style":1, "ticks":60},
-	{"id":"stone_shot", "title":"Pretzel Bite", "kind":"Projectile", "schools":["Kinetic"], "style":1, "ticks":34},
-	{"id":"kinetic_pierce", "title":"Pretzel Pierce", "kind":"Pierce", "schools":["Kinetic"], "style":1, "ticks":70},
-	{"id":"storm_pierce", "title":"Shock Spear", "kind":"Pierce", "schools":["Storm"], "style":3, "ticks":72},
-	{"id":"frost_pierce", "title":"Icicle", "kind":"Pierce", "schools":["Frost"], "style":4, "ticks":74},
-	{"id":"flame_beam", "title":"Chili Beam", "kind":"Beam", "schools":["Flame"], "style":0, "ticks":240},
-	{"id":"storm_beam", "title":"Shock Beam", "kind":"Beam", "schools":["Storm"], "style":3, "ticks":240},
-	{"id":"ricochet", "title":"Pinball Pretzel", "kind":"Bounce", "schools":["Kinetic"], "style":1, "ticks":64},
-	{"id":"tide_bounce", "title":"Brine Ball", "kind":"Bounce", "schools":["Tide"], "style":2, "ticks":70},
-	{"id":"sticky_bounce", "title":"Gum Ball", "kind":"Bounce", "schools":["Sticky"], "style":1, "ticks":68},
-	{"id":"discus", "title":"Croissant", "kind":"Boomerang", "schools":["Kinetic","Frost"], "style":1, "ticks":110},
-	{"id":"flame_volley", "title":"Extra Chili", "kind":"Volley", "schools":["Flame"], "style":0, "ticks":80},
-	{"id":"flame_bomb", "title":"Chili Bomb", "kind":"Explosive", "schools":["Flame"], "style":0, "ticks":110},
-	{"id":"frost_bomb", "title":"Ice Bomb", "kind":"Explosive", "schools":["Frost"], "style":4, "ticks":116},
-	{"id":"rot_bomb", "title":"Rot Bomb", "kind":"Explosive", "schools":["Rot"], "style":5, "ticks":116},
-	{"id":"storm_bomb", "title":"Shock Bomb", "kind":"Explosive", "schools":["Storm"], "style":3, "ticks":116},
-	{"id":"flame_on_hit", "title":"Jalapeño Popper", "kind":"OnHit", "schools":["Flame"], "style":0, "ticks":60},
-	{"id":"frost_on_hit", "title":"Chill Burst", "kind":"OnHit", "schools":["Frost"], "style":4, "ticks":62},
-	{"id":"kinetic_trap", "title":"Snap Trap", "kind":"Trap", "schools":["Kinetic"], "style":1, "ticks":90},
-	{"id":"flame_trap", "title":"Chili Trap", "kind":"Trap", "schools":["Flame"], "style":0, "ticks":96},
-	{"id":"sticky_trap", "title":"Sticky Trap", "kind":"Trap", "schools":["Sticky"], "style":1, "ticks":96},
-	{"id":"sentry", "title":"Condiment Cart", "kind":"Deployable", "schools":["Storm"], "style":3, "ticks":300},
-	{"id":"flame_deployable", "title":"Chili Pot", "kind":"Deployable", "schools":["Flame"], "style":0, "ticks":300},
-	{"id":"frost_deployable", "title":"Ice Box", "kind":"Deployable", "schools":["Frost"], "style":4, "ticks":300},
-	{"id":"kinetic_strike", "title":"Tenderizer", "kind":"Strike", "schools":["Kinetic"], "style":1, "ticks":120},
-	{"id":"storm_strike", "title":"Shock Strike", "kind":"Strike", "schools":["Storm"], "style":3, "ticks":124},
-	{"id":"frost_strike", "title":"Ice Strike", "kind":"Strike", "schools":["Frost"], "style":4, "ticks":124},
-	{"id":"frost_control", "title":"Flash Freeze", "kind":"Control", "schools":["Frost"], "style":4, "ticks":220},
-	{"id":"sticky_control", "title":"Sticky Situation", "kind":"Control", "schools":["Sticky"], "style":1, "ticks":180},
-	{"id":"tornado", "title":"Meat Grinder", "kind":"Drift", "schools":["Kinetic"], "style":1, "ticks":220},
-	{"id":"squeeze_bottle", "title":"Squeeze Bottle", "kind":"Trail", "schools":["Sticky"], "style":1, "ticks":14},
-	{"id":"nacho_pump", "title":"Nacho Pump", "kind":"Pour", "schools":["Flame"], "style":0, "ticks":84},
-	{"id":"busted_keg", "title":"Busted Keg", "kind":"Emitter", "schools":["Tide","Storm"], "style":2, "ticks":190},
-	{"id":"backsplash", "title":"Backsplash", "kind":"Thorns", "schools":["Flame","Kinetic"], "style":0, "ticks":54},
-	{"id":"roller", "title":"Roller Grill", "kind":"Gait", "schools":["Flame","Kinetic"], "style":0, "ticks":34},
-	{"id":"fryer", "title":"The Vat", "kind":"Aura", "schools":["Sticky"], "style":1, "ticks":24},
-	{"id":"frost_aura", "title":"The Walk-In", "kind":"Aura", "schools":["Frost"], "style":4, "ticks":24},
-	{"id":"rot_aura", "title":"The Stink", "kind":"Aura", "schools":["Rot"], "style":5, "ticks":24},
-	{"id":"gristle_aura", "title":"Meat Sweats", "kind":"Aura", "schools":["Gristle"], "style":0, "ticks":30},
-	{"id":"onion_ring", "title":"Onion Rings", "kind":"Orbit", "schools":["Kinetic"], "style":1, "ticks":330},
-	{"id":"gristle_tank", "title":"Beefcake", "kind":"Summon", "schools":["Gristle"], "style":0, "ticks":420},
-	{"id":"necromancy", "title":"Blood Sausage", "kind":"Summon", "schools":["Gristle"], "style":0, "ticks":170},
-	{"id":"storm_ranged", "title":"Shock Familiar", "kind":"Summon", "schools":["Storm"], "style":3, "ticks":360},
-	{"id":"flame_ranged", "title":"Fire Familiar", "kind":"Summon", "schools":["Flame"], "style":0, "ticks":360},
-	{"id":"frost_ranged", "title":"Chill Familiar", "kind":"Summon", "schools":["Frost"], "style":4, "ticks":360},
-	{"id":"rot_ranged", "title":"Rot Familiar", "kind":"Summon", "schools":["Rot"], "style":5, "ticks":360},
-	{"id":"gristle_on_hit", "title":"Blood Burst", "kind":"OnHit", "schools":["Gristle"], "style":0, "ticks":62},
-	{"id":"blood_price", "title":"Blood Price", "kind":"Gimmick", "schools":["Gristle"], "style":0, "ticks":90},
-	{"id":"kill_streak", "title":"Hot Streak", "kind":"Gimmick", "schools":["Kinetic"], "style":1, "ticks":38},
-	{"id":"ferment", "title":"Ferment", "kind":"Gimmick", "schools":["Rot"], "style":5, "ticks":30},
+	{"id":"firebolt", "title":"Chili Blast", "kind":"Projectile", "schools":["Flame"], "style":0},
+	{"id":"oil_flask", "title":"Fryer Grease", "kind":"Pour", "schools":["Flame"], "style":1},
+	{"id":"brine_bolt", "title":"Hotdog Water", "kind":"Projectile", "schools":["Tide","Storm"], "style":2},
+	{"id":"arc_lightning", "title":"Shock Mustard", "kind":"Chain", "schools":["Storm"], "style":3},
+	{"id":"snowball", "title":"Snow Cone", "kind":"Projectile", "schools":["Frost","Tide"], "style":4},
+	{"id":"acid_spray", "title":"Expired Kraut", "kind":"Volley", "schools":["Rot"], "style":5},
+	{"id":"cleave", "title":"Cleave", "kind":"Sweep", "schools":["Kinetic"], "style":1},
+	{"id":"flame_sweep", "title":"Flame Cleave", "kind":"Sweep", "schools":["Flame"], "style":0},
+	{"id":"frost_sweep", "title":"Chill Cleave", "kind":"Sweep", "schools":["Frost"], "style":4},
+	{"id":"gristle_sweep", "title":"Blood Cleave", "kind":"Sweep", "schools":["Gristle"], "style":0},
+	{"id":"skewer", "title":"Shish Kebab", "kind":"Thrust", "schools":["Kinetic"], "style":1},
+	{"id":"sticky_thrust", "title":"Taffy Pull", "kind":"Thrust", "schools":["Sticky"], "style":1},
+	{"id":"stone_shot", "title":"Pretzel Bite", "kind":"Projectile", "schools":["Kinetic"], "style":1},
+	{"id":"kinetic_pierce", "title":"Pretzel Pierce", "kind":"Pierce", "schools":["Kinetic"], "style":1},
+	{"id":"storm_pierce", "title":"Shock Spear", "kind":"Pierce", "schools":["Storm"], "style":3},
+	{"id":"frost_pierce", "title":"Icicle", "kind":"Pierce", "schools":["Frost"], "style":4},
+	{"id":"flame_beam", "title":"Chili Beam", "kind":"Beam", "schools":["Flame"], "style":0},
+	{"id":"storm_beam", "title":"Shock Beam", "kind":"Beam", "schools":["Storm"], "style":3},
+	{"id":"ricochet", "title":"Pinball Pretzel", "kind":"Bounce", "schools":["Kinetic"], "style":1},
+	{"id":"tide_bounce", "title":"Brine Ball", "kind":"Bounce", "schools":["Tide"], "style":2},
+	{"id":"sticky_bounce", "title":"Gum Ball", "kind":"Bounce", "schools":["Sticky"], "style":1},
+	{"id":"discus", "title":"Croissant", "kind":"Boomerang", "schools":["Kinetic","Frost"], "style":1},
+	{"id":"flame_volley", "title":"Extra Chili", "kind":"Volley", "schools":["Flame"], "style":0},
+	{"id":"flame_bomb", "title":"Chili Bomb", "kind":"Explosive", "schools":["Flame"], "style":0},
+	{"id":"frost_bomb", "title":"Ice Bomb", "kind":"Explosive", "schools":["Frost"], "style":4},
+	{"id":"rot_bomb", "title":"Rot Bomb", "kind":"Explosive", "schools":["Rot"], "style":5},
+	{"id":"storm_bomb", "title":"Shock Bomb", "kind":"Explosive", "schools":["Storm"], "style":3},
+	{"id":"flame_on_hit", "title":"Jalapeño Popper", "kind":"OnHit", "schools":["Flame"], "style":0},
+	{"id":"frost_on_hit", "title":"Chill Burst", "kind":"OnHit", "schools":["Frost"], "style":4},
+	{"id":"kinetic_trap", "title":"Snap Trap", "kind":"Trap", "schools":["Kinetic"], "style":1},
+	{"id":"flame_trap", "title":"Chili Trap", "kind":"Trap", "schools":["Flame"], "style":0},
+	{"id":"sticky_trap", "title":"Sticky Trap", "kind":"Trap", "schools":["Sticky"], "style":1},
+	{"id":"sentry", "title":"Condiment Cart", "kind":"Deployable", "schools":["Storm"], "style":3},
+	{"id":"flame_deployable", "title":"Chili Pot", "kind":"Deployable", "schools":["Flame"], "style":0},
+	{"id":"frost_deployable", "title":"Ice Box", "kind":"Deployable", "schools":["Frost"], "style":4},
+	{"id":"kinetic_strike", "title":"Tenderizer", "kind":"Strike", "schools":["Kinetic"], "style":1},
+	{"id":"storm_strike", "title":"Shock Strike", "kind":"Strike", "schools":["Storm"], "style":3},
+	{"id":"frost_strike", "title":"Ice Strike", "kind":"Strike", "schools":["Frost"], "style":4},
+	{"id":"frost_control", "title":"Flash Freeze", "kind":"Control", "schools":["Frost"], "style":4},
+	{"id":"sticky_control", "title":"Sticky Situation", "kind":"Control", "schools":["Sticky"], "style":1},
+	{"id":"tornado", "title":"Meat Grinder", "kind":"Drift", "schools":["Kinetic"], "style":1},
+	{"id":"squeeze_bottle", "title":"Squeeze Bottle", "kind":"Trail", "schools":["Sticky"], "style":1},
+	{"id":"nacho_pump", "title":"Nacho Pump", "kind":"Pour", "schools":["Flame"], "style":0},
+	{"id":"busted_keg", "title":"Busted Keg", "kind":"Emitter", "schools":["Tide","Storm"], "style":2},
+	{"id":"backsplash", "title":"Backsplash", "kind":"Thorns", "schools":["Flame","Kinetic"], "style":0},
+	{"id":"roller", "title":"Roller Grill", "kind":"Gait", "schools":["Flame","Kinetic"], "style":0},
+	{"id":"fryer", "title":"The Vat", "kind":"Aura", "schools":["Sticky"], "style":1},
+	{"id":"frost_aura", "title":"The Walk-In", "kind":"Aura", "schools":["Frost"], "style":4},
+	{"id":"rot_aura", "title":"The Stink", "kind":"Aura", "schools":["Rot"], "style":5},
+	{"id":"gristle_aura", "title":"Meat Sweats", "kind":"Aura", "schools":["Gristle"], "style":0},
+	{"id":"onion_ring", "title":"Onion Rings", "kind":"Orbit", "schools":["Kinetic"], "style":1},
+	{"id":"gristle_tank", "title":"Beefcake", "kind":"Summon", "schools":["Gristle"], "style":0},
+	{"id":"necromancy", "title":"Blood Sausage", "kind":"Summon", "schools":["Gristle"], "style":0},
+	{"id":"storm_ranged", "title":"Shock Familiar", "kind":"Summon", "schools":["Storm"], "style":3},
+	{"id":"flame_ranged", "title":"Fire Familiar", "kind":"Summon", "schools":["Flame"], "style":0},
+	{"id":"frost_ranged", "title":"Chill Familiar", "kind":"Summon", "schools":["Frost"], "style":4},
+	{"id":"rot_ranged", "title":"Rot Familiar", "kind":"Summon", "schools":["Rot"], "style":5},
+	{"id":"gristle_on_hit", "title":"Blood Burst", "kind":"OnHit", "schools":["Gristle"], "style":0},
+	{"id":"blood_price", "title":"Blood Price", "kind":"Gimmick", "schools":["Gristle"], "style":0},
+	{"id":"kill_streak", "title":"Hot Streak", "kind":"Gimmick", "schools":["Kinetic"], "style":1},
+	{"id":"ferment", "title":"Ferment", "kind":"Gimmick", "schools":["Rot"], "style":5},
 ]
+
+# Numbers from balance/spells.csv, by spell. Blank ones are zero.
+const Balance = preload("balance.gd")
+static var DAMAGE := _column("damage")
+static var TOP_DAMAGE := _column("tier_5_damage")
+static var COOLDOWN := _column("cooldown")
+static var REACH := _column("reach")
+static var DURATION := _column("duration")
+static var DURATION_STEP := _column("duration_per_tier")
+static var TOP_DURATION := _column("tier_5_duration")
+static var COOLDOWN_FLOOR := Balance.rule("cooldown_floor")
+static var TIER_SPEED := Balance.rule("tier_speed")
+
+static func _column(head:String) -> PackedFloat64Array:
+	return Balance.column("spells",SPELLS.map(func(s): return s.id),head,head!="cooldown")
+
+static func duration(spell:int,tier:int) -> float:
+	if tier>=5 and TOP_DURATION[spell]: return TOP_DURATION[spell]
+	return DURATION[spell]+DURATION_STEP[spell]*(tier-1)
 
 static func page_for(spell:int) -> int:
 	for index in PAGES.size():
@@ -104,8 +123,7 @@ static func next_slot(spell:int, step:int) -> int:
 	return page.start + posmod(spell - page.start + step, page.count)
 
 static func cooldown(spell:int, haste:float) -> float:
-	var seconds:float = 0.52 if spell < PAGES[0].count else SPELLS[spell].ticks / 60.0
-	return maxf(0.155, seconds / haste)
+	return maxf(COOLDOWN_FLOOR,Balance.seconds(COOLDOWN[spell])/haste)
 
 # Heavy physical hits break ice. Everything else leaves a frozen body frozen.
 const SHATTERS = [STONE_SHOT,DISCUS,ONION_RING,FROST_SWEEP,KINETIC_STRIKE,KINETIC_TRAP,RICOCHET,KINETIC_PIERCE,SKEWER,CLEAVE]
@@ -156,11 +174,11 @@ const CLASS_TIPS = {
 
 # What tier 5 adds, for its upgrade card. Croissant, Squeeze Bottle and Blood
 # Sausage only get the usual power and speed.
-const TOP_TIPS = {
+static var TOP_TIPS := {
 	FIREBOLT:"Each hit leaves a pool of fire.",
 	OIL_FLASK:"Grease pools keep refilling for 15 seconds.",
 	BRINE_BOLT:"Floods a much wider area.",
-	ARC_LIGHTNING:"Hits up to 14 enemies instead of 6.",
+	ARC_LIGHTNING:"Hits up to %d enemies instead of %d."%[Balance.rule("chain_targets_tier_5"),Balance.rule("chain_targets")],
 	SNOWBALL:"Hits a much wider area and leaves a sheet of ice.",
 	ACID_SPRAY:"Dying enemies pass on their poison at full strength.",
 	CLEAVE:"Swings all the way around you.",
@@ -188,9 +206,9 @@ const TOP_TIPS = {
 	KINETIC_TRAP:"The blast is 50% wider.",
 	FLAME_TRAP:"Also spills a pool of grease that catches fire.",
 	STICKY_TRAP:"The blast is 50% wider.",
-	SENTRY:"Lasts 30 seconds.",
-	FLAME_DEPLOYABLE:"Lasts 30 seconds and shoots at distant enemies.",
-	FROST_DEPLOYABLE:"Lasts 30 seconds and chills enemies for longer.",
+	SENTRY:"Lasts %d seconds."%TOP_DURATION[SENTRY],
+	FLAME_DEPLOYABLE:"Lasts %d seconds and shoots at distant enemies."%TOP_DURATION[FLAME_DEPLOYABLE],
+	FROST_DEPLOYABLE:"Lasts %d seconds and chills enemies for longer."%TOP_DURATION[FROST_DEPLOYABLE],
 	KINETIC_STRIKE:"Also strikes on both sides of the target.",
 	STORM_STRIKE:"Also strikes every wet enemy, however far away.",
 	FROST_STRIKE:"Hits a wider area and leaves a sheet of ice.",

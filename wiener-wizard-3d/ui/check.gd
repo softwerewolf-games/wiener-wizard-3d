@@ -227,7 +227,7 @@ func _exercise():
 	assert(not Geometry2D.is_point_in_polygon(Vector2(20,0),lens))
 	for spell in UI.Board.Book.SPELLS:
 		_check_icon("spells/" + spell.id)
-	for book in UI.Board.Tomes.BOOKS: _check_icon("perks/"+book[3])
+	for book in UI.Board.Tomes.BOOKS: _check_icon("perks/"+book[2])
 	for item in UI.Board.ITEM_ART:
 		_check_icon("items/" + item)
 	for instant in UI.Board.Tomes.INSTANT:

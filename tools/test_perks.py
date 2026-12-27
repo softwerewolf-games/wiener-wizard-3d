@@ -15,7 +15,7 @@ def rows(path, start, pattern):
 
 class Perks(unittest.TestCase):
     def test_everything_offered_has_a_model_and_an_icon(self):
-        books = rows("combat/tomes.gd", "const BOOKS", r'^\t\["[^"]+", "[^"]+", \d+, "(\w+)"')
+        books = rows("combat/tomes.gd", "const BOOKS", r'^\t\["[^"]+", "[^"]+", "(\w+)"')
         instant = rows("combat/tomes.gd", "const INSTANT", r'\["(\w+)",')
         self.assertTrue(books and instant)
         perks = set(books) | {re.sub(r"(?<!^)(?=[A-Z])", "_", key).lower() for key in instant}

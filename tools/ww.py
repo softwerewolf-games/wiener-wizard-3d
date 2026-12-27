@@ -24,6 +24,7 @@ CHECKS = {
     "ui/check": "UI_CHECK 62 states",
     "tests/integration": "PASS new run resets powerups",
     "tests/tomes": "TOME_TEST PASS",
+    "tests/balance": "BALANCE_TEST PASS",
     "tests/steam": "STEAM_TEST PASS",
 }
 MASSIVE = 384

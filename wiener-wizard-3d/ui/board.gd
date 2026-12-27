@@ -850,7 +850,7 @@ func _tome_strip(o:Vector2,ranks:Dictionary,pointer:Vector2):
 		var id:int = books[i]
 		var rank:int = ranks[id]
 		var book:Array = Tomes.BOOKS[id]
-		picture(art("perks/"+book[3]),spot.x-3,spot.y,38)
+		picture(art("perks/"+book[2]),spot.x-3,spot.y,38)
 		var badge := tile.end-Vector2(7,7)
 		draw_circle(badge,11,PLUM)
 		centered(str(rank),badge.x,badge.y,15,MUSTARD if rank==Tomes.MAX_RANK else CREAM)
@@ -916,7 +916,7 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 			old = data.old
 			badge = "RANK %d / %d"%[level,Tomes.MAX_RANK]
 			effect = data.effect
-			picture(art("perks/"+book[3]),x,y+136,150)
+			picture(art("perks/"+book[2]),x,y+136,150)
 		"fusion":
 			kind = "MASTER FUSION"
 			var pair = Build.RECIPES[data.recipe].slice(1)

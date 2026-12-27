@@ -92,7 +92,7 @@ func _cast(id:int,p,hit) -> bool:
 	elif slot.x==d.Rules.SHOCK: d._chain(p,from,target,power,{},id)
 	else:
 		d._shoot(slot.x,from,aim*d.SHOT_SPEED,power,-2-id)
-		if slot.x==d.Rules.GAS: d._shoot(slot.x,from,aim.rotated(Vector3.UP,-0.18)*d.SHOT_SPEED,power*0.65,-2-id)
+		if slot.x==d.Rules.GAS: d._shoot(slot.x,from,aim.rotated(Vector3.UP,-0.18)*d.SHOT_SPEED,power*d.Rules.SECOND_SHOT,-2-id)
 	d.arsenal.tier = 1
 	active = false
 	return true

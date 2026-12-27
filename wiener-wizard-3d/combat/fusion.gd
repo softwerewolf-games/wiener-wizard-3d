@@ -8,7 +8,12 @@ const B = preload("spellbook.gd")
 const R = preload("rules.gd")
 const OBJECT = 32
 enum { TRIPLE, MONSOON, PLATTER, SAUSAGE, CANDY, DYNAMO }
-const SECONDS = [1.2,1.2,1.4,5.5,2.0,4.5]
+# Numbers from balance/masters.csv, in the order above.
+const NAMES = ["triple_fried","mustard_monsoon","shatter_platter","frankensausage","rotten_candy","dijon_dynamo"]
+static var SECONDS := B.Balance.column("masters",NAMES,"cooldown")
+static var DAMAGE := B.Balance.column("masters",NAMES,"damage")
+static var EXTRA := B.Balance.column("masters",NAMES,"extra_damage",true)
+static var FINISH := B.Balance.column("masters",NAMES,"finish_damage",true)
 const FUSE = 0.3
 const LAST = 2 # Chains stop after this many jumps.
 const PRIME = 3.5
@@ -143,7 +148,7 @@ func _set_off(r):
 	var player = d.game.players.get(r.owner)
 	var stats := _stats(r.owner)
 	var amp:float = d.amps(stats,r.power)
-	var hit:float = (110 if r.recipe==TRIPLE else 80)*r.power
+	var hit:float = DAMAGE[r.recipe]*r.power
 	var killed := false
 	var blocks := 0
 	var extent:float = d.size_for(r.owner)
@@ -163,7 +168,7 @@ func _set_off(r):
 				if e.cube>0 or e.ice>0:
 					if blocks<4: d._shatter(e.pos,r.power,e.cube>0,extent)
 					blocks += 1
-					blow = blow*(3 if e.cube>0 else 2)+stats.get("ShatterDamage",0)*r.power
+					blow = blow*(R.FROZEN if e.cube>0 else R.CHILLED)+stats.get("ShatterDamage",0)*r.power
 					d.thaw(e)
 		d._damage(e,blow,r.pos,second,r.owner)
 		killed = killed or e.hp<=0
@@ -210,7 +215,7 @@ func _grind(f,dt:float):
 	f.tick -= dt
 	if f.tick>0: return
 	f.tick = 0.5
-	d.arsenal._area(d,f.owner,B.TORNADO,f.pos+Vector3.UP,4.2,f.power,18)
+	d.arsenal._area(d,f.owner,B.TORNADO,f.pos+Vector3.UP,4.2,f.power,DAMAGE[SAUSAGE])
 	# Blood under the blades becomes more sausages, one for each body's worth.
 	if _parts(B.NECROMANCY).size()>=MAX_SAUSAGES or f.fuel+d.ground.blood(f.pos)<1: return
 	var link = _part(B.NECROMANCY,f.owner,f.pos,f.power,3.0,2.7)
@@ -233,11 +238,11 @@ func _bite(f,dt:float):
 		f.pos = f.pos.move_toward(target.pos,dt*(18 if f.age<0.3 else 11))
 		f.pos.y = d._height(f.pos)
 		if f.tick<=0 and f.pos.distance_to(target.pos)<1.2+R.SIZE[target.type]*0.6:
-			d.arsenal._area(d,f.owner,B.NECROMANCY,target.pos+Vector3.UP,2.1,f.power,14)
+			d.arsenal._area(d,f.owner,B.NECROMANCY,target.pos+Vector3.UP,2.1,f.power,EXTRA[SAUSAGE])
 			f.bites -= 1
 			f.tick = 0.37
 	if f.bites>0 and f.life>dt: return
-	d.arsenal._area(d,f.owner,B.NECROMANCY,f.pos+Vector3.UP,3.4,f.power,23)
+	d.arsenal._area(d,f.owner,B.NECROMANCY,f.pos+Vector3.UP,3.4,f.power,FINISH[SAUSAGE])
 	d.ground.shed(f.pos,1.9,12.0)
 	d.fields.erase(f.id)
 
@@ -272,11 +277,11 @@ func _roll(f,dt:float):
 	var radius:float = (f.radius+1.7)*extent
 	for e in _reach(at,radius):
 		e.goo = maxf(e.goo,3.0)
-		d.poison(e,5.0,f.power*8*(1+_stats(f.owner).get("AcidPotency",0)*0.01))
+		d.poison(e,5.0,f.power*R.POISON*(1+_stats(f.owner).get("AcidPotency",0)*0.01))
 		if e.candy<0 or f.gen<e.candy:
 			e.candy = f.gen
 			e.sweet = [f.owner,f.power]
-		d._damage(e,45*f.power,at,B.ACID_SPRAY,f.owner)
+		d._damage(e,DAMAGE[CANDY]*f.power,at,B.ACID_SPRAY,f.owner)
 	d.ground.pour(R.ACID,at,f.radius*extent,f.power,3.0)
 	d._vfx("blast",at,R.GAS,radius,Vector3.ZERO,B.STICKY_BOUNCE)
 	f.hops -= 1
@@ -331,7 +336,7 @@ func _relay(f,p,_dt:float):
 				from = other.pos
 		_link(f,from)
 	if landed<1.4: return
-	d.arsenal._area(d,f.owner,B.ONION_RING,f.pos+Vector3.UP,3.7,f.power,30)
+	d.arsenal._area(d,f.owner,B.ONION_RING,f.pos+Vector3.UP,3.7,f.power,DAMAGE[DYNAMO])
 	d.fields.erase(f.id)
 	_note(f.gen,f.pos,"DIJON DYNAMO!")
 	if f.gen>=LAST: return
@@ -345,7 +350,7 @@ func _link(f,from:Vector3):
 	for e in d.enemies.values():
 		if e.hp<=0: continue
 		var close := Geometry3D.get_closest_point_to_segment(e.pos,from,f.pos)
-		if d._flat(e.pos-close).length()<1.7*extent+R.SIZE[e.type]*0.4: d.arsenal._hit(d,f.owner,B.STORM_RANGED,e,from,f.power,17)
+		if d._flat(e.pos-close).length()<1.7*extent+R.SIZE[e.type]*0.4: d.arsenal._hit(d,f.owner,B.STORM_RANGED,e,from,f.power,EXTRA[DYNAMO])
 	var amp:float = d.amps(_stats(f.owner),f.power)
 	for i in range(1,4): d.ground.electrify(from.lerp(f.pos,i/3.0),0.8*extent,1.0,amp)
 	if reach<0.1: d.ground.electrify(f.pos,0.8*extent,1.0,amp)

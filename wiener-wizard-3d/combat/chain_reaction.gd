@@ -8,6 +8,8 @@ const Tomes = preload("tomes.gd")
 const TRAVEL := 9 # 150 ms at 60 Hz
 const RECOVERY := 24
 const SPLASH := -1
+static var SPLASHED := R.Balance.rule("splash_damage")
+static var FALLOFF := R.Balance.rule("splash_falloff")
 var d
 var triggers := {}
 var splashes := {}
@@ -38,7 +40,7 @@ func start(id:int,element:int,spell:int,point:Vector3,hit:float):
 	var rank:int = p.build.stats.get("ChainReaction",0)
 	if not rank: return
 	var scale:float = d.size_for(id)
-	pending[id] = {"owner":id,"element":element,"spell":spell,"damage":hit*0.5,
+	pending[id] = {"owner":id,"element":element,"spell":spell,"damage":hit*SPLASHED,
 		"point":point,"radius":3.2*scale,"range":Tomes.reach(rank,scale),
 		"left":Tomes.jumps(rank),"visited":[point],"hit":{},"due":d.step}
 
@@ -49,7 +51,7 @@ func step():
 		flights.remove_at(i)
 		if not d.game.players.has(f.owner): continue
 		_burst(f)
-		f.damage *= 0.72
+		f.damage *= FALLOFF
 		if f.left>0: _launch(f)
 	for id in triggers:
 		var f = triggers[id]
