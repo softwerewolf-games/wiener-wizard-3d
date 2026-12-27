@@ -973,17 +973,22 @@ func chest_settled() -> float:
 	return ChestShow.settles_at(chest_rarity())
 
 func arm_chest():
-	show_chest.arm(chest_rarity(),_gold_chest())
+	show_chest.arm(chest_rarity(),_gold_chest(),_chest_item())
+
+# The id of the item inside, or nothing for a relic.
+func _chest_item() -> String:
+	var data:Dictionary = game.chest_reveal
+	return "" if data.get("kind","item")=="relic" else ITEM_ART[clampi(int(data.get("code",0)),0,ITEM_ART.size()-1)]
 
 func _gold_chest() -> bool:
 	return int(game.chest_reveal.get("chest_kind",Grounds.STATION_CHEST))==Grounds.STATION_RELIC
 
 func _reward(at:Vector2,extent:float):
-	var data:Dictionary = game.chest_reveal
-	if data.get("kind","item")=="relic":
+	var item := _chest_item()
+	if item.is_empty():
 		for ring in [[0.43,PLUM],[0.37,MUSTARD],[0.20,CREAM]]: _spark(at,extent*ring[0],ring[1])
-	else:
-		picture(art("items/"+ITEM_ART[clampi(int(data.get("code",0)),0,ITEM_ART.size()-1)]),at.x,at.y,extent)
+	elif show_chest.prize.shown==item: picture(show_chest.prize.get_texture(),at.x,at.y,extent*1.15)
+	else: picture(art("items/"+item),at.x,at.y,extent)
 
 # The chest itself and its effects are in chest_show.gd, behind all this.
 func _chest_reveal():
@@ -1028,7 +1033,8 @@ func _reward_card(title:String,rarity:int):
 	draw_rect(Rect2(inner.position,Vector2(inner.size.x,46)),PLUM)
 	sign_text(title,Vector2(c.x,inner.position.y+23),23,inner.size.x-40,tint)
 	_prize_art(Rect2(inner.position+Vector2(0,46),Vector2(inner.size.x,192)),tint)
-	_reward(Vector2(c.x,inner.position.y+142+sin(t*3)*5),152)
+	var high := 0.0 if show_chest.prize.shown.is_empty() else 9.0 # Clear of the rarity plate.
+	_reward(Vector2(c.x,inner.position.y+142-high+sin(t*3)*5),152)
 	var count:int = int(data.get("count",1))
 	if count>1:
 		var badge := Rect2(inner.end.x-66,inner.position.y+56,54,32)

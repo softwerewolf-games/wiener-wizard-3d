@@ -2,7 +2,7 @@ extends SceneTree
 
 # Contact sheet of the chest opening: a row for each rarity, a column for each moment.
 # Run with a display:
-# --resolution 1280x810 --script tests/chest_preview.gd -- <output.png>
+# --resolution 1280x810 --script tests/chest_preview.gd -- <output.png> [item code for each rarity]
 const UI = preload("res://ui/interface.gd")
 const Show = preload("res://ui/chest_show.gd")
 const Build = preload("res://combat/build.gd")
@@ -31,8 +31,10 @@ func _capture():
 	ui.setup(self)
 	for i in 10: await process_frame
 	var sheet:Image
+	var codes := OS.get_cmdline_user_args().slice(1)
 	for rarity in 4:
-		chest_reveal = Build.item_info(ITEMS[rarity])
+		chest_reveal = Build.item_info(int(codes[rarity]) if codes else ITEMS[rarity])
+		if codes: chest_reveal.rarity = rarity
 		assert(chest_reveal.rarity==rarity)
 		chest_reveal.merge({"count":1+rarity%2,"chest_kind":Grounds.STATION_RELIC if rarity==3 else Grounds.STATION_CHEST})
 		ui.arm_chest_reveal()

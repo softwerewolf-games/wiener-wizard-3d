@@ -418,6 +418,17 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
+	# The prizes with models turn on the card. The rest keep their flat icon.
+	var prize = ui.board.show_chest.prize
+	for id in prize.MODELS:
+		assert(UI.Board.ITEM_ART.has(id))
+		prize.arm(id)
+		assert(prize.shown==id and prize.turn.mesh.get_surface_count()==1)
+		# Sized to fill the view from every side.
+		var box:AABB = prize.turn.mesh.get_aabb()
+		assert(box.get_longest_axis_size()>1.2 and box.get_longest_axis_size()<=2.01)
+	assert(prize.still.mesh==null and prize.angle(3)>prize.angle(2) and prize.angle(0)<prize.angle(1))
+	prize.arm("")
 	# Every rarity opens with the park's own chest. The first press skips to the card, the next takes it.
 	choices = []
 	var show = ui.board.show_chest
@@ -425,7 +436,7 @@ func _exercise():
 	var length := 0.0
 	var thrown := 0
 	for rarity in 4:
-		chest_reveal = {"kind":"item","code":1,"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		chest_reveal = {"kind":"item","code":[1,2,7,17][rarity],"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
 		ui.arm_chest_reveal()
 		await _frame("chest",1)
 		assert(show.visible and show.lid.rotation.x==0 and not show.coins.visible and not show.plume.visible)
@@ -438,12 +449,15 @@ func _exercise():
 		_press(KEY_ENTER)
 		assert(not chest_reveal.is_empty() and ui.chest_anim>=ui.board.chest_settled())
 		await _frame("chest",1)
+		assert(prize.shown==["","deep_reservoir","vitality","leech_fang"][rarity])
+		assert((prize.render_target_update_mode==SubViewport.UPDATE_ALWAYS)==(rarity>0))
 		assert(show.lid.rotation.x<-1 and show.scraps.visible and show.plume.visible)
 		_press(KEY_ENTER)
 		assert(chest_reveal.is_empty())
 		await process_frame
 		await process_frame
 	assert(not show.visible and show.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED)
+	assert(prize.render_target_update_mode==SubViewport.UPDATE_DISABLED)
 	await _frame("playing",0)
 	choices = pool
 	await _frame("upgrade",4)
