@@ -74,6 +74,8 @@ func _run():
 	_test_hearth()
 	_test_hearts()
 	_test_long_leap()
+	_test_aim()
+	_test_ambush()
 	_test_impact_layers()
 	_test_spell_looks()
 	_test_cleave_swing()
@@ -1827,6 +1829,38 @@ func _test_long_leap():
 			_step(R.WIND[R.LEAP]+R.LEAP_TIME+0.1)
 			_check(gap-cook.pos.distance_to(players[1].position)>30,"a long leap closes the gap")
 	Director.COOK_LEAP = usual
+
+# Spit thrown at a wizard who keeps running lands only when enemies lead.
+func _test_aim():
+	var lead:float = Director.AIM_LEAD
+	for skill in [0.0,1.0]:
+		Director.AIM_LEAD = skill
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		players[1].position = Vector3(-6,0,-14)
+		players[1].velocity = Vector3(12,0,0)
+		var spitter = combat._spawn(R.SPITTER,Vector3.ZERO)
+		spitter.wait = 0.0
+		for i in 90:
+			players[1].position += players[1].velocity/60
+			_step(1.0/60)
+		_check(damage.has(1)==(skill>0),"spit leads a running wizard" if skill else "spit without a lead falls behind")
+	Director.AIM_LEAD = lead
+	players[1].velocity = Vector3.ZERO
+
+func _test_ambush():
+	var share:float = Director.SPAWN_AHEAD
+	Director.SPAWN_AHEAD = 1.0
+	_reset()
+	players[2].hp = 0.0
+	players[1].velocity = Vector3(12,0,0)
+	var points := range(40).map(func(i): return combat._ambush_point(i,14.0))
+	_check(points.all(func(at): return at.x>10 and at.length()>=14),"packs arrive in front of a running wizard")
+	players[1].velocity = Vector3.ZERO
+	points = range(40).map(func(i): return combat._ambush_point(i,14.0))
+	_check(points.any(func(at): return at.x>5) and points.any(func(at): return at.x<-5),"a wizard standing still is surrounded")
+	Director.SPAWN_AHEAD = share
 
 func _test_hearth():
 	const DT = 1.0/60

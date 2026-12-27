@@ -16,6 +16,7 @@ Edit these files in Excel, Numbers, Google Sheets or a text editor. Save as CSV 
 - Keep the first column, the headings and the names as they are. Other columns can change.
 - Numbers on tome and tier cards follow these files. Sentences do not. If critical hits stop dealing double damage, the Bullseye text needs a rewrite too.
 - `squad_spawns` and `boss_health_per_player` set how much harder the game gets for each extra wizard. XP and tickets from each pickup shrink as `squad_spawns` grows, so a squad levels about as fast as one wizard.
+- Enemy speed, `aim_lead`, `shot_speed` and `spawn_ahead` decide how often enemies reach a moving wizard. They matter more than enemy damage.
 - In a multiplayer game the host's numbers count, so everyone should run the same build.
 
 ## See what a change did

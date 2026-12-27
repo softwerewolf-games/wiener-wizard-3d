@@ -89,7 +89,7 @@ def checks(binary, folder, network):
         print("PASS", script, flush=True)
     if network:
         subprocess.run(["bash", "tests/session.sh"], cwd=PROJECT, check=True,
-                       env=dict(os.environ, GODOT=binary), timeout=90)
+                       env=dict(os.environ, GODOT=binary, WW_BALANCE="res://tests/sample_balance/"), timeout=90)
 
 
 TOME_SHARDS = 4
