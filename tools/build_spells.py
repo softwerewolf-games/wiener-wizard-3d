@@ -347,14 +347,9 @@ def skewer():
 
 @spell
 def sticky_thrust():
-    """Taffy Pull."""
-    m, sheet = kit()
-    lean = turned(0, 0, -40)
-    r = skin(sheet, PINK, (32, 64), marks=6)
-    twist(m, r, lean, .10, .135, 1.6, -.72, .36, .8)
-    m.lathe([(.10, .28), (.25, .38), (.21, .48), (0, 1.0)], skin(sheet, PINK, (48, 40), marks=3), 6, move=lean)
-    m.ball(lean((0, -.80, 0)), (.27, .16, .24), r, 9, 6, turn=(0, 0, -20))
-    glint(m, .52, .52, .3, .10)
+    """Taffy Pull, the rope it stretches out in the game."""
+    m, _ = kit()
+    cast(m, build_props.taffy(), turn=(0, 10, 38))
     return m
 
 
