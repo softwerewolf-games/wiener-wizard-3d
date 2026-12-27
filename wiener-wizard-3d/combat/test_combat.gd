@@ -2038,6 +2038,21 @@ func _test_blood():
 	_check(not replica.parade.spell_fx.pulls.is_empty(),"blood runs into the sausage")
 	replica.parade.draw_frame(0.3)
 	_check(not raise.call(),"the pool cannot be spent twice")
+	# Both walking summons arrive whole on every screen, and their legs swing as they go.
+	combat._make_field(Director.Arsenal.OBJECT+Book.GRISTLE_TANK,Vector3(0,0,8),1,0,4.0,9)
+	share.call()
+	for screen in [combat,replica]:
+		var props = screen.parade.spell_fx.props
+		screen.parade.draw_frame(1.0/60)
+		var parts = ["beefcake","beef_fist","beef_coil","beef_leg","sausage","sausage_arm","sausage_leg"].map(func(kind): return props.drawn(kind))
+		_check(parts==[1,1,1,2,1,2,2],"summons have all their limbs %s" % [parts])
+	var tank = combat.fields.values().filter(func(f): return f.type==Director.Arsenal.OBJECT+Book.GRISTLE_TANK)[0]
+	var before:float = tank.gait
+	for i in 5:
+		tank.pos.x += 0.1
+		combat.parade.draw_frame(1.0/60)
+	_check(is_equal_approx(tank.gait,fposmod(before+0.5*PI/1.5,TAU)) and tank.pace>0.4 and tank.way.x>0.5,"Beefcake walks where he is going")
+	combat.fields.erase(tank.id)
 	# What a sausage kills leaves nothing on any screen.
 	kill.call(Vector3(0,0,20),Book.SPELLS[Book.NECROMANCY].id)
 	_check(gore.pooled(Vector3(0,0,20))==0 and copy.pooled(Vector3(0,0,20))==0,"sausages eat what they kill")
