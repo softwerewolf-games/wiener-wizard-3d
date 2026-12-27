@@ -3,7 +3,7 @@ extends RefCounted
 # Run-only books. Only the host needs the history of offers. The four occupied
 # slots travel in acquisition order, independently of chest and school stats.
 const B = preload("spellbook.gd")
-enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY }
+enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY, LEFTOVERS, WORKS }
 const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
@@ -17,6 +17,8 @@ const BOOKS = [
 	["Thick Bun", "MaxHealth", 12, "max_health", "Gain max health and heal that much."],
 	["Extra Staff", "ExtraStaff", 1, "extra_staff", "More allies and devices. They share your cast speed."],
 	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Hits fill a card. A full one casts another of your spells."],
+	["Leftovers", "Leftovers", 20, "leftovers", "The dying pass burns and poison on. Status kills are yours."],
+	["The Works", "TheWorks", 6, "the_works", "Every different status on an enemy adds to your damage."],
 ]
 const INSTANT = [
 	["Damage", 6, "+6% spell power"], ["MaxHealth", 9, "+9 max health"],
@@ -33,7 +35,10 @@ const ENGINES = {
 		B.SENTRY,B.FLAME_DEPLOYABLE,B.FROST_DEPLOYABLE],
 	LOYALTY:[B.STONE_SHOT,B.RICOCHET,B.TIDE_BOUNCE,B.STICKY_BOUNCE,B.FLAME_VOLLEY,B.FLAME_ON_HIT,
 		B.FROST_ON_HIT,B.GRISTLE_ON_HIT,B.FLAME_BEAM,B.STORM_BEAM],
+	LEFTOVERS:[B.ACID_SPRAY,B.ROT_BOMB,B.ROT_AURA,B.ROT_RANGED,B.FERMENT,B.FLAME_BEAM,B.FLAME_BOMB,B.NACHO_PUMP],
 }
+# What each school leaves on an enemy, in the words the cards use.
+const LEAVES = {"Flame":"burn","Rot":"poison","Storm":"shock","Frost":"chill","Tide":"soak","Sticky":"gum"}
 var ranks := {}
 var pending := []
 var next_owned := 0
@@ -80,6 +85,22 @@ const SAMPLE_KINDS = ["Projectile","Chain","Volley","Bounce","Pierce","Boomerang
 static func samplable(slot) -> bool:
 	return slot.x>=0 and (B.SPELLS[slot.x].kind in SAMPLE_KINDS or slot.x in [B.OIL_FLASK,B.NACHO_PUMP,B.STICKY_CONTROL])
 
+# Leftovers: how many bodies catch what a dying one carried, and how much of it.
+static func heirs(rank:int) -> int:
+	return rank+2 if rank else 0
+
+static func share(rank:int) -> float:
+	return 0.65+0.05*rank
+
+static func inflicts(kit) -> Array:
+	var found := []
+	for slot in kit.held:
+		for spell in kit.components(slot):
+			var kinds:Array = ["oil"] if spell==B.OIL_FLASK else B.SPELLS[spell].schools.map(func(s): return LEAVES.get(s,""))
+			if spell in [B.ACID_SPRAY,B.ROT_RANGED,B.FERMENT]: kinds.append("soak") # Acid is wet.
+			for kind in kinds: if kind and kind not in found: found.append(kind)
+	return found
+
 static func matches(kit,id:int) -> int:
 	return kit.held.filter(func(slot): return slot.x in ENGINES[id]).size()
 
@@ -115,12 +136,19 @@ func effect(id:int,rank:int,old:=0) -> String:
 		SPEED: return ("+%d%% to "%roundi(surge(old,38)*100) if old else "")+"+%d%% power at 38 m/s"%roundi(surge(rank,38)*100)
 		STAFF: return "+%d all%s · +%d%% speed"%[staff(rank),"y" if staff(rank)==1 else "ies",15*rank]
 		LOYALTY: return ("%d to "%punches(old) if old else "")+"%d hits per free cast"%punches(rank)
+		LEFTOVERS: return before+"+%d%% status damage"%n
+		WORKS: return before+"+%d%% damage per status"%n
 	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
 
 func _hint(id:int,kit,rank:int) -> String:
 	if id==STAFF:
 		for slot in kit.held:
 			if slot.x in ENGINES[STAFF]: return "%s gets a coworker. They share your cast speed."%B.SPELLS[slot.x].title
+	if id==LEFTOVERS:
+		return "The dying pass burns and poison to %d others.%s"%[heirs(rank)," Status kills splash." if ranks.has(CHAIN) else ""]
+	if id==WORKS:
+		var mine := inflicts(kit)
+		if mine.size()>=2: return "Stack different statuses. You already have %s and %s."%[mine[0],mine[1]]
 	if id!=CHAIN and id!=SIZE: return BOOKS[id][4]
 	if id==SIZE and ranks.has(CHAIN):
 		return "Wider hits. Chain Reaction now jumps %.1f m."%reach(ranks[CHAIN],1.0+0.08*rank)
@@ -165,6 +193,8 @@ func _available(kit,id:int) -> bool:
 	if ranks.has(id): return true
 	if id==STAFF and not matches(kit,STAFF): return false
 	if id==LOYALTY and not kit.held.any(samplable): return false
+	if id==LEFTOVERS and not inflicts(kit).any(func(kind): return kind in ["burn","poison"]): return false
+	if id==WORKS and inflicts(kit).size()<2: return false
 	return ranks.size()<LIMIT
 
 # Build finite lists, even for four maxed books and a reroll. A reroll

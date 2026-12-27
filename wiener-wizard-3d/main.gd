@@ -618,7 +618,7 @@ func _physics_process(dt):
 			actor.deeds.distance = actor.deeds.get("distance",0.0)+moved
 			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
-			combat.dash_fire(actor.position,actor.power)
+			combat.dash_fire(actor.position,actor.power,id)
 	prizes.step(dt, inputs)
 	if elapsed >= 22.0 and elapsed - dt < 22.0 and not players.values().any(func(a): return a.build.chests_opened > 0):
 		_announce("Loot the fairground, find the Last Call Bell and beat The Cook to reach stage 2!")
