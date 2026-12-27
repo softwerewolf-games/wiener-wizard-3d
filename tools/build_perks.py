@@ -58,12 +58,50 @@ def shield(m, sheet, color, draw):
     for x, y in ((0, .66), (.50, .50), (-.50, .50), (.50, .06), (-.50, .06), (0, -.62)): m.ball(FRONT((x, y, .08)), .045, "#dfe3ec", 7, 5, INK * .6)
 
 
-def wing(m, at, size, way=1, back=0):
-    """Four feathers. way is the side it spreads to."""
-    for i, (turn, long, wide) in enumerate(((12, .95, .13), (34, .86, .13), (58, .70, .12), (82, .50, .11))):
-        a = (90 - turn) * pi / 180
-        tip = lambda k, sag=0: (at[0] + way * sin(a) * long * size * k, at[1] + cos(a) * long * size * k + (.10 * k * size), at[2] - back * k + .02 * i)
-        m.tube([(*tip(0), wide * size * .6), (*tip(.35), wide * size * 1.15), (*tip(.75), wide * size), (*tip(1), wide * size * .3)], ("#ffffff", "#f2f2f4")[i % 2], 6, line=INK * .9)
+def wing(m, sheet, at, size, way=1, roll=0):
+    """A bird's wing: long flight feathers under two rows of short ones, hung from a curved arm. way is the side it spreads to."""
+    r = sheet.region(28, 72, "#ffffff")
+    r.fill("#dfe4ee", 0, 0, 13, 72).line([(14, 4), (14, 72)], 1.8, "#8e97ac", smooth=1)
+    for y in range(20, 72, 17): r.line([(14, y), (3, y - 7)], 1.5, "#b9c0d0", smooth=1)
+    lean = turned(0, 0, roll)
+    place = lambda p: add(at, mul(lean((p[0] * way, p[1], p[2])), size))
+    arm = spline([(0, 0), (.04, .20), (.18, .36), (.44, .44)], 4)
+    for row, (count, long, wide, z) in enumerate(((6, .92, .135, 0), (5, .54, .125, .07), (4, .29, .11, .14))):
+        for i in range(count):
+            k = i / (count - 1)
+            x, y = arm[round(k * (len(arm) - 1))]
+            out = turned(0, 0, -(128 - 78 * k))  # From trailing low at the root to reaching up at the tip.
+            far = long * (.62 + .38 * k)
+            leaf = [(0, -.04), (wide * .7, far * .15), (wide, far * .62), (wide * .62, far * .90), (0, far), (-wide * .62, far * .88), (-wide, far * .60), (-wide * .7, far * .15)]
+            m.plate(leaf, .05, r, lambda q, x=x, y=y, z=z + .012 * i: place(add(out(q), (x, y, z))), INK * .75)
+    m.tube([(x, y, .17, .075 - .035 * i / len(arm)) for i, (x, y) in enumerate(arm)], "#ffffff", 7, line=INK * .8, move=place)
+
+
+def cushion(m, size, r, tiles, round_, move=None, bend=None, **more):
+    """A box with round edges. The region holds front, side and top tiles, as for block. bend moves points before move."""
+    half = [v / 2 for v in size]
+    soft = lambda h: [-1, -1 + .25 * round_ / h, -1 + .65 * round_ / h, -1 + round_ / h, 0, 1 - round_ / h, 1 - .65 * round_ / h, 1 - .25 * round_ / h, 1]
+    points, st, faces = [], [], []
+    for axis, sign, tile in ((2, 1, 0), (2, -1, 0), (0, 1, 1), (0, -1, 1), (1, 1, 2), (1, -1, 2)):
+        a, b = {2: (0, 1), 0: (2, 1), 1: (0, 2)}[axis]
+        flip = {2: 1, 0: -1, 1: -1}[axis] * sign
+        left, base, us, vs = sum(tiles[:tile]), len(points), soft(half[a]), soft(half[b])
+        for v in vs:
+            for u in us:
+                p = [0, 0, 0]
+                p[axis], p[a], p[b] = sign * half[axis], u * half[a], v * half[b]
+                core = [max(round_ - h, min(h - round_, q)) for q, h in zip(p, half)]
+                off = [q - c for q, c in zip(p, core)]
+                far = sum(q * q for q in off) ** .5
+                p = tuple(c + q / far * round_ for c, q in zip(core, off))
+                points.append(bend(p) if bend else p)
+                st.append(((left + .5 + (u * flip + 1) / 2 * (tiles[tile] - 1)) / r.w, (1 - v) / 2))
+        for i in range(8):
+            for j in range(8):
+                q = base + i * 9 + j
+                pair = [(q, q + 1, q + 10), (q, q + 10, q + 9)]
+                faces += pair if flip > 0 else [f[::-1] for f in pair]
+    m.part(points, st, faces, r, move=move, **more)
 
 
 def arrow(m, a, b, color, wide=.10):
@@ -145,7 +183,7 @@ def attack_speed():
     panel(m, sheet, disc(.42), .16, "#f8efd8", dial, place, .01)
     m.lathe([(.09, .50), (.09, .62), (.15, .63), (.15, .74), (.11, .77)], metal(sheet, 32, 16, GOLD, 1), 9, move=place)
     m.lathe([(.05, .50), (.09, .56), (.09, .64)], GOLD, 7, move=paired(place, turned(0, 0, -42)))
-    wing(m, (-.30, .10, -.06), .78, -1)
+    wing(m, sheet, (-.34, .02, -.10), .74, -1)
     for y, long in ((-.22, .40), (-.38, .52), (-.54, .34)): m.lathe([(0, 0), (.04, long * .8), (.02, long)], "#d8302a", 5, INK * .8, aim((-.42 - long, y, 0), (-.36, y, 0)))
     return m
 
@@ -197,15 +235,23 @@ def charge_linger():
 
 @icon("perks")
 def chill_potency():
-    """Chill."""
+    """Chill: an ice cube, clear with a cloudy heart, starting to melt."""
     m, sheet = kit()
-    r = sheet.region(192, 64, "#7fd0f0").blotches(4, 16, "#a8e4f8", 6)
-    for x in (0, 64, 128):
-        r.line([(x + 2, 2), (x + 62, 2), (x + 62, 62), (x + 2, 62), (x + 2, 2)], 4, "#d8f5fd", smooth=1)
-        for k in (0, 1): flake(r, x + 32 + k, 32 + k, 21)
-    shade(r, 64, 128, .18), light(r, 128, 192, .3)
-    block(m, (.98, .98, .98), r, (64, 64, 64), .95, turned(10, -8, 0))
-    glint(m, -.44, .50, .8, .15)
+    r = sheet.region(216, 72, "#a5e0f6")
+    for i, x in enumerate((0, 72, 144)):
+        r.poly([(x + 13, 15), (x + 58, 11), (x + 61, 57), (x + 16, 61)], ("#7ccbee", "#62b4e0", "#b9eafa")[i])
+        r.poly([(x + 20, 26), (x + 38, 20), (x + 53, 30), (x + 50, 47), (x + 33, 53), (x + 21, 44)], ("#a9e2f7", "#8accec", "#dcf6fd")[i])  # The cloudy middle.
+        for a, b in (((13, 15), (4, 4)), ((58, 11), (68, 4)), ((61, 57), (68, 68)), ((16, 61), (4, 68))): r.line([(x + a[0], a[1]), (x + b[0], b[1])], 2, "#d9f5fd", smooth=1)
+        # Cracks run in from a corner, a different one on each side.
+        for path in ([(62, 6), (52, 17), (54, 25), (42, 33), (40, 44)], [(54, 25), (62, 33)], [(52, 17), (43, 18)], [(8, 62), (19, 53), (22, 43)], [(19, 53), (30, 55)]):
+            r.line([(x + (72 - a if i == 1 else a), 72 - b if i == 2 else b) for a, b in path], 2.2, "#f6fdff", smooth=1, taper=.5)
+        r.poly([(x + 7, 22), (x + 12, 17), (x + 12, 48), (x + 7, 40)], "#ffffff")
+    wonky = lambda p: (p[0] * (1 + .07 * p[1]) + .03 * p[2], p[1] * (1 - .06 * p[0]), p[2] * (1 - .05 * p[1]))
+    cushion(m, (1.04, .98, 1.0), r, (72, 72, 72), .15, turned(16, -4, 9, at=(0, .10, 0)), wonky)
+    water = skin(sheet, "#6cc6ec", (32, 32), marks=1)
+    puddle(m, (.02, -.62, .04), .74, .60, water, 1.2, .07)
+    for x, y, z in ((-.30, -.40, .56), (.44, -.34, .46)): m.lathe([(0, -.10), (.06, -.07), (.065, 0), (0, .15)], "#9adcf5", 7, INK * .8, turned(at=(x, y, z)))
+    glint(m, -.42, .52, .8, .17)
     return m
 
 
@@ -330,15 +376,12 @@ def interest():
 
 @icon("perks")
 def leech():
-    """Lifesteal: blood with teeth."""
+    """Lifesteal: one big drop of blood."""
     m, sheet = kit()
-    r = sheet.region(64, 48, "#c01c22").blotches(3, 8, "#d63a3c", 5)
-    light(r, 40, 45, .8, y0=20, y1=36), shade(r, 0, 20, .3)
-    m.lathe([(0, -.66), (.30, -.60), (.48, -.38), (.50, -.14), (.38, .18), (.17, .54), (0, .90)], r, 12)
-    m.plate([(-.30, .06), (0, .12), (.30, .06), (.26, -.10), (0, -.16), (-.26, -.10)], .08, "#4e0a12", turned(10, 24, 0, at=(.17, -.34, .38)), INK * .6, 2)
-    for x in (-.17, .17):
-        root = turned(10, 24, 0, at=(.17, -.34, .40))((x, .05, .04))
-        m.lathe([(0, -.40), (.05, -.20), (.09, .0), (.07, .04)], "#fbf5e4", 7, INK * .8, turned(at=root))
+    r = sheet.region(96, 80, "#c4161e").blotches(3, 7, "#d62c30", 6)
+    shade(r, 0, 30, .32), light(r, 52, 66, .2)
+    r.oval(60, 49, 3.4, 11, "#ffd9cf", turn=-6).oval(58.5, 66, 2.4, 2.6, "#ffd9cf")
+    m.lathe([(0, -.74), (.24, -.71), (.43, -.60), (.55, -.42), (.58, -.22), (.53, .0), (.41, .22), (.27, .43), (.15, .64), (.06, .82), (0, .94)], r, 16)
     return m
 
 
@@ -357,7 +400,7 @@ def move_speed():
     """Speed."""
     m, sheet = kit()
     shoe(m, sheet, paired(turned(0, 14, -14, at=(-.10, -.14, 0)), scaled(1.12)))
-    wing(m, (.18, .12, .24), .80, 1)
+    wing(m, sheet, (.12, .06, .26), 1.0, 1, 4)
     for y, x, long in ((-.18, .54, .34), (-.36, .46, .46), (-.52, .36, .34)): m.lathe([(.02, 0), (.035, long * .2), (0, long)], WHITE, 5, INK * .7, aim((x, y, 0), (x + 1, y - .06, 0)))
     return m
 
@@ -446,17 +489,24 @@ def shatter_damage():
 
 @icon("perks")
 def soak_duration():
-    """Soaking."""
+    """Soaking: a fat sponge, dripping."""
     m, sheet = kit()
-    lean = turned(8, 0, 16, at=(0, .14, 0))
-    r = sheet.region(112, 64, "#f2c832").blotches(4, 14, "#fbe070", 6)
-    for i in range(26): r.oval((i * 41 + 9) % 112, 6 + (i * 23) % 54, 3 + i % 3, 2.4 + i % 3 * .8, "#a8740e", 1.2)
-    boxy = lambda p: (abs(p[0]) ** 5 + abs(p[1]) ** 5 + abs(p[2]) ** 5) ** -.2 * (1 - .12 * max(0, 1 - abs(p[0]) * 2.4))
-    m.ball((0, .14, 0), (.66, .30, .34), r, 16, 9, turn=(8, 0, 16), lump=boxy)
-    for x, z, low in ((-.46, .22, .30), (-.10, .28, .46), (.24, .26, .34), (.52, .10, .40)):
-        a = lean((x, -.26, z)); drip(m, [(*a, .07), (a[0], a[1] - low * .5, a[2], .05), (a[0], a[1] - low, a[2], .075)], "#46aee8")
-    fling(m, (0, .1), "#46aee8", (-.62, .56, 0, .08), (-.34, .72, 0, .06), (.74, .66, 0, .06))
-    for x, y in ((.02, -.72), (-.36, -.62)): m.lathe([(0, -.07), (.055, -.04), (.06, .01), (0, .13)], "#46aee8", 7, INK * .8, turned(at=(x, y, .2)))
+    r = sheet.region(224, 72, "#f7cf3a").blotches(4, 34, "#ffe273", 5)
+    pores = ((12, 15, 5), (31, 11, 3), (47, 19, 6.5), (68, 12, 4), (84, 20, 5), (22, 31, 3.5), (62, 32, 3.5), (36, 38, 5), (80, 38, 3), (10, 42, 4), (52, 45, 3), (70, 46, 4.5), (24, 47, 2.6), (88, 8, 2.4))
+    for left, wide in ((0, 96), (96, 48), (144, 80)):
+        for x, y, size in pores:
+            if x > wide - 6: continue
+            if left == 144: y = y * 1.35
+            r.oval(left + x, y, size, size * .86, "#a96a08", 1.4).oval(left + x + size * .2, y + size * .25, size * .6, size * .45, "#c98a14")
+    # The scourer underneath.
+    r.fill("#2f9a4c", 0, 55, 144, 72).blotches(9, 30, "#46b862", 3, box=(3, 59, 141, 70)).line([(0, 55), (144, 55)], 2.2, BLACK, smooth=1)
+    squash = lambda p: (p[0] * (1 + .05 * sin(5 * p[1])), p[1] + .05 * sin(3.2 * p[0] + .6), p[2])
+    lean = turned(20, -26, 8, at=(0, .10, 0))
+    cushion(m, (1.42, .72, .86), r, (96, 48, 80), .13, lean, squash)
+    water = "#46aee8"
+    for x, z, low in ((-.52, .40, .22), (-.12, .42, .40), (.34, .42, .26)):
+        a = lean(squash((x, -.30, z))); drip(m, [(*a, .07), (a[0], a[1] - low * .5, a[2] + .01, .055), (a[0], a[1] - low, a[2] + .01, .08)], water)
+    for x, y in ((-.34, -.72), (.30, -.74)): m.lathe([(0, -.09), (.07, -.055), (.075, .01), (0, .16)], water, 7, INK * .8, turned(at=(x, y, .40)))
     return m
 
 
@@ -491,24 +541,39 @@ def asbestos_mitts():
 
 @icon("prizes")
 def bite_back():
-    """Bite Back: wind-up teeth."""
+    """Bite Back: wind-up chompers."""
     m, sheet = kit()
-    red = skin(sheet, "#d02a26", (64, 48), marks=5)
-    edge = [(-.44, -.30), (-.46, .10), (-.32, .36), (0, .46), (.32, .36), (.46, .10), (.44, -.30)]
-    r = sheet.region(100, 116, "#d02a26").creases(5, 6, 9, 2)
-    light(r, 14, 20, .4, y0=100)
+    turn = turned(0, 10, 0, at=(.06, .06, 0))
+    red = sheet.region(96, 48, "#d8282a").blotches(4, 12, "#ec4a44", 4).creases(6, 7, 8, 2)
+    light(red, 52, 58, .5), shade(red, 0, 24, .28)
+    tooth = sheet.region(20, 24, "#fdf8e8")
+    shade(tooth, 14, 20, .16), light(tooth, 3, 7, .8)
+    m.ball(turn((0, -.02, -.06)), (.40, .34, .34), "#5a0d18", 12, 7, 0)  # The dark of the mouth.
+    m.ball(turn((0, -.14, .16)), (.20, .09, .26), "#ee6f86", 9, 6, INK * .6)
     for up in (1, -1):
-        jaw = turned(-24, 0, 0, at=(0, .06, 0), about=(0, 0, -.30)) if up > 0 else turned(6, 0, 0, at=(0, -.08, 0), about=(0, 0, -.30))
-        slab(m, edge, .13, r, 100 / 116, .05, move=paired(jaw, paired(turned(at=(0, .25 * up, 0)), turned(-90, 0, 0))))
+        tip = turned(-17 if up > 0 else 9, 0, 0, about=(0, 0, -.42))
+        jaw = lambda p, tip=tip: turn(tip(p))
+        rows = [(1.0, .20), (1.06, .30), (1.0, .42), (.78, .53), (.42, .59)]
+        gum = lambda k, y: [(sin(a) * .54 * k, up * y, .02 + cos(a) * .52 * k) for a in (2 * pi * i / 18 for i in range(19))]
+        points, st = [], []
+        for t, (k, y) in enumerate([(.80, .20), *rows, (0, .60)]):
+            points += gum(k, y); st += [((i / 18 + .5) % 1.0001, t / 6) for i in range(19)]
+        faces = [(a * 19 + i, a * 19 + i + 1, a * 19 + i + 20) for a in range(6) for i in range(18)] + [(a * 19 + i, a * 19 + i + 20, a * 19 + i + 19) for a in range(6) for i in range(18)]
+        m.part(points, st, faces if up > 0 else [f[::-1] for f in faces], red, move=jaw)
         for i in range(8):
-            x, z, a = arch(.5 + (i - 3.5) / 9.2)
-            m.box(jaw((x * .94, .06 * up, z * .86)), (.125, .19, .10), "#fbf5e4", (-24 if up > 0 else 6, a * 180 / pi, 0), INK * .8)
-        m.lathe([(.36, 0), (.33, .02)], "#7c1420", 10, INK * .3, paired(jaw, turned(at=(0, .11 * up, .02))))
-    m.lathe([(.09, -.50), (.09, .50)], IRON, 8, move=turned(0, 0, 90, at=(0, 0, -.32)))
-    for s in (-1, 1): m.ball((.24 * s, -.50, .12), (.16, .08, .24), GOLD, 8, 5)
-    m.tube([(-.46, -.02, -.32, .035), (-.66, -.02, -.32, .035)], GOLD, 6)
-    for s in (-1, 1): m.tube([(-.74 + .0 * s, -.02 + s * .13 + sin(2 * pi * i / 10) * .10, -.32 + cos(2 * pi * i / 10) * .09, .035) for i in range(10)], GOLD, 5, closed=True)
-    heart(m, .30, (.56, .66, 0), -12)
+            a = (i - 3.5) * .385
+            high = .22 if abs(i - 3.5) < 1 else .19
+            shape = [(-.092, .06), (.092, .06), (.098, -high * .6), (.070, -high), (-.070, -high), (-.098, -high * .6)]
+            m.plate(shape, .09, tooth, lambda p, a=a: jaw(add(turned(0, a * 180 / pi, 0)((p[0], p[1] * up, p[2] - .045 if up > 0 else .045 - p[2])), (sin(a) * .50, up * .235, .02 + cos(a) * .48))), INK * .75)
+    gold = metal(sheet, 48, 24, GOLD, 2)
+    for s in (-1, 1):
+        x, y, z = turn((.25 * s, -.60, .02))
+        m.tube([(x, y + .04, z, .07), (x, y - .10, z, .07)], gold, 7)
+        m.ball((x + .02 * s, y - .16, z + .12), (.18, .10, .29), gold, 10, 6)
+    # The key.
+    m.tube([(-.44, .02, 0, .05), (-.74, .04, 0, .05)], gold, 7)
+    for s in (-1, 1): m.tube([(-.82 + sin(2 * pi * i / 12) * .12, .04 + s * .155 + cos(2 * pi * i / 12) * .135, 0, .05) for i in range(12)], gold, 6, closed=True)
+    m.ball((-.80, .04, 0), .08, gold, 7, 5)
     return m
 
 
@@ -536,23 +601,31 @@ def bottomless_cup():
 
 @icon("prizes")
 def extra_padding():
-    """Extra Padding: a puffy vest."""
+    """Extra Padding: a puffer vest, unzipped at the neck."""
     m, sheet = kit()
-    r = sheet.region(128, 96, "#cc2a28").blotches(3, 14, "#e04440", 5).creases(5, 10, 8, 2)
-    shade(r, 0, 26, .3), light(r, 84, 90, .35)
-    r.fill("#d8dce6", 69, 8, 75, 96)
-    for y in range(8, 96, 5): r.line([(69, y), (75, y)], 1.8, BLACK, smooth=1)
-    r.line([(68, 8), (68, 96)], 1.8, BLACK, smooth=1).line([(76, 8), (76, 96)], 1.8, BLACK, smooth=1)
-    rows = [(.44, .28, -.68)]
-    for i, (w, d) in enumerate(((.55, .37), (.56, .38), (.54, .37), (.52, .35), (.44, .30))):
-        y = -.66 + i * .235
-        rows += [(w, d, y + .05), (w * 1.03, d * 1.05, y + .12), (w, d, y + .185), (w * .88, d * .86, y + .235)]
-    m.lathe(rows + [(.26, .22, .60)], r, 14)
-    m.lathe([(.22, .19, .52), (.31, .27, .58), (.32, .28, .72), (.25, .22, .78), (.18, .15, .70)], skin(sheet, "#a81e20", (48, 24), marks=3), 11)
-    for s in (-1, 1):
-        m.lathe([(.23, 0), (.27, .03), (.27, .10), (.20, .13)], "#a81e20", 10, move=turned(0, 0, -72 * s, at=(.40 * s, .20, 0)))
-        m.lathe([(.19, .12), (.17, .14)], BLACK, 10, line=0, move=turned(0, 0, -72 * s, at=(.40 * s, .20, 0)))
-    m.plate([(0, -.10), (-.10, .0), (-.10, .06), (-.05, .09), (0, .05), (.05, .09), (.10, .06), (.10, 0)], .05, "#f6e7c4", turned(-6, 40, 0, at=(.32, .22, .27)), INK * .7, 2)
+    turn = turned(4, 14, 0, at=(0, -.02, 0))
+    puff = sheet.region(48, 96, "#d42c2a").blotches(3, 16, "#e84a42", 4).blotches(8, 8, "#b01f22", 3).creases(5, 9, 7, 1.8)
+    round_ = lambda a, w, d, y, size: (sin(a * pi / 180) * w, y, cos(a * pi / 180) * d, size)
+    arc = lambda a, b, w, d, y, size, n: [round_(a, w, d, y, size * .8)] + [round_(a + (b - a) * i / n, w, d, y, size) for i in range(1, n)] + [round_(b, w, d, y, size * .8)]
+    lining = "#3a0f1c"
+    m.lathe([(.36, .20, -.62), (.38, .22, -.3), (.36, .20, .1), (.28, .18, .42), (.17, .14, .60)], lining, 14, line=0, move=turn)
+    for i, (w, d) in enumerate(((.47, .27), (.50, .29), (.47, .28))):  # Below the arms, all the way round.
+        m.tube(arc(7, 353, w, d, -.58 + i * .275, .165, 18), puff, 8, move=turn)
+    small = sheet.region(40, 20, "#d42c2a").blotches(3, 5, "#e84a42", 2.5)
+    for s in (-1, 1):  # Beside the arms: a panel in front and one behind, meeting over the shoulder.
+        for z in (.25, -.25):
+            m.tube([(.10 * s, .24, z, .12), (.22 * s, .24, z * .96, .155), (.37 * s, .24, z * .76, .13)], small, 8, 2, move=turn)
+            m.tube([(.17 * s, .48, z * .84, .11), (.27 * s, .485, z * .72, .14), (.42 * s, .48, z * .5, .13)], small, 8, 2, move=turn)
+        m.tube([(.30 * s, .56, .12, .10), (.37 * s, .60, 0, .12), (.30 * s, .56, -.12, .10)], small, 8, 2, move=turn)
+        m.tube([(s * (.50 - .04 * cos(a)), .25 + cos(a) * .25, sin(a) * .19, .036) for a in (2 * pi * i / 14 for i in range(14))], "#8c161c", 6, closed=True, line=INK * .8, move=turn)
+    m.tube([(-.2, .30, -.26, .15), (.2, .30, -.26, .15)], small, 8, move=turn)
+    m.tube(arc(40, 320, .23, .19, .72, .115, 12), small, 8, move=turn)
+    # The zip, done up to the chest.
+    teeth = sheet.region(12, 64, "#dfe3ec")
+    for y in range(2, 64, 6): teeth.line([(0, y), (12, y)], 2, BLACK, smooth=1)
+    m.box(turn((0, -.27, .425)), (.075, .92, .05), teeth, (4, 14, 0), INK * .8)
+    for s in (-1, 1): m.tube([(.03 * s, .18, .40, .026), (.08 * s, .36, .375, .026), (.135 * s, .56, .33, .026), (.15 * s, .80, .27, .024)], "#dfe3ec", 5, line=INK * .7, move=turn)
+    m.box(turn((0, .15, .455)), (.10, .10, .05), GOLD, (4, 14, 0), INK * .7), m.box(turn((0, .04, .47)), (.055, .13, .035), GOLD, (4, 14, 8), INK * .7)
     return m
 
 
@@ -747,11 +820,25 @@ def regulars():
 
 @icon("prizes")
 def second_wind():
-    """Second Wind."""
+    """Second Wind: not staying buried."""
     m, sheet = kit()
-    for s in (-1, 1): wing(m, (.38 * s, -.06, -.06), 1.12, s)
-    heart(m, .82, (0, -.10, 0))
-    m.tube([(sin(2 * pi * i / 16) * .32, .72, cos(2 * pi * i / 16) * .24, .05) for i in range(16)], "#ffd028", 6, closed=True, move=turned(8, 0, 0))
+    stone = [(-.46, -.62), (-.46, .30), (-.40, .52), (-.24, .68), (0, .74), (.24, .68), (.40, .52), (.46, .30), (.46, -.62)]
+    def carve(r, at):
+        r.blotches(4, 16, "#a9b0be", 6).blotches(9, 9, "#6f7686", 5).creases(5, 6, 9, 2)
+        for path in ([(-.27, .20), (-.27, .46), (-.13, .44), (-.13, .34), (-.27, .32), (-.12, .20)], [(0, .20), (0, .46)], [(.12, .20), (.12, .46), (.27, .44), (.26, .33), (.12, .32)]):
+            r.line([at(*p) for p in path], 5, "#2b2838", smooth=1)
+        r.line([at(.46, .10), at(.30, .04), at(.34, -.08), at(.18, -.16)], 3, BLACK, smooth=1)
+    panel(m, sheet, stone, .13, "#8d94a4", carve, turned(0, 14, 7, at=(-.24, .12, -.24)), .04)
+    dirt = sheet.region(72, 40, "#7a4a26").blotches(3, 16, "#98622f", 4).blotches(8, 10, "#55301a", 3).creases(6, 6, 7, 2)
+    m.ball((0, -.64, .02), (.86, .24, .52), dirt, 14, 7, lump=lambda p: 1 + .07 * sin(9 * p[0] + 4 * p[2]))
+    for x, y, z, size in ((.02, -.42, .44, .09), (.70, -.42, .34, .10), (.86, -.24, .2, .055), (.12, -.22, .34, .05), (.24, -.42, .52, .08)): m.ball((x, y, z), (size, size * .8, size), dirt, 6, 4, INK * .8)
+    # A frankfurter arm and its glove, punched up through the dirt.
+    fist = paired(turned(0, 0, -8, at=(.46, -.12, .30)), scaled(1.22))
+    m.tube([(0, -.44, 0, .13), (0, -.20, 0, .13), (0, .04, 0, .12)], skin(sheet, "#d2562e", (48, 48), marks=4), 9, 2, move=fist)
+    m.lathe([(.12, .02), (.17, .04), (.17, .13), (.12, .15)], WHITE, 10, move=fist)
+    m.ball(fist((0, .26, .01)), (.23, .22, .17), WHITE, 10, 7)
+    for i in range(4): m.tube([(-.14, .37 - .085 * i, .10, .052), (-.02, .38 - .085 * i, .16, .056), (.10, .37 - .085 * i, .12, .05)], WHITE, 6, 2, INK * .75, move=fist)
+    m.tube([(.10, .32, .04, .07), (.07, .48, .04, .07), (.05, .64, .03, .062)], WHITE, 7, 2, move=fist)
     return m
 
 
@@ -815,7 +902,7 @@ def towel_off():
     lean = turned(0, 6, 10, at=(0, .20, 0))
     teal = "#2fb4a8"
     r = sheet.region(96, 64, teal).blotches(3, 10, "#54ccc0", 5).creases(4, 8, 9, 2)
-    for x in (16, 32, 72): r.fill("#f2fbf8", x, 0, x + 8, 64).line([(x, 0), (x, 64)], 1.6, BLACK, smooth=1).line([(x + 8, 0), (x + 8, 64)], 1.6, BLACK, smooth=1)
+    for y, tall in ((20, 8), (33, 8), (50, 5)): r.fill("#f2fbf8", 0, y, 96, y + tall).line([(0, y), (96, y)], 1.6, BLACK, smooth=1).line([(0, y + tall), (96, y + tall)], 1.6, BLACK, smooth=1)
     end = sheet.region(64, 24, teal)
     m.lathe([(.22, -.56), (.24, -.55), (.24, .55), (.22, .56)], skin(sheet, teal, (64, 48), marks=5), 11, move=paired(lean, turned(0, 0, 90)))
     for s in (-1, 1):  # The end of the roll.
