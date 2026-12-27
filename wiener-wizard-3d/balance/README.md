@@ -17,6 +17,27 @@ Edit these files in Excel, Numbers, Google Sheets or a text editor. Save as CSV 
 - Numbers on tome and tier cards follow these files. Sentences do not. If critical hits stop dealing double damage, the Bullseye text needs a rewrite too.
 - In a multiplayer game the host's numbers count, so everyone should run the same build.
 
+## See what a change did
+
+```sh
+python3 tools/ww.py balance --quick --out artifacts/balance-before
+# Edit the numbers, then:
+python3 tools/ww.py balance --quick --out artifacts/balance-after --baseline artifacts/balance-before/results.json
+```
+
+This plays the six builds 3, 10 and 20 minutes into a run and measures every spell on its own. It prints a report, starting with whatever misses the targets, and saves it as `report.md`. With `--baseline`, changed results show the old number too. Leave out `--quick` to also measure every tome on every build, which takes a few minutes.
+
+| File | What it sets |
+|---|---|
+| [report_phases.csv](report_phases.csv) | Each stage of the run: its boss, upgrades, items and targets |
+| [report_builds.csv](report_builds.csv) | Spells and tomes of each build, how fast it moves and how close it stands |
+
+At each stage every build has the same number of upgrades. The targets are first guesses, to be corrected by playtests.
+
+**What it cannot tell you.** The wizard is a simple bot. It runs laps, chases what is out of reach and circles the boss. It does not dodge, slide, aim or use the terrain, so real wizards take less damage. Drive-Thru is given a steady 26 m/s, which is generous in a boss fight. The same numbers always give the same report. With other random seeds, results usually move by about 5% and sometimes by 20%.
+
+## Checks
+
 `tests/balance.gd` finds missing, mistyped, duplicate and unused rows. `python3 tools/ww.py check` runs it with everything else. The other checks test how the game works, so they use the fixed numbers in `tests/sample_balance` and tuning never breaks them. Leave that folder alone unless a rule itself changes.
 
 Run `tests/tomes.gd` by itself to see how the tomes compare with the live numbers. It also reports exact values that no longer match, which is fine after a change.

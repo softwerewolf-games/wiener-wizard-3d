@@ -29,6 +29,44 @@ def report(rendered=False):
                            for name in ww.SCENARIOS})
 
 
+class BalanceTests(unittest.TestCase):
+    targets = dict(early=dict(boss_seconds_min="45", boss_seconds_max="75", keep_up_min="1", downs_max="1"))
+
+    def results(self, **changes):
+        good = dict(what="build", phase="early", boss_seconds=60, boss_downs=0, kills=600, arriving=500, taken=90, downs=0)
+        rows = [dict(good, build=name) for name in ("A", "B", "C")]
+        rows[0].update(changes)
+        rows += [dict(what="tome", build=b, tome=t, held=False, boss=boost, crowd=boost)
+                 for b in "ABC" for t, boost in (("Plain", 1.2), ("Dud", 1.0), (dict(A="X", B="Y", C="Y").get(b), 1.3))]
+        rows = [row for row in rows if row.get("tome") not in ("X", "Y")]
+        rows += [dict(what="tome", build=b, tome=t, held=True, boss=1.3 if hit else 1.15, crowd=1.3 if hit else 1.15)
+                 for t, builds in (("X", "A"), ("Y", "B"), ("Z", "C")) for b in "ABC" for hit in [b in builds]]
+        rows += [dict(what="spell", id=n, name=n, kind="Sweep", single=v, crowd=v)
+                 for n, v in (("weak", 10), ("one", 100), ("two", 100), ("three", 100), ("strong", 300), ("none", 0))]
+        return dict(commit="test", dirty=False, rows=rows)
+
+    def test_report_names_what_misses_and_what_changed(self):
+        text, missed = ww.balance_report(self.results(), self.targets)
+        self.assertEqual(missed, ["Dud adds less than 10% to every build",
+                                  "Spells far stronger than most: strong 3.0×",
+                                  "Spells far weaker than most: weak 0.1×"])
+        self.assertIn("No damage of their own: none.", text)
+        for change, words in ((dict(boss_seconds=5), "beats the boss in 5 s"), (dict(boss_seconds=90), "needs 90 s"),
+                              (dict(kills=100), "kills only 20%"), (dict(downs=2), "falls 2.0 times")):
+            with self.subTest(change=change):
+                self.assertTrue(any(words in line for line in ww.balance_report(self.results(**change), self.targets)[1]))
+        changed, _ = ww.balance_report(self.results(kills=700), self.targets, self.results())
+        self.assertIn("700 (was 600)", changed)
+        self.assertNotIn("was", ww.balance_report(self.results(), self.targets, self.results())[0])
+
+    def test_one_tome_must_not_suit_every_build(self):
+        data = self.results()
+        for row in data["rows"]:
+            if row.get("tome") == "Plain":
+                row["boss"] = 9
+        self.assertIn("Plain is the best tome for 3 of 3 builds", ww.balance_report(data, self.targets)[1])
+
+
 class BenchmarkTests(unittest.TestCase):
     def test_engine_leaks_fail_even_with_zero_exit_status(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(ww.subprocess, "run") as run:
