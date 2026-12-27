@@ -24,7 +24,7 @@ Each wizard chooses one of three cards on a level. The first two spell discoveri
 |---|---|
 | Family Size | +8% to attack reach, area radii and jump distance |
 | Chain Reaction | Direct kills splash. Combos can jump 1, 1, 2, 2 or 3 times, starting at 8 m and gaining 1 m per rank after the first |
-| Double Dip | +4% damage on direct hits within two seconds of the last one, doubled when the spell changes |
+| Double Dip | +3% damage for each earlier direct hit on the target, up to five. Starts over after two seconds without a hit. Any wizard's hits count |
 | Quick Service | +7% cast speed |
 | Extra Kick | +8% spell power |
 | Bullseye | +5 percentage points of critical chance, effective cap 100% |

@@ -33,7 +33,7 @@ Taking a new book occupies one of four spots for this run. Another copy raises i
 |---|---|---|
 | **Family Size** | +8% reach per rank, additive | Wider blasts and pours, broader melee, longer jumps, bigger shatters. Separate groups and puddles come within reach. |
 | **Chain Reaction** | A direct kill splashes nearby. A spell combo also jumps to 1, 1, 2, 2, 3 fresh groups by rank. Increase jump range each rank, starting at 8 m, +1 m per rank after the first. | A thrown spark, a running flame or a fan of shards crosses gaps. A combo can start the chain before anyone dies. |
-| **Double Dip** | Direct spell hits within 2 s of the previous direct hit on that target gain +4% per rank. Double that bonus when the spell changes. | One weapon benefits on repeat hits. Alternating a fast attack and a heavy one hits harder. |
+| **Double Dip** | Each direct hit on a target adds +3% per rank to the next one, for up to five hits. The count starts over after 2 s without a hit. | Sustained fire on one tough enemy hits harder and harder. |
 | **Quick Service** | +7% cast speed per rank | More chances to hit while a setup is still active. Respect cooldown floors. |
 | **Extra Kick** | +8% spell power per rank | Stronger hits and power-scaled reactions. |
 | **Bullseye** | +5 percentage points of crit chance per rank | More double-power casts. Respect the effective cap. |
@@ -49,7 +49,7 @@ Use the existing icons and stat plumbing where they match. Keep tome IDs and ran
 | Fryer Grease → Chili Blast | The next flash lights a separate patch of prepared fuel. A line of fire fans out from there. | Larger pours connect lanes. Longer jumps can cross a dry gap. |
 | Hotdog Water → Shock Mustard | A fork strikes a fresh soaked group and charges the pool under it. | Larger pools catch more feet. Arcs can cross to another group. |
 | Snow Cone → Pretzel Bite or another heavy hit | Shards fly to a fresh chilled group and shatter it. | Wider cold catches a back row and a larger shard burst breaks it. |
-| Cleave → Pretzel Bite, no elements | Double Dip rewards alternating hits. A kill still splashes and can clip the next row. | Wider swings and splash cover more bodies. |
+| Cleave → Pretzel Bite, no elements | Double Dip rewards staying on one enemy. A kill still splashes and can clip the next row. | Wider swings and splash cover more bodies. |
 
 Preserve oil, water, cold and their counters. A chain must earn its long jumps through real prepared targets, including a teammate's setup. Favor an eligible fresh cluster over the nearest unprepared enemy. Stop when none remain. A small, distinct launch, flight and impact spaced about 0.15 s apart should let the eye follow the screen-wide payoff. Avoid covering enemy telegraphs or filling the HUD with text. A player should see the route even with damage numbers hidden.
 
@@ -57,7 +57,7 @@ Preserve oil, water, cold and their counters. A chain must earn its long jumps t
 
 For the first pass, use a reduced-power burst at each destination, about 50% of the triggering hit with falloff. Keep the initial cast and real environmental interactions intact. Each combo starts at most one sequence per caster per 0.4 s. Prioritize a natural combo over a generic kill in the same cast. Limit jumps, skip visited targets and regions, and treat additional bursts as ineligible to start another sequence. Respect boss damage and control limits, kill and XP attribution, and friendly safety. Track the **finishing wizard's** tomes. Never copy their stats to the squad.
 
-Implement at shared cast, impact and damage sites in [director](director.gd), [arsenal](arsenal.gd), [ground](ground.gd) and [fusion](fusion.gd). Use the existing spatial queries, delayed fusion patterns and visual events. Apply a radius multiplier once to the actual footprint and matching visual. Keep puddle indexing valid. Cover direct shots, areas, melee, chains, persistent attacks and masters. Give narrow attacks a meaningful reach or hit-width benefit. Audit the 61 spells and six masters for exceptions, including automatic and aimed ownership. Existing `BlastRadius` alone misses many paths. Attribute direct hits correctly for Double Dip, including changes of spell across players. Exclude damage ticks, self-damage and bonus bursts. No new per-frame scans of every spell against every enemy.
+Implement at shared cast, impact and damage sites in [director](director.gd), [arsenal](arsenal.gd), [ground](ground.gd) and [fusion](fusion.gd). Use the existing spatial queries, delayed fusion patterns and visual events. Apply a radius multiplier once to the actual footprint and matching visual. Keep puddle indexing valid. Cover direct shots, areas, melee, chains, persistent attacks and masters. Give narrow attacks a meaningful reach or hit-width benefit. Audit the 61 spells and six masters for exceptions, including automatic and aimed ownership. Existing `BlastRadius` alone misses many paths. Count direct hits from every player for Double Dip. Exclude damage ticks, self-damage and bonus bursts. No new per-frame scans of every spell against every enemy.
 
 ## Deal toward a build
 
