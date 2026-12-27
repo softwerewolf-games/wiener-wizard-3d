@@ -902,11 +902,20 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 	_prize_art(Rect2(inner.position+Vector2(0,44),Vector2(inner.size.x,182)),tint)
 	var kind := "INSTANT"
 	var label:String = data.title
+	# Tomes and spells share a layout: a chip, five bars and what the pick adds.
+	var badge:String = RARITY[rarity].to_upper()
+	var level := 0
+	var old := 0
+	var effect := ""
 	match data.get("kind","stat"):
 		"tome":
 			var book:Array = Tomes.BOOKS[data.code]
 			kind = "NEW TOME" if not data.upgrade else "TOME +%d"%(data.rank-data.old)
 			label = book[0]
+			level = data.rank
+			old = data.old
+			badge = "RANK %d / %d"%[level,Tomes.MAX_RANK]
+			effect = data.effect
 			picture(art("perks/"+book[3]),x,y+136,150)
 		"fusion":
 			kind = "MASTER FUSION"
@@ -914,7 +923,13 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 			for k in 2: picture(spell(pair[k]),x+(k-0.5)*78,y+136,110)
 		"spell":
 			var code:int = data.code
-			kind = "TIER %d"%data.tier if data.get("upgrade",false) else "NEW SPELL"
+			level = data.tier
+			old = level-1
+			badge = "TIER %d / %d"%[level,Build.MAX_TIER]
+			kind = "NEW SPELL"
+			if data.get("upgrade",false):
+				kind = "SPELL +1"
+				effect = Build.tier_gain(code)
 			label = Book.SPELLS[code].title
 			var schools:Array = Book.SPELLS[code].schools
 			for k in schools.size():
@@ -925,15 +940,14 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 	sign_text(kind,Vector2(x,y+28),21,inner.size.x-144)
 	draw_rect(Rect2(inner.position.x,y+230,inner.size.x,3),PLUM)
 	plate(Rect2(x-75,y+214,150,34),PLUM,tint,0)
-	var badge:String = "RANK %d / 5"%data.rank if data.get("kind")=="tome" else RARITY[rarity].to_upper()
 	centered(badge,x,y+231,16,PLUM)
-	if data.get("kind")=="tome":
+	if level:
 		heading(label,x,y+278,28,r.size.x-24)
 		for k in Tomes.MAX_RANK:
 			var bar := Rect2(x-84+34*k,y+301,30,8)
-			draw_rect(bar,teal if k<data.old else (MUSTARD if k<data.rank else edge))
-		centered(data.effect,x,y+337,21,teal,r.size.x-24)
-		_copy(data.description,x,y+392,int(r.size.x-30))
+			draw_rect(bar,teal if k<old else (MUSTARD if k<level else edge))
+		if effect: centered(effect,x,y+337,21,teal,r.size.x-24)
+		_copy(data.description,x,y+392 if effect else y+374,int(r.size.x-30))
 	else:
 		heading(label,x,y+288,29,r.size.x-30)
 		_copy(data.description,x,y+374,int(r.size.x-36))

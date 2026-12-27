@@ -162,6 +162,14 @@ static func components(slot) -> Array:
 static func label(slot) -> String:
 	return B.SPELLS[slot.x].title+"  T"+str(slot.y) if slot.x>=0 else RECIPES[-1-slot.x][0]
 
+const MAX_TIER := 5
+# What one more tier adds, for the upgrade card. The exceptions deal no damage
+# of their own. Backsplash gains nothing before its top tier.
+const TIER_GAINS = {B.FROST_CONTROL:"+10% cast speed",B.GRISTLE_TANK:"+1s duration · +10% cast speed",
+	B.BUSTED_KEG:"Bigger pool · +10% cast speed",B.BACKSPLASH:""}
+static func tier_gain(code:int) -> String:
+	return TIER_GAINS.get(code,"+45% power · +10% cast speed")
+
 func recipes() -> Array:
 	var available := []
 	for i in RECIPES.size():
