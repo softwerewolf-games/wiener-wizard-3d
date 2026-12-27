@@ -15,6 +15,9 @@ const SLIDE_ENTRY := 1.32
 const BODY_RADIUS := 0.44
 const BODY_HEIGHT := 1.95
 const SLIDE_SPEED_LIMIT := 62.0
+const CAMERA_PIVOT := 1.32 # height above the feet the camera swings around
+const CAMERA_REST := Vector3(1.36, 1.58, 7.6) # shoulder, rise and distance at a walk
+const CAMERA_PULL := Vector3(0, 1.3, 3.9) # added at full slide speed
 const BREAKTHROUGH_SPEED := 32.0 # Horizontal m/s needed to push through a crowd.
 const SLIDE_DRAG := 0.85
 const SLIDE_DOWNHILL := 1.75 # share of gravity a slope adds to a slide
@@ -435,8 +438,8 @@ func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 		target = clampf(slope * 0.62, -0.38, 0.22) * smoothstep(9, 31, speed)
 	_slope_pitch = lerpf(_slope_pitch, target, 1.0 - exp(-5 * delta))
 	var view := _view_basis()
-	var pivot := at + Vector3.UP * 1.32
-	var offset := view * Vector3(1.05, 1.22 + 1.3 * _pull, 5.85 + 2.7 * _pull)
+	var pivot := at + Vector3.UP * CAMERA_PIVOT
+	var offset := view * (CAMERA_REST + CAMERA_PULL * _pull)
 	_probe.transform = Transform3D(Basis.IDENTITY, pivot)
 	_probe.motion = offset
 	var hit := get_world_3d().direct_space_state.cast_motion(_probe)
@@ -448,7 +451,7 @@ func _camera_step(delta: float, speed: float, at: Vector3) -> void:
 	camera.fov = lerpf(camera.fov, 68 + kick + 6 * _pull, 1.0 - exp(-9 * delta))
 	# Keep the reticle clear in tight quarters. Use separate thresholds
 	# for entering and leaving the close view to avoid flicker at edges.
-	_costume.visible = _boom > (0.34 if _costume.visible else 0.40)
+	_costume.visible = _boom * offset.length() > (2.05 if _costume.visible else 2.45)
 
 # Clients place remote wizards from snapshots without collision, so
 # is_on_floor() never updates for them. Read the terrain instead.

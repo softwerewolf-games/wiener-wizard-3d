@@ -397,17 +397,32 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
-	# Chest opening reveal animation: skip mid-anim, then dismiss on Take.
+	# Every rarity opens with the park's own chest. The first press skips to the card, the next takes it.
 	choices = []
-	chest_reveal = {"kind":"item","code":1,"rarity":3,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":1}
-	ui.arm_chest_reveal()
-	await _frame("chest",1)
-	ui.choice_lock = 0.0
-	_press(KEY_ENTER)
-	assert(not chest_reveal.is_empty() and ui.chest_anim >= ui.CHEST_SETTLED)
-	await _frame("chest",1)
-	_press(KEY_ENTER)
-	assert(chest_reveal.is_empty())
+	var show = ui.board.show_chest
+	assert(not show.visible and show.stage.render_target_update_mode!=SubViewport.UPDATE_ALWAYS)
+	var length := 0.0
+	var thrown := 0
+	for rarity in 4:
+		chest_reveal = {"kind":"item","code":1,"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		ui.arm_chest_reveal()
+		await _frame("chest",1)
+		assert(show.visible and show.lid.rotation.x==0 and not show.coins.visible and not show.plume.visible)
+		# Better prizes take longer to arrive and throw more out.
+		var pieces:int = show.coins.multimesh.visible_instance_count+show.scraps.multimesh.visible_instance_count
+		assert(ui.board.chest_settled()>length and pieces>thrown)
+		length = ui.board.chest_settled()
+		thrown = pieces
+		ui.choice_lock = 0.0
+		_press(KEY_ENTER)
+		assert(not chest_reveal.is_empty() and ui.chest_anim>=ui.board.chest_settled())
+		await _frame("chest",1)
+		assert(show.lid.rotation.x<-1 and show.scraps.visible and show.plume.visible)
+		_press(KEY_ENTER)
+		assert(chest_reveal.is_empty())
+		await process_frame
+		await process_frame
+	assert(not show.visible and show.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED)
 	await _frame("playing",0)
 	choices = pool
 	await _frame("upgrade",4)

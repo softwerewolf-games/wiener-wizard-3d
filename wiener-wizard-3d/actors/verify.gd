@@ -287,6 +287,8 @@ func _speed_camera(dt:float):
 	var pivot := at+Vector3.UP*1.32
 	for i in 60: player._camera_step(dt,PLAYER.SPEED,at)
 	var near:float = player.camera.global_position.distance_to(pivot)
+	var ray:Vector3 = pivot+player._view_basis()*Vector3(PLAYER.CAMERA_REST.x,PLAYER.CAMERA_REST.y,0)
+	_test((ray-player.camera.global_position).normalized().is_equal_approx(-player.camera.global_basis.z),"aim ray starts on the crosshair line")
 	for i in 10: player._camera_step(dt,PLAYER.DASH_SPEED,at)
 	var dash:float = player.camera.global_position.distance_to(pivot)
 	_test(dash>near and player.speed_lines<0.01,"dash pulls back without speed lines")
@@ -295,7 +297,7 @@ func _speed_camera(dt:float):
 	_test(first_frame>dash and first_frame<dash+0.5 and player.speed_lines<0.2,"camera and streaks ease into a fast slide")
 	for i in 60: player._camera_step(dt,PLAYER.SLIDE_SPEED_LIMIT,at)
 	var far:float = player.camera.global_position.distance_to(pivot)
-	_test(far>near+2 and player.speed_lines>0.99,"top speed reaches full pullback and streaks")
+	_test(far>near*1.45 and player.speed_lines>0.99,"top speed reaches full pullback and streaks")
 	player._camera_step(dt,0,at)
 	_test(player.camera.global_position.distance_to(pivot)>far-0.5 and player.speed_lines>0.8,"braking eases the view back in")
 	for i in 60: player._camera_step(dt,0,at)

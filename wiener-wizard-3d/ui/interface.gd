@@ -27,7 +27,6 @@ var toast := ""
 var lifetime := 0.0
 var choice_lock := 0.0
 var chest_anim := 0.0
-const CHEST_SETTLED := 1.25
 
 func arm_choice_lock():
 	choice_lock = 0.45
@@ -36,6 +35,7 @@ func arm_choice_lock():
 
 func arm_chest_reveal():
 	chest_anim = 0.0
+	board.arm_chest()
 	choice_lock = 0.25
 	pressed = -1
 	if page=="chest": board.layout_overlay()
@@ -81,6 +81,8 @@ func _process(dt):
 	choice_lock = maxf(0,choice_lock-dt)
 	if page=="chest": chest_anim += dt
 	_sync()
+	if page=="chest": board.show_chest.play(chest_anim)
+	elif board.show_chest.visible: board.show_chest.stop()
 	_score(dt)
 	board.t += dt
 	board.queue_redraw()
@@ -284,8 +286,9 @@ func _activate(action: String):
 				game.toast("Enter a Steam code or a LAN address.")
 		"resume": game.resume()
 		"take_chest":
-			if chest_anim < CHEST_SETTLED:
-				chest_anim = CHEST_SETTLED
+			# The first press skips to the card, the next one takes it.
+			if chest_anim < board.chest_settled():
+				chest_anim = board.chest_settled()
 			else:
 				game.dismiss_chest()
 		"reroll":
