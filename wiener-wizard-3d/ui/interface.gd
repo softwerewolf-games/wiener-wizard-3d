@@ -81,6 +81,8 @@ func _score(dt:float):
 	var fighting:bool = section=="playing" and game.combat!=null
 	if fighting: audio.blend(audio.layers(true,game.combat.wave,game.combat.enemy_count,game.combat.boss_name!="",dt),dt)
 	else: audio.blend(audio.layers(false,0,0,false,dt),dt)
+	var hero = game.players.get(game.me) if fighting else null
+	audio.chase(Vector2(hero.velocity.x,hero.velocity.z).length() if hero is Node3D else 0.0,dt)
 
 func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size
