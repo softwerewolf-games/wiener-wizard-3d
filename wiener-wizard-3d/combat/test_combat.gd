@@ -96,6 +96,7 @@ func _run():
 	_test_cold()
 	_test_kraut()
 	_test_cheese()
+	_test_refused_casts()
 	_test_depth()
 	_test_fusion()
 	_test_bosses()
@@ -951,6 +952,38 @@ func _demo(spell:int,tier:int,seconds:float,before:=Callable()) -> Array:
 
 func _loss(crowd:Array) -> float:
 	return crowd.reduce(func(sum,e): return sum+e.full-e.hp,0.0)
+
+# A spell that finds nothing to do tries again on the next tick. It must not
+# draw anything until it goes off, or a moving wizard leaves a trail of it.
+func _test_refused_casts():
+	for spell in Book.SPELLS.size():
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		var p = players[1]
+		p.build.held = [Vector2i(spell,1)]
+		var e = combat._spawn(R.BRUTE,Vector3.FORWARD*20)
+		combat._index_enemies([e])
+		for i in 5:
+			combat.events.clear()
+			combat._cast_step(1,p,1.0/60,{})
+			if combat.automatic[1][0]>0: break
+			_check(combat.events.is_empty(),"refused cast stays invisible "+Book.SPELLS[spell].id)
+	# Flash Freeze waits for company, then goes off once.
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	players[1].build.held = [Vector2i(Book.FROST_CONTROL,1)]
+	var foe = combat._spawn(R.BRUTE,Vector3.FORWARD*20)
+	combat.ground.pour(R.WATER,Vector3.ZERO,1.5,1,20)
+	for i in 30: combat._cast_step(1,players[1],1.0/60,{})
+	_check(combat.automatic[1][0]<=0,"flash freeze stays ready without a victim")
+	_check(_ground(R.ICE).is_empty(),"flash freeze leaves puddles alone until it goes off")
+	foe.pos = Vector3.FORWARD*5
+	combat.events.clear()
+	for i in 30: combat._cast_step(1,players[1],1.0/60,{})
+	_check(combat.events.filter(func(row): return row[0]=="blast").size()==1,"flash freeze bursts once")
+	_check(foe.cold>0 or foe.ice>0,"flash freeze chills its victim")
 
 func _test_depth():
 	for index in Book.SPELLS.size():
