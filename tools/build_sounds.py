@@ -26,7 +26,7 @@ STYLE = ("Chunky, cartoonish arcade video game sound effect. Single isolated one
 CUES = {
     "jump": (0.6, 0.6, "Springy rubbery boing with a squishy sausage squeak, rising in pitch"),
     "dash": (0.7, 0.6, "Fast greasy whoosh with a short hot-pan sizzle trailing off"),
-    # Directions for the "cast" cue. The game uses a mix of sizzle and splat takes.
+    # Directions for the "cast" cue.
     "cast_pop": (0.5, 0.6, "Punchy cork-like pop launching a sausage from a toy cannon, round "
                            "and hollow with a quick puff of air"),
     "cast_sizzle": (0.5, 0.6, "Small fireball igniting and launching, a warm fwoosh with a brief "

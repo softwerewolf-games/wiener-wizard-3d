@@ -40,7 +40,8 @@ func setup(owner_game):
 	# Only the real game restores and saves display settings.
 	display.setup(get_window(),game==get_tree().current_scene and "--bot" not in OS.get_cmdline_user_args())
 	dark = display.config.get_value("display","dark",false)
-	audio.set_levels(_level("effects"),_level("music"))
+	var level:float = display.config.get_value("display","music",1.0)
+	audio.set_music(level if level in Arcade.LEVELS else 1.0)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -57,10 +58,6 @@ func setup(owner_game):
 	get_viewport().size_changed.connect(_resize_board)
 	_resize_board()
 	_sync()
-
-func _level(key:String) -> float:
-	var level:float = display.config.get_value("display",key,1.0)
-	return level if level in Arcade.LEVELS else 1.0
 
 func show_message(message: String):
 	toast = message
@@ -219,11 +216,8 @@ func _activate(action: String):
 		"render": display.cycle_render()
 		"vsync": display.set_vsync(not display.vsync())
 		"music":
-			audio.set_levels(audio.effects,Arcade.next_level(audio.music))
+			audio.set_music(Arcade.next_level(audio.music))
 			display.store("music",audio.music)
-		"effects":
-			audio.set_levels(Arcade.next_level(audio.effects),audio.music)
-			display.store("effects",audio.effects)
 		"enable","minimum":
 			var profile = game.profile
 			profile.disabled = 0
@@ -238,7 +232,7 @@ func _activate(action: String):
 			if section=="lobby": _open("lobby",1)
 			elif page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
-			elif page=="guide": _open("settings" if section=="menu" else section,7 if section=="menu" else 1)
+			elif page=="guide": _open("settings" if section=="menu" else section,6 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
 			else: _open("menu",1)

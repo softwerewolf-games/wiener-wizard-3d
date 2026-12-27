@@ -97,7 +97,6 @@ func _check_icon(id: String, side := 128):
 func _check_audio():
 	var a = ui.audio
 	var A = UI.Arcade
-	assert(a.voices.size()==5 and a.voices.dash.stream.streams_count==2 and a.voices.cast.stream.streams_count==3)
 	# A layer of another length would drift out of time.
 	assert(a.band.stream.stream_count==4)
 	for part in A.LAYERS: assert(part.loop and is_equal_approx(part.get_length(),A.LAYERS[0].get_length()))
@@ -114,13 +113,11 @@ func _check_audio():
 	assert(a.gains==[1.0,1.0,1.0,1.0] and a.band.stream.get_sync_stream_volume(3)==0.0)
 	a.blend(A.CARNIVAL,A.FADE/2)
 	assert(a.gains[0]==1.0 and is_equal_approx(a.gains[3],0.5))
-	a.set_levels(1.0,1.0)
+	a.set_music(1.0)
 	for i in 4: ui._activate("music")
-	assert(a.music==0.0 and a.band.volume_db<=-80.0 and a.effects==1.0 and A.label(a.music)=="Off")
+	assert(a.music==0.0 and a.band.volume_db<=-80.0 and A.label(a.music)=="Off")
 	ui._activate("music")
-	ui._activate("effects")
-	assert(a.music==1.0 and a.effects==0.75)
-	a.set_levels(1.0,1.0)
+	assert(a.music==1.0)
 
 func _check_display():
 	var D = UI.Display
@@ -189,7 +186,7 @@ func _exercise():
 	ui.setup(self)
 	await _frame("menu",7)
 	ui._activate("settings")
-	await _frame("settings",9)
+	await _frame("settings",8)
 	_check_display()
 	_check_audio()
 	ui._activate("roster")
@@ -388,12 +385,8 @@ func _exercise():
 	_mouse(resume_point,true)
 	_mouse(resume_point,false)
 	assert(not paused)
-	for cue in ["jump","dash","pickup","cast","boss","select","no such cue"]:
-		ui.play_sound(cue)
-	print("UI_CHECK ",seen," states, ",ui.audio.voices.size()," sound effects")
+	print("UI_CHECK ",seen," states")
 	await ui.audio.finish_playback()
-	for voice in ui.audio.voices.values():
-		assert(not voice.playing)
 	ui.queue_free()
 	await process_frame
 	await process_frame
