@@ -78,6 +78,9 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 	if spell==B.SKEWER and top: e.push *= 3
 	if spell==B.CLEAVE: e.push *= 3
 
+func _within(d,e,at:Vector3,radius:float) -> bool:
+	return e.hp>0 and d._center(e).distance_to(at)<=radius+R.SIZE[e.type]*0.5
+
 func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) -> int:
 	if B.SPELLS[spell].schools[0]=="Flame": d.ground.burn_area(at,radius,power)
 	if B.SPELLS[spell].schools[0]=="Frost": d.ground.chill_area(at,radius)
@@ -87,7 +90,7 @@ func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) ->
 	d._vfx("blast",at,B.SPELLS[spell].style,radius,Vector3.ZERO,spell)
 	var hits := 0
 	for e in d.enemies.values():
-		if e.hp<=0 or d._center(e).distance_to(at)>radius+R.SIZE[e.type]*0.5: continue
+		if not _within(d,e,at,radius): continue
 		_hit(d,id,spell,e,at,power,base)
 		hits += 1
 	return hits
@@ -154,7 +157,9 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 		"Aura": _area(d,id,spell,origin,4.6,power,8)
 		"Control","Strike":
 			if spell==B.FROST_CONTROL:
-				if _area(d,id,spell,origin,8,power,0)==0: return false
+				# Look before casting. A refused cast is tried again every tick.
+				if not d.enemies.values().any(func(e): return _within(d,e,origin,8)): return false
+				_area(d,id,spell,origin,8,power,0)
 				if top: d.ground.pour(R.ICE,p.position,5.0,power,5.0)
 				return true
 			if not target and point==null: return false
