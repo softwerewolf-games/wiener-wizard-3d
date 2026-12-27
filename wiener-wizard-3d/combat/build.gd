@@ -53,7 +53,26 @@ var wave := 1
 var percent := 100
 var history := {}
 var loot := []
+var chests_opened := 0
 var rng := RandomNumberGenerator.new()
+
+static func item_rarity(code:int) -> int:
+	if code < 0 or code >= ITEMS.size(): return 0
+	var cost:int = ITEMS[code][2]
+	if cost >= 15: return 3
+	if cost >= 12: return 2
+	if cost >= 10: return 1
+	return 0
+
+static func item_info(code:int) -> Dictionary:
+	var item = ITEMS[code]
+	return {
+		"kind": "item",
+		"code": code,
+		"rarity": item_rarity(code),
+		"title": item[0],
+		"description": item[1],
+	}
 
 static func wage(w:int) -> int:
 	return floori((25+11*w)*100.0/floori(mini(140,35+12*w)*0.5))

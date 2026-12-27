@@ -125,7 +125,7 @@ func tick(dt:float, commands:Dictionary):
 	indexed = true
 	for id in game.players:
 		var p = game.players[id]
-		if p.hp > 0: _cast_step(id,p,dt,commands.get(id,{}))
+		if p.hp > 0 and not _is_busy(id): _cast_step(id,p,dt,commands.get(id,{}))
 	for s in shots.values(): _fly(s,dt)
 	for f in fields.values(): _field_step(f,dt)
 	fusion.flow(dt)
@@ -231,12 +231,15 @@ func _clearance(id:int) -> float:
 func _flat(p:Vector3) -> Vector3:
 	return Vector3(p.x,0,p.z)
 
+func _is_busy(id:int) -> bool:
+	return game.has_method("is_busy") and game.is_busy(id)
+
 func _nearest(pos:Vector3) -> int:
 	var best := INF
 	var target := -1
 	for id in game.players:
 		var p = game.players[id]
-		if p.hp<=0: continue
+		if p.hp<=0 or _is_busy(id): continue
 		var dist = p.position.distance_squared_to(pos)
 		if dist < best:
 			target = id
@@ -244,7 +247,10 @@ func _nearest(pos:Vector3) -> int:
 	return target
 
 func _spawn_point(index:int, distance:float) -> Vector3:
-	var roster = game.players.keys()
+	var roster := []
+	for id in game.players:
+		if game.players[id].hp > 0 and not _is_busy(id): roster.append(id)
+	if roster.is_empty(): roster = game.players.keys()
 	var center = _flat(game.players[roster[index%roster.size()]].position)
 	var angle = index*2.399963 + rng.randf_range(-0.2,0.2)
 	var pos = center + Vector3.FORWARD.rotated(Vector3.UP,angle)*distance
@@ -546,6 +552,18 @@ func _steer(e,dt:float):
 			e.flash = 0.1
 			_drain(e,e.volt*e.amp*(Rules.SOAKED if e.wet>0 else 1.0),Book.SPELLS[Rules.SHOCK].id,"Chain")
 	if e.hp<=0: return
+	# Gently clear space around wizards who are busy opening a chest or picking a shrine boon.
+	var busy_map = game.get("busy")
+	if busy_map is Dictionary and not busy_map.is_empty():
+		for bid in busy_map:
+			var bp = game.players.get(bid)
+			if not bp: continue
+			var away := _flat(e.pos - bp.position)
+			var d := away.length()
+			if d < 5.0:
+				var dir := away / d if d > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, e.id * 1.618)
+				e.pos = (e.pos + dir * (6.5 * dt)).limit_length(Grounds.MOB_LIMIT)
+				e.pos.y = _height(e.pos)
 	var id = _nearest(e.pos)
 	if id<0: return
 	var p = game.players[id]

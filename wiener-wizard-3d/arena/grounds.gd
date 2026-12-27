@@ -413,7 +413,7 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	for i in int(baked/4.0):
 		var at := line.sample_baked(i*4.0)
 		under.append(Vector2(at.x,at.z))
-	_scatter_ground_stations(STATION_CHEST, 6, 50.0, 212.0, rng, 8, under)
+	_scatter_ground_stations(STATION_CHEST, 16, 50.0, 212.0, rng, 8, under)
 	_scatter_ground_stations(STATION_SHRINE, 4, 48.0, 200.0, rng, 6, under)
 	_scatter_ground_stations(STATION_RUSH_BELL, 2, 46.0, 175.0, rng, 3, under)
 	# Ghost Peppers and Double Orders: take on more danger for more loot.
@@ -588,9 +588,9 @@ func validate() -> Dictionary:
 		issues.append("expected 1 boss bell")
 	if counts.get(STATION_RELIC, 0) != 3:
 		issues.append("expected 3 relic chests")
-	if stations.size() > 62: # prizes.gd keeps one bit for each.
+	if stations.size() > 128:
 		issues.append("too many stations: %d" % stations.size())
-	if counts.get(STATION_CHEST, 0) < 10:
+	if counts.get(STATION_CHEST, 0) < 16:
 		issues.append("too few prize chests: %d" % counts.get(STATION_CHEST, 0))
 	if counts.get(STATION_SHRINE, 0) < 7:
 		issues.append("too few shrines: %d" % counts.get(STATION_SHRINE, 0))

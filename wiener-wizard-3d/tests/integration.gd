@@ -19,7 +19,7 @@ func _warm_shaders(game):
 
 func _ride_stages(game,bell_idx:int):
 	var p = game.players[1]
-	var kit := [p.build.held.duplicate(),p.build.loot.size(),game.prizes.chests_opened,game.prizes.collected]
+	var kit := [p.build.held.duplicate(),p.build.loot.size(),p.build.chests_opened,game.prizes.collected]
 	for stage in [2,3]:
 		game.map_seed = 4711 # Real runs deal a fresh layout. The bot seed does not.
 		var layout:int = game.park.current_seed
@@ -28,11 +28,13 @@ func _ride_stages(game,bell_idx:int):
 		check(game.prizes.interact_station(1,bell_idx) and not game.prizes.interact_station(1,bell_idx),"gate leaves once")
 		for i in 4: game.prizes.step(1.0, {})
 		check(game.combat.stage==stage and game.park.current_seed!=layout and game.prizes.nodes.size()==game.park.grounds.stations.size(),"stage %d rebuilds the park"%stage)
-		check(game.prizes.used_mask==0 and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
+		check(not game.prizes.any_used() and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
 		check(p.hp>0 and p.position.length()<8 and p.velocity==Vector3.ZERO,"the squad lands on the plaza on its feet")
-		check(p.build.held==kit[0] and game.prizes.chests_opened==kit[2] and game.prizes.collected==kit[3],"builds, powers and prices carry over")
+		check(p.build.held==kit[0] and p.build.chests_opened==kit[2] and game.prizes.collected==kit[3],"builds, powers and prices carry over")
 		game.pending_levels = 0
-		game.pending_boons.clear()
+		game.queued_boons.clear()
+		game.busy.clear()
+		game.chest_reveal = {}
 		game.offers.clear()
 		game.choices = []
 		game.level_pause = false
@@ -41,10 +43,11 @@ func _ride_stages(game,bell_idx:int):
 		bell_idx = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_BOSS_BELL)
 		if stage==2:
 			var gold:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_RELIC)
-			game.squad_tickets = 5000
+			p.build.tickets = 5000
 			var before:int = p.build.loot.size()
 			check(game.prizes.interact_station(1,gold) and p.build.loot.size()==before+1,"gold chests give rare items once the power is owned")
-			kit[2] = game.prizes.chests_opened
+			game.dismiss_chest()
+			kit[2] = p.build.chests_opened
 		check(game.prizes.interact_station(1,bell_idx),"stage %d bell"%stage)
 		game.prizes.step(3.1, {})
 		check(game.combat.finals_alive(),"stage %d bosses arrive"%stage)
@@ -58,10 +61,10 @@ func _level_offers(game):
 	var saved := [kit.held.duplicate(),kit.stats.duplicate(),p.power,p.haste,p.speed_mult,p.max_hp,p.hp]
 	game._begin_level_up()
 	var first:Array = game.choices.duplicate()
-	game.squad_tickets = 4
+	p.build.tickets = 4
 	game.trade("reroll")
-	check(game.choices==first and game.squad_tickets==4 and game.rerolls_left()==5,"reroll refused without enough tickets")
-	game.squad_tickets = 100
+	check(game.choices==first and p.build.tickets==4 and game.rerolls_left()==5,"reroll refused without enough tickets")
+	p.build.tickets = 100
 	game.level_timer = 1.0
 	var spent := []
 	for i in 5:
@@ -69,12 +72,12 @@ func _level_offers(game):
 		spent.append(game.reroll_price())
 		game.trade("reroll")
 		check(not game.choices.any(func(card): return before.any(func(old): return old.title==card.title)),"reroll %d deals new cards"%(i+1))
-	check(spent==[5,10,15,20,25] and game.squad_tickets==25,"each reroll costs 5 more tickets")
+	check(spent==[5,10,15,20,25] and p.build.tickets==25,"each reroll costs 5 more tickets")
 	check(game.level_timer>=8.0,"reroll leaves time to read")
 	first = game.choices.duplicate()
-	game.squad_tickets = 100
+	p.build.tickets = 100
 	game.trade("reroll")
-	check(game.choices==first and game.squad_tickets==100 and game.rerolls_left()==0,"five rerolls a run")
+	check(game.choices==first and p.build.tickets==100 and game.rerolls_left()==0,"five rerolls a run")
 	game.choose(0)
 	game._begin_level_up()
 	check(game.rerolls_left()==0,"reroll limit carries across level-ups")
@@ -99,7 +102,7 @@ func _level_offers(game):
 	p.speed_mult = saved[4]
 	p.max_hp = saved[5]
 	p.hp = saved[6]
-	game.squad_tickets = 12
+	p.build.tickets = 12
 	game.resume_countdown = 0.0
 	game.invulnerable.clear()
 
@@ -170,7 +173,7 @@ func _check_run():
 	# Verify momentum preservation during level-up pause & team pause + 3s countdown.
 	p.velocity = Vector3(18.0, 9.5, -12.0)
 	game.award(12)
-	check(game.level_pause and game.choices.size()==3 and game.squad_tickets>=12,"immediate 1-of-3 co-op level-up pause")
+	check(game.level_pause and game.choices.size()==3 and p.build.tickets>=12,"immediate 1-of-3 co-op level-up pause")
 	await physics_frame
 	await physics_frame
 	check(p.velocity.distance_to(Vector3(18.0, 9.5, -12.0)) < 0.01,"momentum preserved while level-up menu is open")
@@ -226,22 +229,27 @@ func _check_run():
 	game.prizes.bell_discovered = false
 	game.prizes.apply_state(snapshot[4])
 	check(game.prizes.bell_discovered,"full snapshot restores squad bell discovery")
-	# 1. Relic chests (3 hilltop powers shared, each bought at the common chest price).
-	game.squad_tickets = 11
+	# 1. Relic chests (3 hilltop powers shared, bought from opener's personal tickets/price).
+	p.build.tickets = 11
+	mate.build.tickets = 20
 	p.position = game.prizes.boxes[0].position
 	for _t in 60: game.prizes.step(1.0/60.0, {})
-	check(game.prizes.collected==0 and game.squad_tickets==11,"gold chest stays shut without enough tickets")
-	check(not game.prizes.nearby_prompt(p.position).affordable,"gold chest shows its price")
-	game.squad_tickets = 57
+	check(game.prizes.collected==0 and p.build.tickets==11,"gold chest stays shut without enough personal tickets")
+	check(not game.prizes.nearby_prompt(p.position, 1).affordable,"gold chest shows opener's price")
+	p.build.tickets = 57
 	for _t in 45: game.prizes.step(1.0/60.0, {})
-	check(game.prizes.collected==1 and game.squad_tickets==45,"standing on an affordable gold chest buys it")
+	check(game.prizes.collected==1 and p.build.tickets==45 and not game.chest_reveal.is_empty(),"standing on an affordable gold chest buys it and opens reveal")
+	game.dismiss_chest()
+	check(game.chest_reveal.is_empty() and not game.is_busy(1),"dismissing chest reveal clears busy state")
 	for box in game.prizes.boxes.slice(0,3):
 		p.position = box.position
 		game.prizes.step(1.0/60.0, {1:{"interact":true}})
-	check(game.squad_tickets==0 and game.prizes.chest_cost()==41,"each gold chest costs half as much again as the last")
+		if not game.chest_reveal.is_empty(): game.dismiss_chest()
+	check(p.build.tickets==0 and game.prizes.chest_cost(1)==41 and game.prizes.chest_cost(23)==12,"chest prices scale independently per player")
 	check(game.prizes.boxes.size()==3 and game.prizes.collected == 7 and game.combat.twin and p.triple_jump and mate.triple_jump,"three relic chest powers shared")
-	# 2. Shared Prize Chest (costs shared Tickets, gives EVERYONE an item).
-	game.squad_tickets = 100
+	# 2. Individual Prize Chest (costs opener's Tickets, gives ONLY opener an item + reveal, de-targets opener in co-op).
+	p.build.tickets = 100
+	mate.build.tickets = 100
 	var st_list:Array = game.park.grounds.stations
 	var chest_idx := -1
 	var shrine_idx := -1
@@ -259,25 +267,27 @@ func _check_run():
 	var before_p_loot:int = p.build.loot.size()
 	var before_m_loot:int = mate.build.loot.size()
 	check(game.prizes.interact_station(1, chest_idx),"prize chest opened")
-	check(game.squad_tickets==59 and game.prizes.chest_cost()==61,"prize and gold chests share one rising price")
-	check(not game.prizes.interact_station(1, chest_idx) and game.squad_tickets==59,"opened chest cannot be bought twice")
-	check(p.build.loot.size()==before_p_loot+1 and mate.build.loot.size()==before_m_loot+1,"shared prize chest gives everyone an item")
-	# 3. High-Striker Shrine (free charge for squad buff).
+	check(p.build.tickets==59 and mate.build.tickets==100 and game.prizes.chest_cost(1)==61 and game.prizes.chest_cost(23)==12,"prize chest charges only opener and scales their price")
+	check(not game.prizes.interact_station(1, chest_idx) and p.build.tickets==59,"opened chest cannot be bought twice")
+	check(p.build.loot.size()==before_p_loot+1 and mate.build.loot.size()==before_m_loot,"individual prize chest gives item only to opener")
+	# While player 1 is viewing the chest reveal, enemies de-target them and target mate instead.
+	check(game.is_busy(1) and not game.is_frozen(),"opening chest in co-op sets busy without freezing teammates")
+	p.position = Vector3(10, game.park.ground_height(Vector3(10,0,10)), 10)
+	mate.position = Vector3(30, game.park.ground_height(Vector3(30,0,10)), 10)
+	check(game.combat._nearest(p.position) == 23,"enemies de-target busy wizard and switch to active teammate")
+	game.invulnerable.clear()
+	check(not game.hurt(1, 20),"busy wizard cannot take damage while opening chest")
+	game.dismiss_chest()
+	check(not game.is_busy(1) and game.combat._nearest(p.position) == 1,"enemies re-target wizard once chest reveal closes")
+	# 3. High-Striker Shrine (boon goes immediately to whoever charged it, not bystanders).
 	p.position = st_list[shrine_idx].pos
-	mate.position = st_list[shrine_idx].pos
+	mate.position = st_list[shrine_idx].pos + Vector3(25, 0, 0)
 	for _t in 130:
 		game.prizes.step(1.0/60.0, {})
-	check(game.prizes.is_used(shrine_idx) and not game.level_pause and game.pending_boons==[true],"a co-op boon waits for the next level-up")
-	var squad:Array = game.order
-	game.order = [1] # The stand-in has no connection to send cards to.
-	game.pending_levels = 1
-	game._next_offer()
-	check(game.offer_kind=="level","level comes first")
-	for id in game.order: game._act(id,"pick",0,game.revisions[id])
-	check(game.offer_kind=="golden" and game.level_pause and game.choices.size()==3 and game.choices.all(func(card): return card.kind=="stat" and card.rarity==2),"golden boon offers three premium stats")
-	for id in game.order: game._act(id,"pick",0,game.revisions[id])
-	check(not game.level_pause and game.pending_boons.is_empty(),"boon taken")
-	game.order = squad
+	check(game.prizes.is_used(shrine_idx) and not game.level_pause and game.is_busy(1) and not game.is_busy(23),"shrine boon goes immediately to whoever charged it")
+	check(game.offer_kind=="golden" and game.choices.size()==3 and game.choices.all(func(card): return card.kind=="stat" and card.rarity==2),"golden boon offers three premium stats")
+	game._act(1,"pick",0,game.revisions[1])
+	check(not game.is_busy(1) and game.choices.is_empty(),"personal shrine boon taken")
 	game.resume_countdown = 0.0
 	game.invulnerable.clear()
 	# 4. Rush Bell (spawns elites + grants rare shared items).
@@ -287,7 +297,7 @@ func _check_run():
 	var unpaid:int = p.build.loot.size()
 	for _t in 10: game.prizes.step(1.0/60.0, {})
 	check(game.prizes.trials[rush_idx]==[11,11] and p.build.loot.size()==unpaid,"no prize before the horde falls")
-	check("11 Hungries left" in game.prizes.nearby_prompt(Vector3.UP*500).text,"horde progress on the HUD")
+	check("11 Hungries left" in game.prizes.nearby_prompt(Vector3.UP*500, 1).text,"horde progress on the HUD")
 	for foe in game.combat.enemies.values():
 		if foe.get("trial",-1)==rush_idx: game.combat._die(foe)
 	for _t in 10: game.prizes.step(1.0/60.0, {})
@@ -296,13 +306,14 @@ func _check_run():
 	var pepper_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_PEPPER)
 	var order_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_ORDER)
 	check(game.prizes.interact_station(1,pepper_idx) and game.combat.spice==1,"ghost pepper raises the heat")
-	game.squad_tickets = 100
-	game.ticket_change = 0.0
+	p.build.tickets = 100
+	mate.build.tickets = 50
+	game.ticket_change.clear()
 	game.level_pause = true # Hold the level-up screen.
 	for _t in 10: game.award(1)
 	game.level_pause = false
 	game.pending_levels = 0
-	check(game.squad_tickets==111,"ten pickups pay eleven tickets with one pepper")
+	check(p.build.tickets==111 and mate.build.tickets==61,"ten pickups pay eleven tickets to each player with one pepper")
 	check(game.prizes.interact_station(1,order_idx) and game.prizes.orders==1,"double order placed")
 	# 5. Sizzle Press (bumps spell tier).
 	mate.build.held = [Vector2i(game.Book.STONE_SHOT, 1)]
@@ -312,9 +323,9 @@ func _check_run():
 	game.elapsed = game.combat.BILL_TIMES[0] + 1.0
 	game.combat._direct()
 	check(game.combat.boss_id >= 0 and game.combat.boss_name == "Bill the Grillmaster","Bill crashes fairground at 3:00")
-	var tickets_before_bill:int = game.squad_tickets
+	var tickets_before_bill:int = p.build.tickets
 	game.combat._die(game.combat.enemies[game.combat.boss_id])
-	check(game.squad_tickets >= tickets_before_bill + 15,"defeating Bill rewards squad")
+	check(p.build.tickets >= tickets_before_bill + 15,"defeating Bill rewards each player")
 	# 6. Last Call Bell (open summon for The Cook anytime, with fixed high HP floor).
 	game.elapsed = 30.0
 	check(game.prizes.interact_station(1, bell_idx),"last call bell rung early")
@@ -365,7 +376,7 @@ func _check_run():
 	await physics_frame
 	check(not game.prizes.bell_discovered,"new run hides the bell")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
-	check(game.combat.stage==1 and game.combat.spice==0 and game.prizes.chests_opened==0,"new run starts at stage one")
+	check(game.combat.stage==1 and game.combat.spice==0 and game.players[1].build.chests_opened==0,"new run starts at stage one")
 	_crowd_contact(game)
 	game.leave()
 	_surrounded(game,false)
