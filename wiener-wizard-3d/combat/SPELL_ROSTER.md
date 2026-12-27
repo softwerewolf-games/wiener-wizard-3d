@@ -32,9 +32,9 @@ Each wizard chooses one of three cards on a level. The first two spell discoveri
 | Thick Bun | +12 max HP, restoring that amount while alive. Every point of max health above the hero's starting health, from any source, adds 0.5% spell power |
 | Extra Staff | 1, 1, 2, 2 or 3 more allies and devices for each ally spell. They share the wizard's cast speed and attack 15% faster per rank |
 | Loyalty Card | Direct hits punch a card. After 8, 6, 5, 4 or 3 punches, another equipped spell is cast where the hit landed |
-| Leftovers | +20% damage from your burn, poison and shock. A dying body passes your burn and poison to the 3, 4, 5, 6 or 7 nearest bodies within 5 m, at 70% strength plus 5 points per rank after the first. Kills by your statuses can set off Chain Reaction's splash |
+| Leftovers | +15% damage from your burn, poison and shock. A dying body passes your burn and poison to the 2, 3, 3, 4 or 5 nearest bodies within 5 m, at 60% strength plus 5 points per rank after the first. Kills by your statuses can set off Chain Reaction's splash |
 | The Works | +6% damage for each different status on the target: burn, poison, soak, oil, gum, shock and chill. Chilled and frozen count once |
-| Gravy Boat | Healing fills the boat, even at full health. Every 30, 25, 21, 18 or 15 HP healed sets off a blast around the wizard with a 6 m radius, for 30% of max health plus 4 points per rank after the first |
+| Gravy Boat | Healing fills the boat, even at full health. Every 22, 18, 15, 12 or 10 HP healed sets off a blast around the wizard with a 6 m radius, for 40% of max health plus 6 points per rank after the first |
 
 The first hand offers a tome that suits the starter, and two spells that suit the same one bring it within two hands. [Six builds](BUILD_ARCHETYPES.md) explains what each tome is for. Free casts add no punches. Auras and allies punch less than shots, and beams least. Leftovers needs a spell that burns or poisons, and The Works needs spells with two different statuses. Gravy Boat needs Meat Sweats, Blood Cleave, Blood Burst or Blood Price.
 

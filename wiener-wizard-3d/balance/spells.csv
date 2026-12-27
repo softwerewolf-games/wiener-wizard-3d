@@ -1,26 +1,26 @@
 id,name,damage,tier_5_damage,cooldown,reach,duration,duration_per_tier,tier_5_duration,notes
-firebolt,Chili Blast,24,,0.52,2.55,,,,
+firebolt,Chili Blast,21,,0.52,2.55,,,,
 oil_flask,Fryer Grease,7,,0.52,3.8,,,,
 brine_bolt,Hotdog Water,12,,0.52,4.25,,,,
 arc_lightning,Shock Mustard,18,,0.52,8,,,,Reach is each jump. Later jumps weaken by chain_falloff in rules.csv
 snowball,Snow Cone,14,,0.52,3.15,,,,
 acid_spray,Expired Kraut,6,,0.52,3.9,,,,Each shot
 cleave,Cleave,29,,0.667,5.5,,,,
-flame_sweep,Flame Cleave,29,,0.733,5.5,,,,
-frost_sweep,Chill Cleave,29,,0.733,5.5,,,,
-gristle_sweep,Blood Cleave,29,,0.767,5.5,,,,
+flame_sweep,Flame Cleave,24,,0.733,5.5,,,,
+frost_sweep,Chill Cleave,16,,0.733,5.5,,,,
+gristle_sweep,Blood Cleave,32,,0.767,5.5,,,,
 skewer,Shish Kebab,29,,0.867,8,,,,
 sticky_thrust,Taffy Pull,29,,1,8,,,,
 stone_shot,Pretzel Bite,28,40,0.567,,,,,Tier 5: damage of the blast that replaces the hit
-kinetic_pierce,Pretzel Pierce,17,,1.167,,,,,
-storm_pierce,Shock Spear,17,8,1.2,,,,,Tier 5: jumps to shocked enemies nearby
-frost_pierce,Icicle,17,,1.233,,,,,
+kinetic_pierce,Pretzel Pierce,30,,1.167,,,,,
+storm_pierce,Shock Spear,24,8,1.2,,,,,Tier 5: jumps to shocked enemies nearby
+frost_pierce,Icicle,30,,1.233,,,,,
 flame_beam,Chili Beam,10,,4,24,0.85,,,Each hit. One every 0.12 s
 storm_beam,Shock Beam,10,,4,24,0.85,,,Each hit. One every 0.12 s
 ricochet,Pinball Pretzel,17,,1.067,9,,,,Reach is each bounce
 tide_bounce,Brine Ball,17,,1.167,9,,,,Reach is each bounce
 sticky_bounce,Gum Ball,17,,1.133,9,,,,Reach is each bounce
-discus,Croissant,17,,1.833,,,,,
+discus,Croissant,34,,1.833,,,,,
 flame_volley,Extra Chili,17,,1.333,,,,,Each shot
 flame_bomb,Chili Bomb,36,20,1.833,5,,,,Tier 5: each of three extra blasts
 frost_bomb,Ice Bomb,36,,1.933,5,,,,
@@ -32,8 +32,8 @@ kinetic_trap,Snap Trap,32,,1.5,4,12,,,
 flame_trap,Chili Trap,32,,1.6,4,12,,,
 sticky_trap,Sticky Trap,32,,1.6,4,12,,,
 sentry,Condiment Cart,17,,5,22,8,2,30,Reach is how far it shoots
-flame_deployable,Chili Pot,13,17,5,4,8,2,30,Each pulse. Tier 5: shots it throws at far enemies
-frost_deployable,Ice Box,13,,5,4,8,2,30,Each pulse
+flame_deployable,Chili Pot,9,17,5,4,8,2,30,Each pulse. Tier 5: shots it throws at far enemies
+frost_deployable,Ice Box,9,,5,4,8,2,30,Each pulse
 kinetic_strike,Tenderizer,42,,2,5,,,,
 storm_strike,Shock Strike,42,18,2.067,5,,,,Tier 5: hits every soaked enemy
 frost_strike,Ice Strike,42,,2.067,5,,,,
@@ -48,15 +48,15 @@ roller,Roller Grill,17,,0.567,,,,,Damage grows with your speed
 fryer,The Vat,8,,0.4,4.6,,,,
 frost_aura,The Walk-In,8,11,0.4,4.6,,,,Tier 5: added against chilled enemies and doubled against frozen ones
 rot_aura,The Stink,8,,0.4,4.6,,,,
-gristle_aura,Meat Sweats,8,,0.5,4.6,,,,
+gristle_aura,Meat Sweats,18,,0.5,4.6,,,,
 onion_ring,Onion Rings,13,,5.5,1.5,7,,,Each hit. One every 0.12 s
 gristle_tank,Beefcake,,,7,7,7,1,,Pulls enemies in. Deals no damage
 necromancy,Blood Sausage,13,,2.833,2.3,7,1,,Limited by how many you can have at once
-storm_ranged,Shock Familiar,17,,6,22,7,1,,Reach is how far it shoots
-flame_ranged,Fire Familiar,17,,6,22,7,1,,Reach is how far it shoots
-frost_ranged,Chill Familiar,17,,6,22,7,1,,Reach is how far it shoots
-rot_ranged,Rot Familiar,17,,6,22,7,1,,Reach is how far it shoots
-gristle_on_hit,Blood Burst,17,,1.033,,,,,The hit. Shards deal shard_power of this
-blood_price,Blood Price,36,,1.5,2.5,,,,
+storm_ranged,Shock Familiar,20,,6,22,7,1,,Reach is how far it shoots
+flame_ranged,Fire Familiar,20,,6,22,7,1,,Reach is how far it shoots
+frost_ranged,Chill Familiar,26,,6,22,7,1,,Reach is how far it shoots
+rot_ranged,Rot Familiar,20,,6,22,7,1,,Reach is how far it shoots
+gristle_on_hit,Blood Burst,30,,1.033,,,,,The hit. Shards deal shard_power of this
+blood_price,Blood Price,44,,1.5,2.5,,,,
 kill_streak,Hot Streak,18,,0.633,2.5,,,,Damage grows with your kills
 ferment,Ferment,18,,0.5,2.5,,,,Damage grows with waiting time. Never fires sooner than 2 s apart whatever the cooldown
