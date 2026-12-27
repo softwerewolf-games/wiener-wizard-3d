@@ -524,10 +524,28 @@ func _speed_lines(strength:float):
 		color.a = strength*smoothstep(0,0.22,phase)
 		draw_primitive([tail,head+width,head+edge*0.06,head-width],[Color(color,0),color,color,color],[])
 
+# Text this tall in metres shrinks with distance just like the enemy under it.
+const NUMBER_SIZE := 0.46
+const NUMBER_POINT := 28.0
+const NUMBER_MAX_ZOOM := 1.5 # keeps a hit beside the lens from filling the screen
+# One mipmapped glyph size, scaled per number, keeps a crowd of hits in two batches.
+const NUMBER_RASTER := 48
+var number_font := _number_font()
+
+static func _number_font() -> FontFile:
+	var font:FontFile = BOLD.duplicate()
+	font.generate_mipmaps = true
+	return font
+
+static func number_zoom(cam:Camera3D,pos:Vector3,height:float) -> float:
+	var depth := maxf(-cam.to_local(pos).z,cam.near)
+	var metre := height*0.5/(depth*tan(deg_to_rad(cam.fov)*0.5))
+	return minf(metre*NUMBER_SIZE/NUMBER_POINT,NUMBER_MAX_ZOOM)
+
 func _damage_numbers(cam:Camera3D,parade):
 	if parade.numbers.is_empty(): return
 	var occupied:Array[Rect2] = []
-	var batches := {}
+	var shown := []
 	# Give fresh hits the spot nearest the enemy. Lift older ones out of the way.
 	for i in range(parade.numbers.size()-1,-1,-1):
 		var hit = parade.numbers[i]
@@ -535,29 +553,32 @@ func _damage_numbers(cam:Camera3D,parade):
 		var at := cam.unproject_position(hit.pos)/scale
 		if not Rect2(Vector2.ZERO,size).has_point(at): continue
 		var age:float = (parade.clock-hit.start)/parade.NUMBER_LIFE
-		# Keep the height gained while stacking when the camera turns.
+		var zoom := number_zoom(cam,hit.pos,size.y)
+		# Keep the height gained while stacking when the camera turns. Rise scales with the text.
 		hit.rise = maxf(hit.rise,12+64*sqrt(age))
-		var pt := (34 if hit.lethal else 28)+3*roundi(2*(1-smoothstep(0,0.2,age)))
-		var width := BOLD.get_string_size(hit.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x
-		var bounds := Rect2(at-Vector2(width,pt)*0.5,Vector2(width,pt)).grow(2)
-		bounds.position.y -= hit.rise
+		var tall := ((34.0 if hit.lethal else NUMBER_POINT)+6*(1-smoothstep(0,0.2,age)))*zoom
+		var shrink := tall/NUMBER_RASTER
+		var width := number_font.get_string_size(hit.label,HORIZONTAL_ALIGNMENT_LEFT,-1,NUMBER_RASTER).x*shrink
+		var bounds := Rect2(at-Vector2(width,tall)*0.5,Vector2(width,tall)).grow(2*zoom)
+		bounds.position.y -= hit.rise*zoom
 		for other in occupied:
 			if bounds.intersects(other): bounds.position.y = other.position.y-bounds.size.y
-		hit.rise = at.y-bounds.get_center().y
+		hit.rise = (at.y-bounds.get_center().y)/zoom
 		if hit.rise>135: continue
 		# Scan bottom to top so moving up never returns to an earlier row.
 		var index := occupied.bsearch_custom(bounds,func(a,b): return a.position.y>b.position.y)
 		occupied.insert(index,bounds)
-		var pos := (bounds.get_center()+Vector2(-width,BOLD.get_ascent(pt)-BOLD.get_descent(pt))*0.5).round()
+		var pos := (bounds.get_center()+Vector2(-width,(number_font.get_ascent(NUMBER_RASTER)-number_font.get_descent(NUMBER_RASTER))*shrink)*0.5)
 		var alpha := 1-smoothstep(0.55,1,age)
-		if not batches.has(pt): batches[pt] = []
-		batches[pt].append({"pos":pos,"label":hit.label,"color":Color(MUSTARD if hit.lethal else CREAM,alpha)})
-	# Keep each font texture together, even when a spell hits a whole crowd.
-	for pt in batches:
-		for n in batches[pt]:
-			draw_string_outline(BOLD,n.pos,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,6,Color(PLUM,n.color.a))
-		for n in batches[pt]:
-			draw_string(BOLD,n.pos,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,n.color)
+		shown.append({"pos":pos,"shrink":shrink,"label":hit.label,"color":Color(MUSTARD if hit.lethal else CREAM,alpha)})
+	# Outlines and fills use separate glyph textures, so draw each kind together.
+	for n in shown:
+		draw_set_transform(n.pos,0,Vector2.ONE*n.shrink)
+		draw_string_outline(number_font,Vector2.ZERO,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,NUMBER_RASTER,10,Color(PLUM,n.color.a))
+	for n in shown:
+		draw_set_transform(n.pos,0,Vector2.ONE*n.shrink)
+		draw_string(number_font,Vector2.ZERO,n.label,HORIZONTAL_ALIGNMENT_LEFT,-1,NUMBER_RASTER,n.color)
+	draw_set_transform(Vector2.ZERO)
 
 func _hud():
 	var p = game.players[game.me]
