@@ -262,8 +262,12 @@ func _cards():
 	game._begin_level_up()
 	await _shot("mid-run")
 	game.choices = [[B.CLEAVE,2,true],[B.BACKSPLASH,5,true],[B.ARC_LIGHTNING,1,false]].map(func(c): return {"kind":"spell",
-		"code":c[0],"tier":c[1],"upgrade":c[2],"rarity":clampi(c[1]-1,0,3),"title":"","description":B.hint(c[0])[1]})
+		"code":c[0],"tier":c[1],"upgrade":c[2],"rarity":clampi(c[1]-1,0,3),"title":"","description":B.TOP_TIPS[c[0]] if c[1]==5 else B.hint(c[0])[1]})
 	await _shot("spells")
+	var wordy := B.TOP_TIPS.keys()
+	wordy.sort_custom(func(a,b): return B.TOP_TIPS[a].length()>B.TOP_TIPS[b].length())
+	game.choices = wordy.slice(0,3).map(func(code): return {"kind":"spell","code":code,"tier":5,"upgrade":true,"rarity":3,"title":"","description":B.TOP_TIPS[code]})
+	await _shot("tier-five")
 	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
 	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
@@ -732,6 +736,20 @@ func _tiers():
 	_post(Vector3(0,0,-4))
 	d._cast_step(1,p,DT,{})
 	check(is_equal_approx(d.automatic[1][0]/d.automatic[1][1],1.1),"and 10% cast speed")
+	# Backsplash casts itself, so it has to apply its own tier.
+	for tier in [1,3,5]:
+		_clean([Vector2i(B.BACKSPLASH,tier)])
+		d.arsenal.retaliation.clear()
+		d.arsenal.on_hurt(d,1,p)
+		check(d.shots.size()==(16 if tier==5 else 8) and d.shots.values().all(func(s): return is_equal_approx(s.power,1+0.45*(tier-1)) and s.tier==tier),"backsplash power at tier %d"%tier)
+		check(is_equal_approx(d.arsenal.retaliation[1]-game.elapsed,B.cooldown(B.BACKSPLASH,1+0.1*(tier-1))),"backsplash speed at tier %d"%tier)
+	d.arsenal.retaliation.clear()
+	var plain := range(B.SPELLS.size()).filter(func(code): return not B.TOP_TIPS.has(code))
+	check(plain==[B.DISCUS,B.SQUEEZE_BOTTLE,B.NECROMANCY],"every spell that changes at tier 5 says how")
+	for tier in [3,4]:
+		_clean([Vector2i(B.SKEWER,tier)])
+		var card:Dictionary = p.build._roll_spell_card(p,{},true,false)
+		check(card.tier==tier+1 and (card.description==B.TOP_TIPS[B.SKEWER])==(tier==4),"only the last upgrade describes tier 5")
 	print("TIERS card text matches power and speed")
 
 func _heft():

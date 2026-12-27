@@ -164,9 +164,9 @@ static func label(slot) -> String:
 
 const MAX_TIER := 5
 # What one more tier adds, for the upgrade card. The exceptions deal no damage
-# of their own. Backsplash gains nothing before its top tier.
+# of their own.
 const TIER_GAINS = {B.FROST_CONTROL:"+10% cast speed",B.GRISTLE_TANK:"+1s duration · +10% cast speed",
-	B.BUSTED_KEG:"Bigger pool · +10% cast speed",B.BACKSPLASH:""}
+	B.BUSTED_KEG:"Bigger pool · +10% cast speed"}
 static func tier_gain(code:int) -> String:
 	return TIER_GAINS.get(code,"+45% power · +10% cast speed")
 
@@ -278,7 +278,7 @@ func _roll_spell_card(p,seen_spells:Dictionary,upgrade_first:bool,fresh:bool) ->
 			"upgrade": true,
 			"rarity": clampi(next_tier - 1, 0, 3),
 			"title": B.SPELLS[s.x].title + "  T" + str(next_tier),
-			"description": B.hint(s.x)[1],
+			"description": B.TOP_TIPS.get(s.x,B.hint(s.x)[1]) if next_tier==MAX_TIER else B.hint(s.x)[1],
 		}
 	if candidates.is_empty(): return {}
 	var starter:int = P.HEROES[p.hero][1] if p and p.get("hero")!=null else -1
