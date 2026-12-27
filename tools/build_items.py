@@ -183,7 +183,7 @@ def arch(k):
 
 @item
 def leech_fang():
-    """Bite Back: a full set of teeth, shut on somebody's lunch."""
+    """Bite Back: a set of vampire teeth."""
     m, sheet = kit()
     gum = sheet.region(64, 64, GUM).blotches(4, 12, "#ee8290", 3.5).blotches(7, 9, "#a83650", 3)
     light(gum, 40, 50, .35), shade(gum, 0, 22, .3)
@@ -191,8 +191,8 @@ def leech_fang():
     bone = sheet.region(20, 24, TOOTH)
     shade(bone, 0, 20, .22, y0=0, y1=6), light(bone, 4, 8, .8, y0=8)
     for side in (1, -1):
-        tip = turned(-24, 0, 0, about=(0, 0, -.24))
-        place = lambda p: (lambda q: (q[0], q[1] * side, q[2]))(tip(add(p, (0, .20, 0))))
+        tip = turned(-15, 0, 0, about=(0, 0, -.24))
+        place = lambda p: (lambda q: (q[0], q[1] * side, q[2]))(tip(add(p, (0, .13, 0))))
         rows = []
         for i in range(13):
             x, z, _ = arch(i / 12)
@@ -204,19 +204,11 @@ def leech_fang():
         for i in range(9):
             k = .5 + (i - 4) / 10.4
             x, z, a = arch(k)
-            fang = i in (2, 6)
-            shape = [(-.066, .05), (.066, .05), (.058, -.10), (.012, -.27), (-.012, -.27), (-.058, -.10)] if fang else [(-.058, .05), (.058, .05), (.060, -.09), (.040, -.125), (-.040, -.125), (-.060, -.09)]
+            fang = i in ((2, 6) if side > 0 else (3, 5))  # The lower pair sits between the upper.
+            long = .37 if side > 0 else .20
+            shape = [(-.066, .05), (.066, .05), (.058, -.10), (.012, -long), (-.012, -long), (-.058, -.10)] if fang else [(-.058, .05), (.058, .05), (.060, -.09), (.040, -.125), (-.040, -.125), (-.060, -.09)]
             m.plate(shape, .085, bone, lambda p, a=a, x=x, z=z: place(add(turned(0, a * 180 / pi, 0)((p[0], p[1], p[2] + .02)), (x, 0, z))), INK * .62)
-    for x in (-.37, .37): m.tube([(x, .24, -.25, .12), (x, 0, -.30, .11), (x, -.24, -.25, .12)], gum, 6)
-    dog = sheet.region(72, 96, "#c4552a").blotches(5, 16, "#d9733c", 4).blotches(3, 10, "#94391c", 3)
-    shade(dog, 0, 26, .3)
-    dog.line([(45 + (7 if i % 2 else -5), 12 + i * 9) for i in range(9)], 6.5, MUSTARD, 2)
-    dog.line([(44 + (7 if i % 2 else -5), 12 + i * 9) for i in range(9)], 1.6, "#fff0b0").creases(8, 7, 8, 2.2)
-    bend = [(-.52, -.09, .28, .06), (-.47, -.085, .30, .12), (-.24, -.05, .36, .145), (0, -.03, .38, .15), (.24, -.02, .36, .145), (.47, -.005, .30, .12), (.52, 0, .28, .06)]
-    m.tube(bend, dog, 8)
-    for s in (-1, 1):
-        x, y = .53 * s, -.045 + .045 * s
-        for up in (-1, 1): m.tube([(x - .03 * s, y, .28, .03), (x + .05 * s, y + .05 * up, .27, .05), (x + .10 * s, y + .10 * up, .27, .028)], "#a8431f", 5, line=INK * .8)
+    for x in (-.37, .37): m.tube([(x, .16, -.25, .12), (x, 0, -.29, .115), (x, -.16, -.25, .12)], gum, 6)
     return m
 
 
@@ -660,11 +652,14 @@ def troll_salve():
     roll = paired(tip, turned(0, 0, 90, at=(0, .44, -.33)))
     m.lathe([(.05, -.47), (.13, -.47), (.13, .47), (.05, .47)], tin, 9, move=roll)
     for y in (-.485, .485): m.lathe([(.075, y - .01), (.075, y + .01)], "#4c5162", 8, line=0, move=roll)
-    m.on("hat")
+    # A heart balloon tied to the front corner, puffy so that it reads from the side.
     red = "#d2343c"
-    m.tube([(.30, .02, .45, .02), (.38, .12, .45, .03), (.30, .22, .45, .036), (.40, .32, .45, .042)], red, 5, 2, INK * .8)
-    m.plate([(0, -.20), (-.17, -.02), (-.18, .10), (-.09, .16), (0, .09), (.09, .16), (.18, .10), (.17, -.02)], .07, red, turned(0, 0, -10, at=(.44, .52, .45)), smooth=2)
-    return m.on("body")
+    m.tube([(.47, -.10, .32, .02), (.52, .06, .32, .026), (.42, .18, .31, .026), (.47, .32, .30, .034)], red, 5, 2, INK * .8)
+    puff = sheet.region(48, 60, red)
+    puff.oval(13, 12, 5, 4, "#f08a86"), shade(puff, 34, 48, .22, y1=44), shade(puff, 0, 48, .16, y0=53)
+    heart = [(0, -.22), (-.18, -.03), (-.20, .10), (-.10, .17), (0, .10), (.10, .17), (.20, .10), (.18, -.03)]
+    slab(m, spline(heart, 2, True), .12, puff, 44 / 60, .045, move=turned(0, 0, -10, at=(.44, .52, .30)))
+    return m
 
 
 @item
