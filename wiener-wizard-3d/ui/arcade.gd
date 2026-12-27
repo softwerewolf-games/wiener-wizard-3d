@@ -6,7 +6,8 @@ const LAYERS := [preload("res://ui/audio/midnight_carnival.ogg"),preload("res://
 	preload("res://ui/audio/midnight_drums.ogg"),preload("res://ui/audio/midnight_guitar.ogg")]
 enum {CARNIVAL=1,BASS=2,DRUMS=4,GUITAR=8}
 const MUSIC_DB := -11.0
-const FADE := 0.6 # seconds
+const FADE_IN := 0.6 # seconds
+const FADE_OUT := 4.0 # Losing a layer should be a drift, not a drop.
 # The squad earns the rest of the band by dealing damage. Pace is damage as a share of the
 # enemies arriving, so 1.0 keeps up with the crowd at any point in a run. Each layer joins
 # at its own pace and leaves at a lower one, so it does not flicker.
@@ -54,17 +55,16 @@ static func label(level:float) -> String:
 # Every cue is silent until it has a recording worth playing.
 func play(_cue: String): pass
 
-# Which layers the squad has earned. Menus, pauses and shops keep only the carnival, and
-# the pace waits there for the fight to resume.
-func layers(fighting:bool, carnage:float, dt:float) -> int:
-	if carnage<seen: # A new run counts from zero.
-		seen = 0.0
-		pace = 0.0
-	if not fighting:
-		seen = carnage # The squad may fight on while you open a chest.
-		return CARNIVAL
-	pace = (pace+(carnage-seen)/MEMORY)*exp(-dt/MEMORY)
+# Which layers the squad has earned. Outside a run only the carnival plays. Pauses,
+# upgrades and chests hold the band exactly where it was.
+func layers(running:bool, fighting:bool, carnage:float, dt:float) -> int:
+	var dealt := maxf(0,carnage-seen)
 	seen = carnage
+	if not running:
+		pace = 0.0
+		playing = CARNIVAL
+	if not running or not fighting: return playing
+	pace = (pace+dealt/MEMORY)*exp(-dt/MEMORY)
 	for i in JOIN.size():
 		var layer := 1<<i
 		if pace>=JOIN[i]*(LEAVE if playing & layer else 1.0): playing |= layer
@@ -75,7 +75,7 @@ func blend(mask:int, dt:float):
 	for i in gains.size():
 		var goal := 1.0 if mask & (1<<i) else 0.0
 		if gains[i]==goal: continue
-		gains[i] = move_toward(gains[i],goal,dt/FADE)
+		gains[i] = move_toward(gains[i],goal,dt/(FADE_IN if goal>gains[i] else FADE_OUT))
 		band.stream.set_sync_stream_volume(i,_db(gains[i]))
 
 # Call before quitting. The mixer needs a moment of real time to release what was

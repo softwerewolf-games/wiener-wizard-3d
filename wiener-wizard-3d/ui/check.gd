@@ -124,7 +124,7 @@ func _check_audio():
 	# Deal a steady share of the arriving enemies for a while.
 	var fight := func(share:float) -> int:
 		var mix := 0
-		for i in 1800: mix = a.layers(true,a.seen+share/60,1.0/60)
+		for i in 1800: mix = a.layers(true,true,a.seen+share/60,1.0/60)
 		return mix
 	assert(fight.call(0.05)==A.CARNIVAL)
 	assert(fight.call(0.3)==A.CARNIVAL|A.BASS)
@@ -132,16 +132,15 @@ func _check_audio():
 	assert(fight.call(0.75)==all-A.GUITAR)
 	assert(fight.call(1.0)==all)
 	assert(fight.call(0.7)==all) # Easing off a little keeps the guitars.
-	assert(a.layers(false,a.seen,1.0)==A.CARNIVAL and a.pace>0.5) # A pause keeps the pace.
+	# Pauses and chests hold the band, whatever the rest of the squad does meanwhile.
 	var held:float = a.pace
-	a.layers(false,a.seen+50,1.0)
-	a.layers(true,a.seen,1.0/60)
-	assert(a.pace<=held) # Damage dealt while a chest was open does not land at once.
-	assert(a.layers(true,a.seen,0.1)==all)
-	assert(a.layers(true,0.0,0.1)==A.CARNIVAL) # A new run starts quiet.
+	assert(a.layers(true,false,a.seen+50,30.0)==all and a.pace==held)
+	assert(a.layers(true,true,a.seen,1.0/60)==all and a.pace<=held)
+	assert(a.layers(false,false,a.seen,0.1)==A.CARNIVAL)
+	assert(a.layers(true,true,a.seen,0.1)==A.CARNIVAL) # A new run starts quiet.
 	a.blend(all,10.0)
 	assert(a.gains==[1.0,1.0,1.0,1.0] and a.band.stream.get_sync_stream_volume(3)==0.0)
-	a.blend(A.CARNIVAL,A.FADE/2)
+	a.blend(A.CARNIVAL,A.FADE_OUT/2)
 	assert(a.gains[0]==1.0 and is_equal_approx(a.gains[3],0.5))
 	a.set_music(1.0)
 	for i in 4: ui._activate("music")
