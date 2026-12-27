@@ -77,6 +77,7 @@ func _run():
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
+	_test_trails()
 	_test_damage_numbers()
 	_test_chain()
 	_test_onion_rings()
@@ -1935,7 +1936,7 @@ func _test_gore():
 		_check(pools.size()<20 and area>120,"kills merge into wide pools "+str([pools.size(),area]))
 	var before = combat.fields.size()
 	for i in 1600: gore.spill(Vector3(i%40*6-120,0,i/40*6-120),1.0,combat._height,combat.ground.standing)
-	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS)*2,"the coat is bounded and leaves the ground budget alone")
+	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS+gore.STREAKS)*2,"the coat is bounded and leaves the ground budget alone")
 	combat.parade.draw_frame(gore.LIFE+1.0)
 	_check(wet.call(gore).is_empty(),"blood dries up in the end")
 	# Never hang over a ledge.
@@ -2002,6 +2003,69 @@ func _test_blood():
 	for i in gore.BLOTS: combat.parade.draw_frame(0.016)
 	_check(gore.blots.is_empty(),"the water clears")
 	replica.free()
+	_reset()
+
+# Sliding through blood drags a trail, and a new stage starts clean.
+func _test_trails():
+	_reset()
+	var gore = combat.parade.spell_fx.gore
+	var first:int = gore.POOLS+gore.DROPS
+	var trail = func(): return gore.spots.slice(first).filter(func(s): return gore.wet(s))
+	var glide = func(from:Vector3,to:Vector3,sliding:bool,speed:=20.0):
+		var ticks := ceili(from.distance_to(to)/speed*60)
+		for i in ticks+1:
+			players[1].position = from.lerp(to,float(i)/ticks)
+			players[1].sliding = sliding
+			combat.parade.draw_frame(1.0/60)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(trail.call().is_empty(),"a slide over clean ground leaves nothing")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	combat.fields.clear() # Only the lasting coat is left.
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),false)
+	_check(trail.call().is_empty(),"walking through blood leaves no trail")
+	var body:float = gore.pooled(Vector3.ZERO)
+	for speed in [6.0,20.0,60.0]:
+		glide.call(Vector3(-5,0,0),Vector3(30,0,0),true,speed)
+		var row:Array = trail.call()
+		row.sort_custom(func(a,b): return a.pos.x<b.pos.x)
+		_check(row.size()>5 and row[0].pos.x-row[0].half>0 and row[0].pos.x-row[0].half<1.9,"the trail starts at the pool, at %d m/s"%speed)
+		var linked := true
+		for i in range(1,row.size()):
+			var a = row[i-1]
+			var b = row[i]
+			linked = linked and absf(a.pos.x+a.half-b.pos.x+b.half)<0.06 and is_equal_approx(a.tip,b.radius) and b.tip<b.radius
+		_check(linked,"the trail is unbroken and thins out, at %d m/s"%speed)
+		var tail:float = row[-1].pos.x+row[-1].half
+		_check(tail>gore.TRAIL-1 and tail<gore.TRAIL+4,"the blood runs out, at %d m/s"%speed)
+		for i in range(first,gore.spots.size()):
+			gore.spots[i] = gore.Spot.new()
+			gore._write(i)
+		players[1].sliding = false
+		combat.parade.draw_frame(2.0)
+	_check(gore.pooled(Vector3.ZERO)==body and gore.pooled(Vector3(8,0,0))==0,"a trail is paint and feeds nobody")
+	# Water rinses it off.
+	combat.ground.pour(R.WATER,Vector3(6,0,0),1.5,1,9)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(not trail.call().is_empty() and trail.call().all(func(s): return s.pos.x<6),"water rinses a wizard")
+	# A teleport draws no line across the park.
+	combat.fields.clear()
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(3,0,0),true)
+	players[1].position = Vector3(60,0,0)
+	combat.parade.draw_frame(1.0/60)
+	_check(trail.call().all(func(s): return s.half<2),"a teleport breaks the trail")
+	# Enough sliding to wrap the ring.
+	for i in 40: glide.call(Vector3(-3,0,0),Vector3(20,0,0),true,40.0)
+	_check(trail.call().size()<=gore.STREAKS and gore.spots.size()==first+gore.STREAKS,"trails are bounded")
+	gore._blot(Vector3.ZERO,1)
+	combat.parade.spell_fx.drink(Vector3(40,0,0))
+	combat.enter_stage(2,elapsed)
+	_check(gore.spots.all(func(s): return not gore.wet(s)) and gore.blots.is_empty() and gore.pooled(Vector3.ZERO)==0,"no blood follows you to a new stage")
+	glide.call(Vector3(-5,0,0),Vector3(5,0,0),true)
+	_check(trail.call().is_empty(),"nor does it stay on the wizard")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	_check(gore.pooled(Vector3.ZERO)==1,"the new stage can be bloodied")
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

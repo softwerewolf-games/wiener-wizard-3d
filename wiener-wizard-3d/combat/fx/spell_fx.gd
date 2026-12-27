@@ -153,6 +153,11 @@ func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZER
 	b.life = ARC_LIFE if kind=="arc" else brush.lifetime(b)
 	bursts.append(b)
 
+# No blood follows the party to the next stage.
+func mop():
+	gore.reset()
+	pulls.clear()
+
 # Blood runs in from every pool a sausage drinks.
 func drink(at:Vector3):
 	var from:Array = gore.drink(at)

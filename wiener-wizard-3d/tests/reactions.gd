@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","sausage","pond","elites"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","trail","sausage","pond","elites"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -267,6 +267,22 @@ func _massacre():
 			d._die(bodies[i])
 			if i%3==0: await _play("massacre",0.03,[])
 		await _play("massacre-%d" % pack,1.5,[4,80])
+
+# A wizard slides out of a pool on a curve.
+func _trail():
+	d.enter_stage(1,game.elapsed)
+	for i in 5: _crowd([Vector3(-3+i%2,0,-3+i*0.6)])
+	for e in d.enemies.values(): d._die(e)
+	await _play("trail",1.0,[])
+	var wizard = game.players[1]
+	wizard.sliding = true
+	for i in 70:
+		var u := i/69.0
+		wizard.position = Vector3(-2+15*u,0,-3+7*u*u)
+		wizard.hold()
+		d.parade.draw_frame(DT)
+		if i in [35,69]: await _shot("trail-%d"%i)
+	wizard.sliding = false
 
 # A pack dies, then Blood Sausage drinks part of what it left.
 func _sausage():

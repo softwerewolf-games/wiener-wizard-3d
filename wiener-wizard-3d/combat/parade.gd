@@ -149,6 +149,7 @@ func draw_frame(dt:float):
 		var at:Vector3 = p.shown(Engine.get_physics_interpolation_fraction()) if p is Node3D else p.position
 		var body := {"pos":at,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
 		if ail: spell_fx.status(body,0.8)
+		spell_fx.gore.drag(id,at,p.get("sliding")==true,dt,director._height,director.ground.standing,director.ground.bloody)
 		# The costume alone. Dash sparks and the landing ring are also children of the wizard.
 		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
