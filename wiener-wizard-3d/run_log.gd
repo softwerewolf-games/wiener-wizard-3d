@@ -218,7 +218,10 @@ func sample():
 		"spawned":world.spawned,"killed":world.killed,"fled":world.fled,"kill_time":_round(world.kill_time),"wizards":rows,
 		"frame_ms":_tidy(world.frame_ms/maxi(1,world.frames)),"worst_ms":_tidy(world.worst_ms),
 		"tick_ms":_fine(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000)}
-	if combat.enemies.has(combat.boss_id): line.boss = [combat.boss_name,_fine(combat.boss_ratio)]
+	if combat.enemies.has(combat.boss_id):
+		var at:Vector3 = combat.enemies[combat.boss_id].pos
+		var gaps:Array = game.players.values().filter(func(p): return p.hp>0).map(func(p): return at.distance_to(p.position))
+		line.boss = [combat.boss_name,_fine(combat.boss_ratio),roundi(gaps.min()) if gaps else -1]
 	note("sample",line)
 	var errors := catcher.take()
 	for error in errors: note("error",{"text":error,"count":errors[error][0]})

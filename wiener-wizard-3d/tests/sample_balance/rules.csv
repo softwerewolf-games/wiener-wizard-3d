@@ -55,5 +55,9 @@ cook_stage_seconds,0,The Cook is never weaker than at 11 minutes plus this many 
 boss_spawn_slow,1.8,How many times longer enemy packs take while a boss is alive
 boss_fury_after,75,Seconds a boss fights before growing furious
 boss_fury,0,Damage and attack speed a furious boss gains each second. 0.01 is 1%
+heart_kills,19,A heart drops every this many kills
+heart_health,20,Health from one heart
+heart_fly,8,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
+cook_leap_range,45,Metres from which The Cook leaps at a wizard
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance

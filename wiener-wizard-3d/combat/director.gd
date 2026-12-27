@@ -97,6 +97,11 @@ static var DAMAGE_GROWTH := Rules.Balance.rule("damage_growth")
 static var BOSS_SLOW := Rules.Balance.rule("boss_spawn_slow")
 static var FURY_AFTER := Rules.Balance.rule("boss_fury_after")
 static var FURY := Rules.Balance.rule("boss_fury")
+static var COOK_LEAP := Rules.Balance.rule("cook_leap_range")
+static var HEART_KILLS := maxi(1,int(Rules.Balance.rule("heart_kills")))
+static var HEART_HEALTH := Rules.Balance.rule("heart_health")
+static var HEART_FLY := Rules.Balance.rule("heart_fly")
+const HEART_LIFE := 24.0
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
@@ -723,7 +728,7 @@ func _steer(e,dt:float,targets=null):
 	var across_wall := _across_wall(e.pos,p.position,dist)
 	if e.wait<=0 and not across_wall:
 		var action = Rules.WALK
-		if boss and dist<45:
+		if boss and dist<(COOK_LEAP if e.type==Rules.COOK else 45.0):
 			if e.type==Rules.BILL: action = Rules.RUSH if dist>15 else Rules.WAVE
 			else: action = Rules.LEAP if dist>22 or (dist>6.5 and rng.randf()<0.25) else Rules.FAN
 		elif e.type==Rules.CHARGER and dist<13: action = Rules.RUSH
@@ -1452,7 +1457,7 @@ func _die(e):
 		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
 			heal(id,1,not e.has("gravied"),"Bite Back item")
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
-	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
+	if boss or rewarded_kills%HEART_KILLS==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
 		record("boss")
 		_lead_boss()
@@ -1485,15 +1490,19 @@ func _collect(item,dt:float):
 	var p = game.players[id]
 	var target = p.position+Vector3.UP*0.7
 	var distance = item.pos.distance_to(target)
-	if item.type==Rules.HEART and p.hp>=p.max_hp:
-		if item.age>24: drops.erase(item.id)
-		return
+	var flies:bool = item.age>8
+	if item.type==Rules.HEART:
+		flies = HEART_FLY>0 and item.age>HEART_FLY
+		if item.age>HEART_LIFE and (p.hp>=p.max_hp or not flies):
+			drops.erase(item.id)
+			return
+		if p.hp>=p.max_hp: return
 	var reach = 8.0
 	if p.get("ranks"): reach += p.ranks[Progress.ARMS]*0.5+p.build.stats.get("PickupRange",0)*0.1
-	if distance<reach or item.age>8: item.pos = item.pos.move_toward(target,dt*24)
+	if distance<reach or flies: item.pos = item.pos.move_toward(target,dt*24)
 	if distance<1.15:
 		if item.type==Rules.XP: game.award(item.amount)
-		else: heal(id,20,true,"heart")
+		else: heal(id,HEART_HEALTH,true,"heart")
 		drops.erase(item.id)
 		_vfx("pickup",target,item.type,0.45)
 

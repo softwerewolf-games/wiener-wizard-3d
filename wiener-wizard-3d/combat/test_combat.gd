@@ -72,6 +72,8 @@ func _run():
 	_reset()
 	_test_spell_fx()
 	_test_hearth()
+	_test_hearts()
+	_test_long_leap()
 	_test_impact_layers()
 	_test_spell_looks()
 	_test_cleave_swing()
@@ -1785,6 +1787,47 @@ func _test_spell_fx():
 	_check(fx_view.trails.is_empty() and fx_view.bursts.is_empty(),"expired transients cleaned up")
 
 # Fire on the ground is one bed of flames, however many puddles feed it.
+func _test_hearts():
+	var fly:float = Director.HEART_FLY
+	for seeks in [8.0,0.0]:
+		Director.HEART_FLY = seeks
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		players[1].hp = 40.0
+		combat._drop(Vector3(60,0,0),R.HEART,1)
+		_step(12)
+		if seeks:
+			_check(players[1].hp==60.0 and combat.drops.is_empty(),"a heart flies to a hurt wizard")
+			continue
+		_check(players[1].hp==40.0 and combat.drops.size()==1,"a heart stays where it fell")
+		players[1].position = Vector3(54,0,0)
+		_step(1)
+		_check(players[1].hp==60.0 and combat.drops.is_empty(),"walking close picks a heart up")
+		players[1].position = Vector3.ZERO
+		combat._drop(Vector3(60,0,0),R.HEART,1)
+		_step(Director.HEART_LIFE+0.5)
+		_check(combat.drops.is_empty(),"a heart nobody fetches fades")
+	Director.HEART_FLY = fly
+
+func _test_long_leap():
+	var usual:float = Director.COOK_LEAP
+	for far in [45.0,400.0]:
+		Director.COOK_LEAP = far
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		var cook = _boss(R.COOK,28.0)
+		players[1].position = cook.pos+Vector3(0,0,80)
+		cook.wait = 0.0
+		_step(0.05)
+		_check((cook.action==R.LEAP)==(far>80),"The Cook leaps after a wizard who runs" if far>80 else "leap range is respected")
+		if far>80:
+			var gap:float = cook.pos.distance_to(players[1].position)
+			_step(R.WIND[R.LEAP]+R.LEAP_TIME+0.1)
+			_check(gap-cook.pos.distance_to(players[1].position)>30,"a long leap closes the gap")
+	Director.COOK_LEAP = usual
+
 func _test_hearth():
 	const DT = 1.0/60
 	_reset()
