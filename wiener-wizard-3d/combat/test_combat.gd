@@ -74,6 +74,7 @@ func _run():
 	_test_hearth()
 	_test_impact_layers()
 	_test_spell_looks()
+	_test_cleave_swing()
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
@@ -1795,6 +1796,61 @@ func _test_impact_layers():
 	combat.parade.draw_frame(0.65)
 	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
+
+# Records what a swing draws, because a headless renderer keeps no transforms.
+class Swing:
+	var blades := []
+	var wakes := []
+	func put(at, a, b):
+		if a is Basis: wakes.append([at,a,b])
+		elif String(at).begins_with("cleaver"): blades.append([a,b])
+
+# The blade cuts edge first across the damage cone and its wake stays behind it.
+func _test_cleave_swing():
+	const Plates = preload("fx/plates.gd")
+	_check(absf(cos(Plates.SWING_ARC)-0.45)<0.01,"the swing covers the cone that takes damage")
+	for angle in [-1.0,-0.3,0.4,1.0]:
+		_check(is_equal_approx(Plates.swing_angle(Plates.swing_time(angle)),angle),"pieces drop as the blade passes")
+	var plates := Plates.new()
+	plates.brush = preload("fx/brush.gd").new()
+	plates.brush.batch = Swing.new()
+	plates.brush.eye = Vector3.UP*50
+	for spell in Plates.SWORDS:
+		for forward in [Vector3.FORWARD,Vector3.RIGHT]:
+			var seen := Swing.new()
+			plates.props = seen
+			plates.slashes = seen
+			var cast := {"kind":"sweep","spell":spell,"hue":0,"pos":Vector3.UP,"target":Vector3.UP+forward*5.5,"radius":5.5,"age":0.0,"life":0.55}
+			for frame in 13:
+				cast.age = frame/60.0
+				plates.line(cast,cast.age/cast.life)
+			_check(seen.blades.size()==13 and seen.wakes.size()==12,"blade and wake for spell %d" % spell)
+			var clean := true
+			for i in range(1,12):
+				var step:Vector3 = seen.blades[i+1][0]-seen.blades[i][0]
+				# The cutting edge is the underside of the prop.
+				if i<11: clean = clean and step.normalized().dot(-seen.blades[i][1].y.normalized())>0.9
+				var wake = seen.wakes[i-1]
+				var lead:Vector3 = wake[1]*Vector3(-sin(wake[2].b),1,-cos(wake[2].b))
+				clean = clean and wake[2].g<wake[2].b and lead.normalized().dot(seen.blades[i][1].x.normalized())>0.999
+			_check(clean,"spell %d leads with its edge and trails its wake" % spell)
+	# Every direction that takes damage gets a swing.
+	for row in [[Book.CLEAVE,1,["sweep"]],[Book.CLEAVE,2,["sweep","sweep"]],[Book.CLEAVE,5,["spin"]],[Book.FROST_SWEEP,5,["sweep","sweep"]]]:
+		_reset()
+		combat.arsenal.tier = row[1]
+		combat.arsenal._line(combat,1,row[0],Vector3.UP,Vector3.FORWARD,1.0)
+		var swings = combat.events.filter(func(event): return event[0] in ["sweep","spin"])
+		_check(swings.map(func(event): return event[0])==row[2],"swings for spell %d tier %d" % [row[0],row[1]])
+		if swings.size()==2: _check((swings[0][4]-swings[0][1]).is_equal_approx(swings[1][1]-swings[1][4]),"the second swing covers the back")
+		combat.effect(combat.events)
+		combat.events.clear()
+		combat.parade.draw_frame(0.06)
+		combat.parade.draw_frame(0.06)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==swings.size(),"a wake for each swing")
+		combat.parade.draw_frame(1.0)
+		combat.parade.draw_frame(0.016)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==0,"swings end")
 	_reset()
 
 # Two spells must never share a missile, and every prop they name must exist.

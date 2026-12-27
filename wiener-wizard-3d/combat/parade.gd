@@ -288,7 +288,7 @@ func burst(event:Array):
 	if event[0]=="pop" and event.size()==6 and not director.game.host: spell_fx.gore.spare(event[1])
 	if event[0]=="shard" and event[3]>=3: crowd.shatter(event[1])
 	# Prize chests use a four-item blast with a palette index, not a spell.
-	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:
+	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","spin","pour"]:
 		spell_fx.burst(event[0],event[1],event[2],event[3],event[4],event[5] if event.size()==6 else event[2])
 	elif sparks.size()<56:
 		sparks.append([event,0.0])
