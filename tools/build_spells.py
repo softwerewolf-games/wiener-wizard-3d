@@ -658,9 +658,9 @@ def bear_trap(m, sheet, color, tooth):
         m.tube([(s * .60, -.14, 0, .05), (s * .74, -.10, 0, .055), (s * .88, -.16, 0, .055), (s * .92, -.24, 0, .055), (s * .88, -.32, 0, .055), (s * .74, -.36, 0, .055), (s * .60, -.34, 0, .05)], pan, 6, 2, squash=1.7)
 
 
-def shown(m):
-    """Tip a trap up to show what is in its mouth."""
-    mesh, tip = m.layers["body"], turned(30, 12, 0)
+def shown(m, tilt=30, yaw=12):
+    """Tip a finished model up to show what is in it."""
+    mesh, tip = m.layers["body"], turned(tilt, yaw, 0)
     mesh.pos = [tip(p) for p in mesh.pos]
     return m
 
@@ -952,21 +952,21 @@ def roller():
     block(m, (1.10, .30, .74), steel, (48, 48, 48), move=turned(at=(0, -.38, 0)))
     side = metal(sheet, 72, 32, "#8d93a5", 3)
     for s in (-1, 1):
-        m.plate([(-.40, -.54), (.40, -.54), (.40, -.18), (.26, -.10), (-.26, .26), (-.40, .26)], .08, side, lambda p, s=s: (s * .58 + p[2] - .04, p[1], p[0]))
+        m.plate([(-.40, -.54), (.40, -.54), (.40, -.10), (.34, -.03), (-.34, -.03), (-.40, -.10)], .08, side, lambda p, s=s: (s * .58 + p[2] - .04, p[1], p[0]))
         for z in (-.28, .28): m.lathe([(.06, -.62), (.06, -.52)], IRON, 7, INK * .7, turned(at=(s * .46, 0, z)))
     bar = metal(sheet, 24, 32, "#c4cad6", 0)
     for i in range(4):
-        z, y = .28 - .18 * i, -.15 + .10 * i
+        z, y = .315 - .21 * i, -.18
         m.tube([(-.56, y, z, .06), (.56, y, z, .06)], bar, 7, line=INK * .8)
     def marks(r):  # Grill marks on the outside of each, not bands round it.
         for i in range(4):
             for x in (6, 34): r.line([(x, 14 + i * 13), (x + 13, 9 + i * 13)], 3, "#5a1a0a", smooth=1)
     for i in range(3):
-        z, y = .20 - .18 * i, .02 + .10 * i
+        z, y = .21 - .21 * i, -.03
         link(m, [(-.38, y, z, .09), (-.18, y, z, .115), (.18, y, z, .115), (.38, y, z, .09)], "#dc6236", (56, 64), 8, False, paint=marks)
         for s in (-1, 1): m.ball((s * .42, y, z), (.05, .07, .07), "#a83c1c", 6, 4, INK * .7)
-    for x, s in ((-.26, .75), (.02, .95), (.30, .75)): wisp(m, x, .40, s, "#f4ead6")
-    return m
+    for x, s in ((-.26, .75), (.02, .95), (.30, .75)): wisp(m, x, .22, s, "#f4ead6")
+    return shown(m, 16, 0)
 
 
 @spell
@@ -1178,7 +1178,8 @@ def blood_price():
 def kill_streak():
     """Hot Streak."""
     m, sheet = kit()
-    skull(m, sheet, paired(turned(0, -12, 10, at=(-.26, -.22, .06)), scaled(1.02)))
+    # The skull that hangs over an elite.
+    cast(m, build_props.skull(), paired(turned(0, 10, 10, at=(-.26, -.24, .10)), scaled(1 / 300)))
     r = fire(sheet)
     out = turned(0, 0, -52, at=(-.20, -.12, -.10))
     for x, z, tall, wide, bend in ((0, 0, 1.28, .26, .10), (.26, .02, .98, .18, .18), (-.26, .0, 1.0, .19, -.16), (.10, -.22, .98, .18, .06), (-.10, .20, .86, .16, -.05), (.42, 0, .62, .12, .10), (-.42, -.02, .66, .13, -.06)): tongue(m, r, (x, .04, z), tall, wide, (bend, 0), out)
