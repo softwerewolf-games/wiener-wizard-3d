@@ -88,7 +88,7 @@ func _process(dt):
 # Every peer picks its own mix from state it already has.
 func _score(dt:float):
 	var fighting:bool = section=="playing" and game.combat!=null
-	audio.blend(audio.layers(fighting,game.combat.carnage if fighting else 0.0,dt),dt)
+	audio.blend(audio.layers(fighting,game.combat.carnage if game.combat!=null else 0.0,dt),dt)
 
 func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size

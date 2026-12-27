@@ -132,7 +132,11 @@ func _check_audio():
 	assert(fight.call(0.75)==all-A.GUITAR)
 	assert(fight.call(1.0)==all)
 	assert(fight.call(0.7)==all) # Easing off a little keeps the guitars.
-	assert(a.layers(false,0.0,1.0)==A.CARNIVAL and a.pace>0.5) # A pause keeps the pace.
+	assert(a.layers(false,a.seen,1.0)==A.CARNIVAL and a.pace>0.5) # A pause keeps the pace.
+	var held:float = a.pace
+	a.layers(false,a.seen+50,1.0)
+	a.layers(true,a.seen,1.0/60)
+	assert(a.pace<=held) # Damage dealt while a chest was open does not land at once.
 	assert(a.layers(true,a.seen,0.1)==all)
 	assert(a.layers(true,0.0,0.1)==A.CARNIVAL) # A new run starts quiet.
 	a.blend(all,10.0)

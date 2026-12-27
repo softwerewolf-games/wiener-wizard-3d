@@ -57,10 +57,12 @@ func play(_cue: String): pass
 # Which layers the squad has earned. Menus, pauses and shops keep only the carnival, and
 # the pace waits there for the fight to resume.
 func layers(fighting:bool, carnage:float, dt:float) -> int:
-	if not fighting: return CARNIVAL
 	if carnage<seen: # A new run counts from zero.
 		seen = 0.0
 		pace = 0.0
+	if not fighting:
+		seen = carnage # The squad may fight on while you open a chest.
+		return CARNIVAL
 	pace = (pace+(carnage-seen)/MEMORY)*exp(-dt/MEMORY)
 	seen = carnage
 	for i in JOIN.size():
