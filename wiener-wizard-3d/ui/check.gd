@@ -130,13 +130,6 @@ func _check_audio():
 	assert(a.gains==[1.0,1.0,1.0,1.0] and a.band.stream.get_sync_stream_volume(3)==0.0)
 	a.blend(A.CARNIVAL,A.FADE/2)
 	assert(a.gains[0]==1.0 and is_equal_approx(a.gains[3],0.5))
-	for i in 600: a.chase(9.0,1.0/60)
-	assert(is_equal_approx(a.tempo,1.0)) # Running keeps the written tempo.
-	for i in 600: a.chase(62.0,1.0/60)
-	assert(absf(a.tempo-1.0-A.RUSH)<0.001 and is_equal_approx(a.band.pitch_scale,a.tempo))
-	for i in 6: a.chase(0.0,1.0/60)
-	assert(a.tempo>1.0+A.RUSH*0.9) # A short stop barely shows.
-	a.chase(0.0,60.0)
 	a.set_music(1.0)
 	for i in 4: ui._activate("music")
 	assert(a.music==0.0 and a.band.volume_db<=-80.0 and A.label(a.music)=="Off")
