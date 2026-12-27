@@ -7,18 +7,20 @@ const LAYERS := [preload("res://ui/audio/midnight_carnival.ogg"),preload("res://
 enum {CARNIVAL=1,BASS=2,DRUMS=4,GUITAR=8}
 const MUSIC_DB := -11.0
 const FADE := 0.6 # seconds
-const OPENING := 6.0 # seconds without drums as each wave starts
-# Two limits keep the guitars from flickering around one crowd size.
-const CROWD_IN := 90
-const CROWD_OUT := 70
+# The squad earns the rest of the band by dealing damage. Pace is damage as a share of the
+# enemies arriving, so 1.0 keeps up with the crowd at any point in a run. Each layer joins
+# at its own pace and leaves at a lower one, so it does not flicker.
+const JOIN := [0.0,0.2,0.5,0.85]
+const LEAVE := 0.75 # of the pace it joined at
+const MEMORY := 4.0 # seconds a burst of damage takes to fade
 const LEVELS := [1.0,0.75,0.5,0.25,0.0]
 
 var music := 1.0
 var band:AudioStreamPlayer
 var gains := [0.0,0.0,0.0,0.0]
-var wave := 0
-var opening := 0.0
-var packed := false
+var pace := 0.0
+var seen := 0.0
+var playing := CARNIVAL
 
 func _ready():
 	var score := AudioStreamSynchronized.new()
@@ -52,17 +54,20 @@ static func label(level:float) -> String:
 # Every cue is silent until it has a recording worth playing.
 func play(_cue: String): pass
 
-# Which layers suit this moment. Menus, pauses and shops keep only the carnival.
-func layers(fighting:bool, now_wave:int, crowd:int, boss:bool, dt:float) -> int:
+# Which layers the squad has earned. Menus, pauses and shops keep only the carnival, and
+# the pace waits there for the fight to resume.
+func layers(fighting:bool, carnage:float, dt:float) -> int:
 	if not fighting: return CARNIVAL
-	if now_wave!=wave:
-		wave = now_wave
-		opening = OPENING
-	opening = maxf(0,opening-dt)
-	packed = crowd>=(CROWD_OUT if packed else CROWD_IN)
-	if boss: return CARNIVAL|BASS|DRUMS|GUITAR
-	if opening>0: return CARNIVAL|BASS
-	return CARNIVAL|BASS|DRUMS|(GUITAR if packed else 0)
+	if carnage<seen: # A new run counts from zero.
+		seen = 0.0
+		pace = 0.0
+	pace = (pace+(carnage-seen)/MEMORY)*exp(-dt/MEMORY)
+	seen = carnage
+	for i in JOIN.size():
+		var layer := 1<<i
+		if pace>=JOIN[i]*(LEAVE if playing & layer else 1.0): playing |= layer
+		else: playing &= ~layer
+	return playing
 
 func blend(mask:int, dt:float):
 	for i in gains.size():

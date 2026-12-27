@@ -8,7 +8,7 @@ var mode := "menu"
 var players := {}
 var order := [1,2,3,4]
 var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
-var combat := {"wave":4,"wave_ticks":840,"enemy_count":33,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492}
+var combat := {"wave":4,"wave_ticks":840,"enemy_count":33,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492,"carnage":0.0}
 var choices := []
 var market := {}
 var me := 1
@@ -118,14 +118,20 @@ func _check_audio():
 	assert(a.band.stream.stream_count==4)
 	for part in A.LAYERS: assert(part.loop and is_equal_approx(part.get_length(),A.LAYERS[0].get_length()))
 	var all:int = A.CARNIVAL|A.BASS|A.DRUMS|A.GUITAR
-	assert(a.layers(false,3,200,true,0.1)==A.CARNIVAL)
-	assert(a.layers(true,3,0,false,0.1)==A.CARNIVAL|A.BASS)
-	assert(a.layers(true,3,0,true,0.1)==all)
-	assert(a.layers(true,3,A.CROWD_IN-1,false,A.OPENING)==all-A.GUITAR)
-	assert(a.layers(true,3,A.CROWD_IN,false,0.1)==all)
-	assert(a.layers(true,3,A.CROWD_OUT,false,0.1)==all)
-	assert(a.layers(true,3,A.CROWD_OUT-1,false,0.1)==all-A.GUITAR)
-	assert(a.layers(true,4,0,false,0.1)==A.CARNIVAL|A.BASS)
+	# Deal a steady share of the arriving enemies for a while.
+	var fight := func(share:float) -> int:
+		var mix := 0
+		for i in 1800: mix = a.layers(true,a.seen+share/60,1.0/60)
+		return mix
+	assert(fight.call(0.05)==A.CARNIVAL)
+	assert(fight.call(0.3)==A.CARNIVAL|A.BASS)
+	assert(fight.call(0.6)==all-A.GUITAR)
+	assert(fight.call(0.75)==all-A.GUITAR)
+	assert(fight.call(1.0)==all)
+	assert(fight.call(0.7)==all) # Easing off a little keeps the guitars.
+	assert(a.layers(false,0.0,1.0)==A.CARNIVAL and a.pace>0.5) # A pause keeps the pace.
+	assert(a.layers(true,a.seen,0.1)==all)
+	assert(a.layers(true,0.0,0.1)==A.CARNIVAL) # A new run starts quiet.
 	a.blend(all,10.0)
 	assert(a.gains==[1.0,1.0,1.0,1.0] and a.band.stream.get_sync_stream_volume(3)==0.0)
 	a.blend(A.CARNIVAL,A.FADE/2)
