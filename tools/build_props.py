@@ -91,17 +91,21 @@ def rod():
 
 
 def knot():
-    """The classic twisted pretzel."""
+    """The classic twisted pretzel: one rope with a fat split belly, two open loops, a double twist
+    and thin ends pressed back onto the belly."""
     m = Model()
-    path = [(-96, 104, 22, 18), (-66, 74, 26, 24), (-16, 40, 26, 27), (34, 4, 20, 29), (92, -20, 0, 32), (140, -70, 0, 34),
-            (118, -128, 0, 35), (62, -138, 0, 35), (0, -92, 0, 34)]
-    loop = path + [(-x, y, -z, r) for x, y, z, r in path[-2::-1]]
-    # Carry the arms round the outside so the belly of the knot closes.
-    m.tube(loop, CRUST, columns=6, smooth=2, line=10)
-    m.tube([(-140, -66, 0, 32), (-158, 10, 0, 33), (-120, 84, 0, 35), (-52, 122, 0, 37), (0, 130, 0, 38), (52, 122, 0, 37),
-            (120, 84, 0, 35), (158, 10, 0, 33), (140, -66, 0, 32)], CRUST, columns=6, smooth=2, line=10)
-    for x, y in ((-120, 84), (-60, 122), (0, 132), (60, 122), (120, 84), (150, 0), (-150, 0), (110, -124), (-110, -124)):
-        dots(m, [(x, y, 34), (x, y, -34)], 11, SALT)
+    # From the middle of the belly, up round one loop, twice across the other arm and back down.
+    half = [(0, 130, 0, 44), (78, 120, 0, 40), (140, 68, 0, 34), (158, -10, 0, 30), (132, -95, 0, 28), (75, -130, 5, 25),
+            (25, -105, 16, 22), (-12, -70, 15, 21), (-26, -38, 0, 21), (-10, -5, -16, 21), (30, 32, -5, 21), (70, 72, 30, 21),
+            (100, 105, 48, 21), (115, 128, 48, 14)]
+    # The other arm goes behind at the first crossing and in front at the second. Both ends land on the front.
+    other = [(-x, y, -z if i < 11 else z, r) for i, (x, y, z, r) in enumerate(half)]
+    m.tube(other[:0:-1] + half, CRUST, columns=6, smooth=2, line=10)
+    # The crust bursts along the belly as it bakes.
+    for z in (1, -1): m.tube([(-55, 125, 39 * z, 4), (-20, 132, 41 * z, 14), (20, 132, 41 * z, 14), (55, 125, 39 * z, 4)],
+                             (250, 214, 150), depth=0.6, columns=5, line=0)
+    for x, y, r in ((150, 35, 31), (152, -38, 29), (105, -112, 26), (50, -115, 25), (88, 105, 38), (130, 82, 34)):
+        for s in (1, -1): dots(m, [(x * s, y + 5 * s, r), (x * s, y - 5 * s, -r)], 11, SALT)
     return m
 
 
