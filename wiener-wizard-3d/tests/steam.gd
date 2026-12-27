@@ -91,6 +91,17 @@ func _frames(count):
 		await physics_frame # Snapshots leave on physics ticks.
 		await process_frame
 
+func _resume_party(host, guests:Array, reason:String):
+	var step:int = host.combat.step
+	var left := roundi(host.resume_countdown*60)
+	check(left>1 and guests.all(func(peer): return peer._wants_capture() and not peer.controls_enabled()),reason+" prepares guest input during the countdown")
+	await _frames(left-1)
+	check(host.combat.step==step and host.is_frozen(),reason+" holds the squad until the last tick")
+	await _frames(1)
+	check(host.combat.step==step+1 and host.controls_enabled(),reason+" restarts host combat as the timer clears")
+	await _frames(4) # Allow the reliable resume to traverse the test transport.
+	check(guests.all(func(peer): return peer.controls_enabled()),reason+" returns control to every guest")
+
 # One party, several runs: same room, nobody rejoins.
 func _rounds(host):
 	var guest = _player(6)
@@ -198,6 +209,7 @@ func _run():
 	var late = _player(4)
 	late.profile.apply({"acid_spray":300})
 	late.profile.hero = 1
+	late.profile.totals.merge({"Loyalty Card":5,"Good Scraps":5,"Regulars":2})
 	late.steam.begin(false,CODE)
 	await _frames(6)
 	late.steam.submit_password("BUNS")
@@ -206,6 +218,17 @@ func _run():
 	check(late.map_seed==host.map_seed,"late joiner syncs procedural map seed")
 	check(host.steam.api.published=="" and host.last_input.has(4),"full room and ordered inputs")
 	check(not late.choices,"no catch-up interruption")
+	check(host.prizes.chest_cost(4)==9 and late.prizes.chest_cost(4)==9 and guest.prizes.chest_cost(2)==12,"a late joiner sees the host's personal chest price")
+	var chest:int = host.park.grounds.stations.find_custom(func(st): return st.kind==host.park.Grounds.STATION_CHEST)
+	host.add_tickets(4,9)
+	host.players[4].build.rng.seed = 6
+	check(host.prizes.interact_station(4,chest),"guest buys a discounted chest")
+	await _frames(10)
+	check(late.chest_reveal.has("bonus") and not guest.chest_reveal and not host.chest_reveal,"only the opener sees both cards")
+	check(late.players[4].build.loot.size()==2 and late.players[4].build.tickets==0 and late.prizes.chest_cost(4)==13,"both items and next price reach the guest")
+	late.dismiss_chest()
+	await _frames(8)
+	check(not host.is_busy(4) and host.players[4].build.loot.size()==2,"one dismissal clears both rewards")
 	late.trade("aim",0)
 	await _frames(12)
 	check(host.players[4].build.aimed==[0,-1] and late.players[4].build.aimed==[0,-1] and guest.players[4].build.aimed==[0,-1],"aimed slot replicates mid-run")
@@ -224,16 +247,17 @@ func _run():
 	guest.resume()
 	await _frames(8)
 	check(not host.team_paused and host.resume_countdown > 2.0 and late.resume_countdown > 2.0,"unpause starts synchronized 3s countdown")
-	for seat in [host, guest, friend, late]: seat.resume_countdown = 0.0
+	await _resume_party(host,[guest,friend,late],"team pause")
 	# Synchronized co-op level-up pause (pick 1 of 3, disconnect releases wait).
 	host.award(12)
 	await _frames(8)
 	check(host.level_pause and late.choices.size()==3 and guest.choices.size()==3,"shared XP triggers 1-of-3 co-op level-up pause")
 	var tickets:int = host.tickets_of(4)
+	check(late.reroll_price()==3,"the guest sees their discounted reroll price")
 	late.trade("reroll")
 	late.trade("reroll")
 	await _frames(8)
-	check(host.tickets_of(4)==tickets-5 and late.rerolls_left()==4 and late.reroll_price()==10,"a stale double reroll is charged once")
+	check(host.tickets_of(4)==tickets-3 and late.rerolls_left()==4 and late.reroll_price()==8,"a stale double reroll is charged once")
 	check(guest.rerolls_left()==5 and guest.reroll_price()==5 and guest.players[2].build.tickets==tickets,"rerolls are limited per player and spend personal tickets")
 	var taken:String = guest.choices[0].title
 	for seat in [guest, host, late]: seat.choose(0)
@@ -245,7 +269,7 @@ func _run():
 	check(not host.level_pause and not late.waiting_level,"disconnect releases level-up pause")
 	check(host.elapsed<host.invulnerable[4] and late.rerolls_used==1,"squad resumes unhurt")
 	check(host.players.size()==3 and host.steam.api.published==CODE,"seat reopens")
-	for seat in [host, guest, late]: seat.resume_countdown = 0.0
+	await _resume_party(host,[guest,late],"level-up")
 	# The whole squad changes stage together, and late joiners land in it.
 	host.combat.spice = 1
 	for seat in [host, guest, late]: seat.combat.parade.spell_fx.gore.spill(Vector3.ZERO,1.0,seat.combat._height,seat.combat.ground.standing)

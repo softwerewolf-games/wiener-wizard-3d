@@ -270,14 +270,9 @@ func _test_density():
 			if combat.kills==1: _check(combat.drops.size()==1,"first outer grunt awards XP")
 	var hearts = combat.drops.values().filter(func(d): return d.type==R.HEART)
 	var total := 0
-	var ranks = Director.Progress.new().ranks()
-	var build = players[1].build
 	for d in combat.drops.values():
-		if d.type==R.XP:
-			total += d.amount
-			build.collect(d.amount,ranks)
-	_check(build.tickets==28 and build.fraction==80,"wave one ticket payout and carry")
-	_check(combat.kills==108 and total==36,"triple wave one density with original XP and ticket value")
+		if d.type==R.XP: total += d.amount
+	_check(combat.kills==108 and total==36,"opening crowd shares 36 XP across 108 enemies")
 	_check(hearts.size()==1 and players[1].hp==37,"hearts and Leech use the original kill budget")
 	_reset()
 	combat.wave = 20
@@ -423,6 +418,22 @@ func _crowd():
 		e.cube = 1
 	parade.draw_frame(1.0/60)
 	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
+	_reset()
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var walker = combat._spawn(R.GRUNT,Vector3.BACK*8)
+	var charger = combat._spawn(R.CHARGER,Vector3.BACK*8)
+	charger.action = R.RUSH
+	charger.wind = 0.2
+	charger.face = 0.0
+	parade = combat.parade
+	parade.draw_frame(1.0/60)
+	_check(not walker.has("stride_phase") and parade.counts[parade.LIGHT]>0,"offscreen walkers skip poses but incoming charges stay marked")
+	cam.rotation.y = PI
+	parade.draw_frame(1.0/60)
+	_check(walker.has("stride_phase") and walker.stride_pos==walker.pos,"a newly visible walker resumes its stride in place")
+	cam.free()
 
 func _packed_snapshot():
 	_reset()
@@ -455,6 +466,11 @@ func _packed_snapshot():
 	host = false
 	replica.apply_snapshot(bytes_to_var(packet.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE)))
 	_check(replica.enemies.keys()==combat.enemies.keys(),"all crowded snapshot IDs in order")
+	var precise := true
+	for e in combat.enemies.values():
+		var other = replica.enemies[e.id]
+		precise = precise and other.type==e.type and absf(e.pos.x-other.goal.x)<=1.0/32 and absf(e.pos.z-other.goal.z)<=1.0/32
+	_check(precise,"all 384 replicated enemies retain their types and coordinate precision")
 	var remote = replica.enemies[first.id]
 	_check(remote.type==first.type and remote.action==first.action and absf(remote.wind-first.wind)<0.009 and absf(angle_difference(first.face,remote.face))<0.013,"replicated attack warning")
 	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")
@@ -763,7 +779,7 @@ func _test_aimed():
 	kit.grant(Vector2i(1,1))
 	_check(kit.held[kit.aimed[1]]==Vector2i(1,2) and kit.held[kit.aimed[0]]==Vector2i(3,1),"a merged spell stays aimed")
 	kit._drop(kit.aimed[0])
-	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"selling frees its button")
+	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"removing an aimed spell frees its button")
 	kit.aimed = [-1,-1]
 	for spell in [Book.CLEAVE,Book.SKEWER,Book.FRYER,Book.ONION_RING,Book.STORM_RANGED,Book.FLAME_TRAP,Book.SENTRY,Book.SQUEEZE_BOTTLE,Book.FROST_CONTROL,Book.BACKSPLASH,-6]:
 		kit.held = [Vector2i(spell,1)]

@@ -37,6 +37,9 @@ func _capture():
 		if codes: chest_reveal.rarity = rarity
 		assert(chest_reveal.rarity==rarity)
 		chest_reveal.merge({"count":1+rarity%2,"chest_kind":Grounds.STATION_RELIC if rarity==3 else Grounds.STATION_CHEST})
+		if rarity==2:
+			chest_reveal.bonus = Build.item_info(19)
+			chest_reveal.bonus.count = 2
 		ui.arm_chest_reveal()
 		var open := Show.opens_at(rarity)
 		var done := Show.settles_at(rarity)
@@ -48,6 +51,8 @@ func _capture():
 				await process_frame
 			await RenderingServer.frame_post_draw
 			var shot := root.get_texture().get_image()
+			if rarity==2 and i==5:
+				shot.save_png(OS.get_cmdline_user_args()[0].get_basename()+"-bonus.png")
 			shot.convert(Image.FORMAT_RGBA8)
 			shot.resize(CELL.x,CELL.y,Image.INTERPOLATE_LANCZOS)
 			sheet.blit_rect(shot,Rect2i(Vector2i.ZERO,CELL),Vector2i(i,rarity)*CELL)

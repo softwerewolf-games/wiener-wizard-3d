@@ -301,10 +301,8 @@ func _activate(action: String):
 			game.start_run("solo")
 		"delete": address.text = address.text.left(-1)
 		_:
-			if action.begins_with("shop_"):
-				var parts = action.split("_")
-				game.trade(parts[1],int(parts[2]))
-				if parts[1]!="aim": focus = 0
+			if action.begins_with("aim_"):
+				game.trade("aim",int(action.trim_prefix("aim_")))
 			elif action.begins_with("pick"):
 				game.choose(int(action.right(1)))
 				focus = 0

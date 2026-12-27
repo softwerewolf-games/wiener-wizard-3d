@@ -32,6 +32,7 @@ var colors := []
 var stage := SubViewport.new()
 var picture := TextureRect.new()
 var prize := PrizeStage.new() # The board draws its picture on the card.
+var bonus_prize := PrizeStage.new()
 var back := Control.new() # light, added to what is behind it
 var front := Control.new()
 var camera := Camera3D.new()
@@ -82,6 +83,7 @@ func _ready():
 	add_child(front)
 	front.draw.connect(_draw_front)
 	add_child(prize)
+	add_child(bonus_prize)
 	prize.warm_up()
 	# One small frame now, so the first chest does not wait for shaders.
 	stage.size = Vector2i(64,64)
@@ -200,9 +202,10 @@ func _batch(mesh:Mesh,most:int) -> MultiMeshInstance3D:
 	return item
 
 # Get ready for one reward. The same reward always puts on the same show.
-func arm(rarity:int,gold:bool,item:=""):
+func arm(rarity:int,gold:bool,item:="",bonus:=""):
 	tier = rarity
 	prize.arm(item)
+	bonus_prize.arm(bonus)
 	var pair:Array = meshes[1 if gold else 0]
 	base_mesh.mesh = pair[0]
 	lid_mesh.mesh = pair[1]
@@ -228,6 +231,7 @@ func arm(rarity:int,gold:bool,item:=""):
 func stop():
 	hide()
 	prize.stop()
+	bonus_prize.stop()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func play(at:float):
@@ -240,7 +244,10 @@ func play(at:float):
 	if stage.size!=pixels: stage.size = pixels
 	# The chest keeps its size on screen when the board grows taller.
 	camera.fov = rad_to_deg(2*atan(tan(deg_to_rad(FOV/2))*size.y/HEIGHT))
-	prize.play(maxf(0,_since_open()),ceili(PRIZE*zoom.y))
+	var after := maxf(0,_since_open())
+	var extent := ceili(PRIZE*zoom.y)
+	prize.play(after,extent)
+	bonus_prize.play(after,extent)
 	_pose()
 	_throw()
 	position = shake()

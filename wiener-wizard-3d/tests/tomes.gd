@@ -1,0 +1,395 @@
+# Run headless, or add -- --out=<folder> with a display for player-camera captures.
+extends SceneTree
+
+const Build = preload("res://combat/build.gd")
+const B = preload("res://combat/spellbook.gd")
+const R = preload("res://combat/rules.gd")
+const T = Build.Tomes
+const DT := 1.0/60.0
+const TRIALS := 1000
+
+class Session extends "res://main.gd":
+	func _refresh_mouse(): pass
+	func sound(_cue): pass
+	func award(_amount:int): pass
+	func boost(id:int,impulse:Vector3): players[id].velocity += impulse
+
+var game:Session
+var d
+var p
+var folder := ""
+var failed := false
+
+func _initialize():
+	_run.call_deferred()
+
+func check(ok:bool,label:String):
+	if ok: return
+	failed = true
+	push_error(label)
+
+func _run():
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			folder = arg.trim_prefix("--out=")
+			DirAccess.make_dir_recursive_absolute(folder)
+	seed(47173)
+	game = Session.new()
+	root.add_child(game)
+	game.set_physics_process(false)
+	game.fixed_seed = 0
+	game.start_run("solo")
+	game.debug_run = true
+	p = game.players[1]
+	d = game.combat
+	d.set_process(false)
+	p.position = Vector3(0,0,6)
+	p.hold()
+	await process_frame
+	_deals()
+	_mixed()
+	_caps()
+	_ownership()
+	if folder: await _cards()
+	game.ui.hide()
+	game._spawn(2,1)
+	game.players[2].position = Vector3(30,0,0)
+	for element in [R.SNOW,R.FIRE,R.SHOCK]:
+		for books in 4: await _reaction(element,books,true)
+		await _reaction(element,3,false)
+	_limits()
+	game._peer_left(2)
+	_stress()
+	await game.ui.audio.finish_playback()
+	game.queue_free()
+	await process_frame
+	await process_frame
+	if not failed: print("TOME_TEST PASS")
+	quit(1 if failed else 0)
+
+func _deals():
+	var mask := game.profile.available()
+	for hero in game.Progress.HEROES.size():
+		var partner := [0,0]
+		var drops := [0,0]
+		var repeats := 0
+		var errors := 0
+		for i in TRIALS:
+			var roller := game.PLAYER.new()
+			roller.equip(hero,mask)
+			var kit = roller.build
+			kit.rng.seed = i
+			for rare in 2:
+				var code:int = kit.roll_item(roller,rare==1)
+				if code in [8,12,13]: drops[rare] += 1
+				if code in Build.KEYED and kit.held[0].x not in Build.KEYED[code]: errors += 1
+				if not kit.item_eligible(code,roller,kit._item_sources()) or (rare and Build.item_rarity(code)<2) or code==11: errors += 1
+			kit.rng.seed = i
+			var hand:Array = kit.level_choices(roller)
+			var replay := Build.new()
+			replay.held = kit.held.duplicate()
+			replay.rng.seed = i
+			if hand!=replay.level_choices(roller): errors += 1
+			var card = hand[2]
+			if card.kind!="tome" or card.code not in [T.SIZE,T.CHAIN]: errors += 1
+			kit.apply_choice(roller,card)
+			var next:Array = kit.level_choices(roller)
+			if next[2].code==card.code and next[2].rank==2: repeats += 1
+			var third:Array = kit.level_choices(roller)
+			if third[2].code==card.code or third[2].code not in [T.SIZE,T.CHAIN]: errors += 1
+			if hand[1].code in kit.partners(): partner[0] += 1
+			elif next[1].code in kit.partners(): partner[1] += 1
+			else: errors += 1
+			if not roller.usable(hand[1].code) or not roller.usable(next[1].code): errors += 1
+			roller.free()
+		print("DEALS ",game.Progress.HEROES[hero][0]," seeds=",TRIALS," partner first/second=",partner,
+			" next rank=",repeats," power/haste/crit normal/rare=",drops," errors=",errors)
+		check(errors==0 and repeats==TRIALS,"Starter deals for hero %d"%hero)
+
+func _reset_build():
+	p.build = Build.new()
+	p.max_hp = 100.0
+	p.hp = p.max_hp
+	p.power = 1.0
+	p.haste = 1.0
+	p.speed_mult = 1.0
+
+func _mixed():
+	_reset_build()
+	var kit = p.build
+	kit.held = [Vector2i(B.STONE_SHOT,1)]
+	var allowed:int = p.allowed
+	p.allowed = (1<<B.SNOWBALL) | (1<<B.CLEAVE)
+	kit.rng.seed = 47
+	for i in 4:
+		var hand:Array = kit.level_choices(p)
+		check(hand[1].code in [B.SNOWBALL,B.CLEAVE],"enabled spells only")
+	p.allowed = allowed
+	game._begin_personal_boon(1,false)
+	game._timeout_pick(1)
+	check(kit.tomes.ranks.is_empty() and kit.stats.Damage==6 and not game.busy,"timeout takes a bonus without filling a slot")
+	for id in [T.SIZE,T.HASTE,T.POWER,T.DIP]:
+		kit.tomes.change(p,id,1)
+		var hand:Array = kit.boon_choices(false)
+		if kit.tomes.ranks.size()<4:
+			check(hand.any(func(c): return c.upgrade) and hand.any(func(c): return not c.upgrade),"mixed shrine")
+	var seen := {}
+	for i in 2:
+		var hand:Array = kit.level_choices(p)
+		for c in hand:
+			if c.kind=="tome": seen[c.code] = true
+		kit.level_choices(p,hand)
+	check(seen.size()==4 and not kit.tomes.pending,"four pending first upgrades in two new hands")
+	kit.tomes.change(p,T.SIZE,4)
+	kit.tickets = 100
+	game._begin_personal_boon(1,false)
+	game.trade("reroll")
+	check(kit.tickets==100 and not kit.level_rerolls,"three remaining upgrades reroll for free when identical")
+	game._timeout_pick(1)
+	check(kit.tomes.ranks.values().has(2),"timeout prefers an owned rank")
+	kit.held = [Vector2i(B.BRINE_BOLT,1),Vector2i(B.ARC_LIGHTNING,1),Vector2i(B.STONE_SHOT,1)]
+	kit.update_sets(p)
+	var sources:Dictionary = kit._item_sources()
+	for i in TRIALS:
+		var code:int = kit.roll_item(p,i%2==0)
+		check(code not in [0,1,4,11,20,21,22,23,25,26],"mixed drops need working triggers")
+	check(kit.item_eligible(24,p,sources),"eligible wet targeting item")
+	kit.stats.CritChance = 100
+	check(not kit.item_eligible(13,p,sources),"no crit after cap")
+	print("MIXED enabled spells, four pending reoffers, shrine timeouts, no reroll charge, 1000 drops")
+
+func _caps():
+	_reset_build()
+	var kit = p.build
+	kit.rng.seed = 12
+	kit.held = [Vector2i(0,5),Vector2i(3,5),Vector2i(4,5),Vector2i(6,5),Vector2i(7,5),Vector2i(8,5)]
+	kit.receive(p,12)
+	var before:float = p.power
+	for id in [T.POWER,T.CHAIN,T.SIZE,T.HEALTH]:
+		check(kit.tomes.change(p,id,4),"four separate books")
+	check(not kit.tomes.change(p,T.DIP,1) and kit.held.size()==6,"no fifth book")
+	check(kit.tomes.change(p,T.POWER,-4) and is_equal_approx(p.power,before),"tome removal preserves loot")
+	kit.tomes.change(p,T.POWER,4)
+	var replica := T.new()
+	replica.sync(kit.tomes.packed())
+	check(replica.ranks.keys()==kit.tomes.ranks.keys() and replica.ranks==kit.tomes.ranks,"four ordered books round-trip")
+	for count in 4:
+		var boon:Array = kit.boon_choices(true)
+		var card = boon[0]
+		check(boon.size()==3 and card.kind=="tome" and card.extra and card.rank==5,"clipped gold rank compensated")
+		var old:int = kit.stats.Damage
+		kit.apply_choice(p,card)
+		check(kit.stats.Damage==old+6+(8 if card.code==T.POWER else 0) and kit.apply_choice(p,card)=="","stale rank rejected")
+	var full:Array = kit.level_choices(p)
+	var other:Array = kit.level_choices(p,full)
+	check(full.size()==3 and other.size()==3 and full.all(func(c): return c.kind=="stat" and c not in other),"finite exhausted reroll")
+	for id in [1,23,24,25]:
+		kit.receive(p,id)
+		check(not kit.item_eligible(id,p,kit._item_sources()),"no duplicate targeting rule")
+	p.hp = 0.0
+	kit.receive(p,7)
+	check(p.hp==0,"max health never revives")
+	p.hp = p.max_hp
+	print("CAPS six spells, four tomes, clipped gold, exhausted reroll, independent stacks")
+
+func _ownership():
+	_reset_build()
+	game._spawn(2,1)
+	var mate = game.players[2]
+	mate.position = Vector3(30,0,0)
+	p.build.tomes.change(p,T.DIP,3)
+	var e = d._spawn(R.BRUTE,Vector3.ZERO)
+	d._damage(e,10,e.pos,B.CLEAVE,2)
+	d._damage(e,10,e.pos,B.STONE_SHOT,1)
+	d._damage(e,10,e.pos,B.STONE_SHOT,1)
+	game.elapsed += 2.1
+	d._damage(e,10,e.pos,B.STONE_SHOT,1)
+	check(is_equal_approx(e.full-e.hp,43.6),"Double Dip rewards alternating hits across owners and expires")
+	p.build.tomes.change(p,T.CHAIN,5)
+	var near = d._spawn(R.GRUNT,Vector3.RIGHT)
+	var far = d._spawn(R.GRUNT,Vector3.RIGHT*4)
+	d._damage(e,150,e.pos,B.CLEAVE,1)
+	d.chains.step()
+	check(near.hp<=0 and far.hp==far.full and not d.chains.flights and not d.chains.triggers,"kill splash cannot recurse")
+	d.step += d.chains.RECOVERY
+	var victim = d._spawn(R.GRUNT,Vector3.RIGHT*9)
+	var witness = d._spawn(R.BRUTE,Vector3.RIGHT*10)
+	victim.ice = 2.0
+	d.arsenal._hit(d,1,B.STONE_SHOT,victim,p.position,1.0,40)
+	d.chains.step()
+	check(witness.hp<witness.full and not d.chains.flights,"lethal shatter splashes without a jump target")
+	var state:Array = bytes_to_var(game._snapshot_packet(game._snapshot_roster(),d.snapshot()).decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE))
+	game.host = false
+	p.build = Build.new()
+	game._sync(9,state[0],state[1],state[2],state[3])
+	check(p.build.tomes.ranks=={T.DIP:3,T.CHAIN:5} and mate.build.tomes.ranks.is_empty(),"peer receives ranked loadout without applying bonuses twice")
+	game.host = true
+	game._peer_left(2)
+	d.enter_stage(1,game.elapsed)
+	check(not d.chains.ready and not d.chains.flights,"reset transient hits on stage transition")
+	print("OWNERSHIP expiry, co-op combo, nonrecursive splash, compressed roster")
+
+func _shot(label:String):
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(folder.path_join(label+".png"))
+
+func _cards():
+	_reset_build()
+	p.equip(0,game.profile.available())
+	p.build.rng.seed = 38
+	game._begin_level_up()
+	await _shot("first-pick")
+	p.build.held = [Vector2i(B.SNOWBALL,3),Vector2i(B.STONE_SHOT,2),Vector2i(B.CLEAVE,1),
+		Vector2i(B.BRINE_BOLT,2),Vector2i(B.ARC_LIGHTNING,1),Vector2i(B.FIREBOLT,1)]
+	for code in [2,3,6,7,9,13,19,20,21,24]: p.build.receive(p,code)
+	p.build.update_sets(p)
+	for id in [T.CHAIN,T.SIZE,T.DIP,T.HASTE]: p.build.tomes.change(p,id,2)
+	game._begin_level_up()
+	await _shot("mid-run")
+	game.choices = []
+	game.offers.clear()
+	game.level_pause = false
+	game.paused = true
+	await _shot("loadout")
+	for code in Build.ITEMS.size():
+		if code not in p.build.loot: p.build.receive(p,code)
+	await _shot("full-loadout")
+	game.paused = false
+
+# A teammate primes identical pools. The second gap leaves the nearest
+# edge puddle beyond 10 m, inside the 12.4 m combined reach. Hold
+# formation so damage, status and field ticks see the same crowd each time.
+func _reaction(element:int,books:int,prepared:bool):
+	d.enter_stage(1,game.elapsed)
+	d.events.clear()
+	_reset_build()
+	var kit = p.build
+	var opener:int = {R.SNOW:B.SNOWBALL,R.FIRE:B.OIL_FLASK,R.SHOCK:B.BRINE_BOLT}[element]
+	var finisher:int = {R.SNOW:B.STONE_SHOT,R.FIRE:B.FIREBOLT,R.SHOCK:B.ARC_LIGHTNING}[element]
+	kit.held = [Vector2i(opener,1),Vector2i(finisher,1)]
+	if books&1: kit.tomes.change(p,T.SIZE,3)
+	if books&2: kit.tomes.change(p,T.CHAIN,3)
+	var packs := []
+	var label:String = ["fire","","","shock","shatter"][element]+"-"+["base","size","chain","both"][books]
+	if not prepared: label += "-dry"
+	var capture:bool = folder!="" and prepared and books in [0,3]
+	var gap := 11.0 if element==R.SNOW else 13.5
+	for x in [-9,0,gap]:
+		var pack := []
+		for shift in [Vector2.ZERO,Vector2(0,-1.6),Vector2(0,1.6),Vector2(1.4,-0.8),Vector2(1.4,0.8),Vector2(1.4,2.4),Vector2(0,3.6)]:
+			var mob = d._spawn(R.GRUNT,Vector3(x+shift.x,0,-5+shift.y))
+			mob.wait = 90.0
+			pack.append(mob)
+		packs.append(pack)
+	if prepared:
+		for pack in packs:
+			d._impact(opener,pack[0].pos,1.0,-4)
+			if element==R.SNOW:
+				for e in pack:
+					if e.ice>0: d.encase(e)
+	for mob in d.enemies.values():
+		mob.full = 500.0
+		mob.hp = mob.full
+		mob.push = Vector3.ZERO
+	d.events.clear()
+	var origin:Vector3 = packs[0][0].pos
+	if capture:
+		for i in 45: d.parade.draw_frame(DT)
+		await _shot(label+"-ready")
+	match element:
+		R.FIRE: d._impact(R.FIRE,origin,1,-3)
+		R.SHOCK: d._chain(p,p.position+Vector3.UP,packs[0][0],1.0,{},1)
+		R.SNOW: d.arsenal._hit(d,1,B.STONE_SHOT,packs[0][0],p.position,1.0,28)
+	var reached := 0
+	var last := 0
+	for tick in 38:
+		d.chains.step()
+		for f in d.fields.values(): d._field_step(f,DT)
+		for e in d.enemies.values():
+			var place = e.pos
+			d._enemy_step(e,DT)
+			e.pos = place
+		var count := 0
+		for pack in packs:
+			if pack.any(func(e): return e.hp<e.full): count += 1
+		if count>reached:
+			reached = count
+			last = tick
+		if capture:
+			d.effect(d.events)
+			d.parade.draw_frame(DT)
+			if tick in [2,11,20]: await _shot(label+"-"+str(tick))
+		d.events.clear()
+		game.elapsed += DT
+		d.step += 1
+	var unique := 0
+	var farthest := 0.0
+	for e in d.enemies.values():
+		if e.hp<e.full:
+			unique += 1
+			farthest = maxf(farthest,e.pos.distance_to(origin))
+	print("REACTION %s groups=%d unique=%d farthest=%.2fm last=%.2fs"%[label,reached,unique,farthest,last*DT])
+	check(reached==([1,1,2,3][books] if prepared else 1),label+" reaches expected groups")
+	check(not d.chains.flights and not d.chains.triggers,label+" chain ends")
+
+func _limits():
+	d.enter_stage(1,game.elapsed)
+	_reset_build()
+	var mate = game.players[2]
+	mate.build.tomes.change(mate,T.CHAIN,3)
+	var boss = d._spawn(R.COOK,Vector3.RIGHT*8)
+	var point := Vector3.ZERO
+	boss.oil = 2.0
+	d.ground.pour(R.GREASE,point,2.5,1.0,4.0)
+	d._impact(R.FIRE,point,1.0,1)
+	d.chains.step()
+	check(d.chains.flights.is_empty(),"a teammate's book cannot upgrade my aimed cast")
+	d.ground.pour(R.GREASE,point,2.5,1.0,4.0)
+	# An enemy carrying fresh oil can also start the combo.
+	var target = d._spawn(R.BRUTE,point)
+	target.oil = 1.0
+	d._impact(R.FIRE,point,1.0,2)
+	d.chains.step()
+	check(d.chains.flights.size()==1 and boss.hp==boss.full,"aimed combo starts in flight")
+	d.chains.start(2,R.FIRE,B.FIREBOLT,point,24.0)
+	check(not d.chains.triggers,"same-caster recovery")
+	d.step += d.chains.TRAVEL
+	d.chains.step()
+	check(is_equal_approx(boss.full-boss.hp,12.0) and boss.push==Vector3.ZERO,"boss takes one reduced hit without knockback")
+	d.step += d.chains.RECOVERY
+	boss.ice = 1.0
+	d.chains.start(2,R.SNOW,B.STONE_SHOT,point,28.0)
+	d.chains.step()
+	check(d.chains.flights.size()==1,"next sequence starts after recovery")
+	print("LIMITS aimed ownership, delayed boss damage, recovery")
+
+func _stress():
+	check(d.chains.flights.is_empty(),"departing caster cancels flights")
+	d.enter_stage(1,game.elapsed)
+	d.next_spawn = INF
+	d.rng.seed = 47173
+	for i in range(1,4): game._spawn(i+1,i)
+	for id in game.order:
+		var wizard = game.players[id]
+		wizard.build = Build.new()
+		for book in [T.SIZE,T.CHAIN,T.DIP,T.HASTE]: wizard.build.tomes.change(wizard,book,5)
+		for spell in [B.BRINE_BOLT,B.ARC_LIGHTNING,B.OIL_FLASK,B.FIREBOLT,B.SNOWBALL,B.STONE_SHOT]:
+			wizard.build.held.append(Vector2i(spell,3))
+		game.invulnerable[id] = INF
+	var peak := 0
+	var samples := []
+	var active := 0
+	for i in 240:
+		while d.enemies.size()<88:
+			d._spawn(R.GRUNT,d._spawn_point(d.serial,d.rng.randf_range(9,23)))
+		game.elapsed += DT
+		var start := Time.get_ticks_usec()
+		d.tick(DT,{})
+		samples.append(Time.get_ticks_usec()-start)
+		if d.chains.flights: active += 1
+		if i%4==0: peak = maxi(peak,game._snapshot_packet(game._snapshot_roster(),d.snapshot()).size())
+		check(d.chains.flights.size()<=8,"bounded flights")
+	samples.sort()
+	print("TOME_STRESS four wizards / 88 enemies / rank 5 tick_p95_ms=",samples[227]/1000.0," peak_bytes=",peak," flight_ticks=",active)
+	check(active>0 and d.kills>0,"moving crowd exercises combo logic")

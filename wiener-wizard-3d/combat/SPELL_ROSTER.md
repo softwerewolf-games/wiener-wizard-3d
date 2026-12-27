@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. Shop between waves. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -16,9 +16,28 @@ Spells cast automatically with independent cooldowns. Up to two can be aimed ins
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
 | Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
 
-Each level offers four distinct stat upgrades at the wave break. Roll Standard, Deluxe and Premium at 60%, 30% and 10%. The four shop slots draw from active spells (38%) and 27 passive items (62%), weighted by loadout affinity and recent offers. A full spell tray can redirect draws toward items. Locks survive rerolls and wave changes. A purchased slot stays empty until the next wave break. Chests grant three special squad powers.
+## Six spells and four tomes
 
-Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
+Each wizard chooses one of three cards on a level. The first two spell discoveries include a compatible partner when one is enabled. A new tome fills one slot until the run ends. The next rank returns within two fresh level deals. With all four slots full, only those books can level up. High-Strikers offer tome choices, with two ranks on gold. A clipped second rank gives +6% spell power. When options run out, instant bonuses use no slot.
+
+| Tome | Per rank, up to five |
+|---|---|
+| Family Size | +8% to attack reach, area radii and jump distance |
+| Chain Reaction | Direct kills splash. Combos can jump 1, 1, 2, 2 or 3 times, starting at 8 m and gaining 1 m per rank after the first |
+| Double Dip | +4% damage on direct hits within two seconds of the last one, doubled when the spell changes |
+| Quick Service | +7% cast speed |
+| Extra Kick | +8% spell power |
+| Bullseye | +5 percentage points of critical chance, effective cap 100% |
+| Roller Skates | +5% move speed |
+| Thick Bun | +12 max HP, restoring that amount while alive |
+
+Ignite Fryer Grease with Chili Blast, electrify Hotdog Water with Shock Mustard or shatter Snow Cone's ice with Pretzel Bite. Chain Reaction seeks a fresh prepared group or pool every 0.15 seconds. The first burst deals half power and later jumps retain 72% of the previous burst. Each wizard can start one sequence every 0.4 seconds. The finishing wizard supplies the books, even when a teammate prepared the targets.
+
+Chest items grant their effects immediately and stack independently of tomes. Specialty drops require a usable effect. A duplicate gold power gives the opener a rare drop. Good Scraps can add one different, eligible item for the opener. Tip Jar is a permanent power-up that pays tickets for elite kills. Its old item ID works in debug loadouts and stays out of the drop pool.
+
+## Master spells
+
+Spell upgrades raise an owned spell by a tier. Each tier above the first adds 45% base power and 10% casting speed. A level card can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
 
 | Master | Ingredients |
 |---|---|
@@ -42,9 +61,9 @@ The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9
 
 [Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones.
 
-Each wave lasts 30 seconds plus any boss fight. The economy caps at wave 20. XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius, unless it lands in water or a sausage ate it. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
+XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius, unless it lands in water or a sausage ate it. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
 
-The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises shop prices by 25%. Shop discounts, interest and resale bonuses apply to tickets. Bite Back uses direct team damage. Power Ups describes each effect.
+The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Bite Back rolls on XP drops. Power Ups describes each effect.
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 

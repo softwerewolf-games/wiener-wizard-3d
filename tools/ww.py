@@ -23,6 +23,7 @@ CHECKS = {
     "combat/test_combat": "COMBAT_TEST PASS",
     "ui/check": "UI_CHECK 62 states",
     "tests/integration": "PASS new run resets powerups",
+    "tests/tomes": "TOME_TEST PASS",
     "tests/steam": "STEAM_TEST PASS",
 }
 MASSIVE = 384

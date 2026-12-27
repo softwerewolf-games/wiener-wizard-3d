@@ -1,6 +1,7 @@
 extends "res://ui/midway.gd"
 
 const Build = preload("res://combat/build.gd")
+const Tomes = Build.Tomes
 const Book = preload("res://combat/spellbook.gd")
 const ChestShow = preload("res://ui/chest_show.gd")
 var ui
@@ -86,7 +87,7 @@ func layout_overlay():
 				"label":"%d/%d >"%[ui.hand_page+1,ceili(held.size()/6.0)]})
 		for i in range(first,mini(first+6,held.size())):
 			if Build.aimable(held[i]):
-				actions.append({"rect":_aim_rect(c+PAUSE_LOADOUT,i-first,122),"action":"shop_aim_"+str(i)})
+				actions.append({"rect":_aim_rect(c+PAUSE_LOADOUT,i-first,122),"action":"aim_"+str(i)})
 
 func _aim_rect(o:Vector2,i:int,pitch:int) -> Rect2:
 	return Rect2(o.x-1+81*(i%3),o.y+132+pitch*floori(i/3.0),76,32)
@@ -114,7 +115,7 @@ func _draw():
 		"settings": _settings()
 		"playing": _hud()
 		"chest": _chest_reveal()
-		"shop","upgrade": _counter()
+		"upgrade": _counter()
 		"pause": _pause()
 		"debug": ui.loadout.draw(self,game.players[game.me].build)
 		"defeat","victory": _result()
@@ -364,7 +365,7 @@ func _guide():
 			picture(spell(index),pos.x,pos.y,38)
 		words(recipe[2],x+89,y-24,19,accent,0,360)
 		words(recipe[3],x+89,y+4,18,ink,0,360,false)
-	_note("Spells cast themselves. Set up to two to aimed in the shop or pause menu. Matching spells merge.",p.y+574,990,teal)
+	_note("Equip 6 spells and 4 tomes. Aim two spells from Pause. Try Snow Cone with Pretzel Bite!",p.y+574,990,teal)
 	_button("back","Back",Rect2(c.x-134,p.y+606,268,47),"back")
 
 func _clock() -> String:
@@ -764,29 +765,31 @@ func _hover_label(tile:Rect2,at:Vector2,label:String):
 	draw_rect(Rect2(at-Vector2(127,13),Vector2(254,26)),MUSTARD)
 	centered(label,at.x,at.y,19,PLUM,240)
 
-func _inventory(o:Vector2,kit,sell:bool,aim:=false):
+func _inventory(o:Vector2,kit,aim:=false):
 	var pointer := hover_point/scale
-	var pitch := 148 if sell else (122 if aim else 84)
+	var pitch := 122 if aim else 84
 	var counts = {}
 	for item in kit.loot: counts[item] = counts.get(item,0)+1
 	var first:int = ui.hand_page*6 if aim else 0
-	var rows := ceili(counts.size()/5.0)
+	var columns := 7 if counts.size()>18 else (6 if counts.size()>15 else 5)
+	var item_pitch := 32 if columns==7 else (36 if columns==6 else 42)
+	var rows := ceili(float(counts.size())/columns)
 	var framed:bool = ui.page in ["upgrade","pause","defeat","victory"]
 	if framed:
 		var pane := o-Vector2(30,30)
 		var width := 300
-		var height := 468
+		var height := 548
 		if ui.page=="upgrade":
 			var depth := Build.schools(kit.held) if rows<=2 else {}
 			var sets := depth.values().filter(func(n): return n>=2)
-			height = 366+rows*46
-			if sets: height += 20+mini(160,sets.size()*23)
+			height = 446+rows*item_pitch
+			if sets: height += 20+mini(118,sets.size()*23)
 			pane.x += 14
 			width = 270
 			_panel_header(pane,width,height)
-			if sets: _sets(pane+Vector2(16,376+rows*46),depth)
+			if sets: _sets(pane+Vector2(16,452+rows*item_pitch),depth)
 		else:
-			if aim: height = 410+rows*42
+			if aim: height = 490+rows*item_pitch
 			_panel_header(pane,width,height)
 		for i in range(maxi(0,kit.held.size()-first),6):
 			var slot := Rect2(o.x+4+81*(i%3),o.y+61+pitch*floori(i/3.0),66,66)
@@ -803,44 +806,65 @@ func _inventory(o:Vector2,kit,sell:bool,aim:=false):
 		if tile.has_point(pointer):
 			var code:int = kit.held[i].x
 			_hover_label(tile,o+Vector2(119,46),Book.SPELLS[code].title if code>=0 else Build.label(kit.held[i]))
-		if sell and kit.sales[i]>0:
-			_button("shop_sell_"+str(i),"Sell (%d)"%kit.sales[i],Rect2(x-38,y+74,76,36),"",true)
 		if aim and not Build.aimable(kit.held[i]):
 			var note := _aim_rect(o,i-first,pitch).get_center()
 			heading("Auto",note.x,note.y,16,60,muted)
 		elif aim:
 			var hand:int = kit.aimed.find(i)
 			var label := "Aim "+_hand(hand) if hand>=0 else "Auto"
-			if sell: _button("shop_aim_"+str(i),label,_aim_rect(o,i,pitch),"",true,hand>=0)
-			else: # The overlay already registered these buttons.
-				for j in actions.size():
-					if actions[j].action=="shop_aim_"+str(i): _paint(j,label,hand>=0,true)
+			# The overlay already registered these buttons.
+			for j in actions.size():
+				if actions[j].action=="aim_"+str(i): _paint(j,label,hand>=0,true)
 	# Show spell names in the space above the grid, clear of the aim buttons.
 	if hover_name.is_empty():
 		words("SPELLS  %d / 6"%total if total<=6 else "SPELLS  %d  ·  DEBUG"%total,o.x,o.y+(45 if framed else 35),14,muted)
-	var top = o.y+(370 if sell else (322 if aim else 265))
+	var top = o.y+(322 if aim else 265)
 	if framed: draw_dashed_line(Vector2(o.x,top-24),Vector2(o.x+238,top-24),edge,2,6)
+	if framed:
+		_tome_strip(Vector2(o.x,top),kit.tomes.ranks,pointer)
+		top += 88
 	heading("Items",o.x,top,23,240,ink,0)
 	if not kit.loot: words("NO ITEMS YET",o.x,top+32,14,muted)
 	var j = 0
 	for item in counts:
-		var x = o.x+21+j%5*48
-		var y = top+48+floori(j/5.0)*(42 if aim else 46)
+		var x = o.x+(j%columns+0.5)*(240.0/columns)
+		var y = top+48+floori(float(j)/columns)*item_pitch
 		if ui.page in ["victory","defeat"] and j==9 and counts.size()>10:
 			centered("+%d"%(counts.size()-j),x,y,17,ink)
 			break
-		picture(art("items/"+ITEM_ART[item]),x,y,38)
-		var icon := Rect2(x-21,y-21,42,42)
+		picture(art("items/"+ITEM_ART[item]),x,y,item_pitch-4)
+		var icon := Rect2(Vector2(x,y)-Vector2.ONE*item_pitch/2,Vector2.ONE*item_pitch)
 		if icon.has_point(pointer):
 			_hover_label(icon,Vector2(o.x+119,top),Build.ITEMS[item][0])
 		if counts[item]>1: centered(str(counts[item]),x+15,y+13,14,WHITE,26,3)
 		j += 1
 
+func _tome_strip(o:Vector2,ranks:Dictionary,pointer:Vector2):
+	heading("Tomes",o.x,o.y,23,145,ink,0)
+	words("%d / 4"%ranks.size(),o.x+236,o.y,17,muted,2)
+	var books := ranks.keys()
+	for i in Tomes.LIMIT:
+		var tile := Rect2(o+Vector2(i*61,19),Vector2(52,44))
+		var spot := tile.get_center()
+		draw_rect(tile,edge)
+		draw_rect(tile.grow(-2),background)
+		if i>=books.size():
+			centered("+",spot.x,spot.y,20,muted)
+			continue
+		var id:int = books[i]
+		var rank:int = ranks[id]
+		var book:Array = Tomes.BOOKS[id]
+		picture(art("perks/"+book[3]),spot.x-3,spot.y,38)
+		var badge := tile.end-Vector2(7,7)
+		draw_circle(badge,11,PLUM)
+		centered(str(rank),badge.x,badge.y,15,MUSTARD if rank==Tomes.MAX_RANK else CREAM)
+		if tile.has_point(pointer): _hover_label(tile,o+Vector2(119,0),book[0]+"  "+str(rank)+" / 5")
+
 func _sets(o:Vector2,depth:Dictionary):
 	var i = 0
 	for school in depth:
 		if depth[school]<2: continue
-		words("%s set  ×%d"%[school,depth[school]],o.x,o.y+i*minf(23,160.0/depth.size()),17,teal)
+		words("%s set  ×%d"%[school,depth[school]],o.x,o.y+i*minf(23,118.0/depth.size()),17,teal)
 		i += 1
 
 func _copy(s:String,x:float,y:float,width:int):
@@ -887,9 +911,14 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 	draw_rect(Rect2(inner.position,Vector2(inner.size.x,44)),PLUM)
 	keycap(Rect2(inner.position+Vector2(9,8),Vector2(28,28)),str(i+1))
 	_prize_art(Rect2(inner.position+Vector2(0,44),Vector2(inner.size.x,182)),tint)
-	var kind := "TOME"
+	var kind := "INSTANT"
 	var label:String = data.title
 	match data.get("kind","stat"):
+		"tome":
+			var book:Array = Tomes.BOOKS[data.code]
+			kind = "NEW TOME" if not data.upgrade else "TOME +%d"%(data.rank-data.old)
+			label = book[0]
+			picture(art("perks/"+book[3]),x,y+136,150)
 		"fusion":
 			kind = "MASTER FUSION"
 			var pair = Build.RECIPES[data.recipe].slice(1)
@@ -907,9 +936,18 @@ func _choice_card(r:Rect2,i:int,data:Dictionary):
 	sign_text(kind,Vector2(x,y+28),21,inner.size.x-144)
 	draw_rect(Rect2(inner.position.x,y+230,inner.size.x,3),PLUM)
 	plate(Rect2(x-75,y+214,150,34),PLUM,tint,0)
-	centered(RARITY[rarity].to_upper(),x,y+231,16,PLUM)
-	heading(label,x,y+288,29,r.size.x-30)
-	_copy(data.description,x,y+374,int(r.size.x-36))
+	var badge:String = "RANK %d / 5"%data.rank if data.get("kind")=="tome" else RARITY[rarity].to_upper()
+	centered(badge,x,y+231,16,PLUM)
+	if data.get("kind")=="tome":
+		heading(label,x,y+278,28,r.size.x-24)
+		for k in Tomes.MAX_RANK:
+			var bar := Rect2(x-84+34*k,y+301,30,8)
+			draw_rect(bar,teal if k<data.old else (MUSTARD if k<data.rank else edge))
+		centered(data.effect,x,y+337,21,teal,r.size.x-24)
+		_copy(data.description,x,y+392,int(r.size.x-30))
+	else:
+		heading(label,x,y+288,29,r.size.x-30)
+		_copy(data.description,x,y+374,int(r.size.x-36))
 	draw_dashed_line(Vector2(inner.position.x+7,y+445),Vector2(inner.end.x-7,y+445),edge,2,7)
 	action_button(Rect2(inner.position.x+10,y+461,inner.size.x-20,58),"Take",selected,ui.pressed==i,true,false,30)
 
@@ -955,14 +993,15 @@ func _counter():
 	for i in count:
 		var r:Rect2 = actions[i].rect if i < actions.size() else Rect2(o.x+28+i*300,o.y+78,280,536)
 		_choice_card(r,i,game.choices[i])
-	_inventory(o+Vector2(962,108),kit,false)
+	_inventory(o+Vector2(962,108),kit)
 	plate(Rect2(o.x+28,o.y+648,216,56),CREAM)
 	picture(TICKET,o.x+59,o.y+676,36)
 	sign_text("Tickets",o+Vector2(125,676),22,82)
 	centered(str(kit.tickets),o.x+204,o.y+676,28,MUSTARD,66)
 	if actions.size()>count:
 		var cost:int = game.reroll_price()
-		var button := "Reroll [%s]  ·  %d tickets  ·  %d left"%["Y" if ui.pad else "R",cost,game.rerolls_left()]
+		var price := "Free" if cost==0 else ("1 ticket" if cost==1 else "%d tickets"%cost)
+		var button := "Reroll [%s]  ·  %s  ·  %d left"%["Y" if ui.pad else "R",price,game.rerolls_left()]
 		action_button(actions[count].rect,button,ui.focus==count,ui.pressed==count,false,kit.tickets<cost,21)
 	else: centered("No rerolls left this run",o.x+722,o.y+675,18,CREAM,400,4)
 
@@ -973,21 +1012,20 @@ func chest_settled() -> float:
 	return ChestShow.settles_at(chest_rarity())
 
 func arm_chest():
-	show_chest.arm(chest_rarity(),_gold_chest(),_chest_item())
+	var data:Dictionary = game.chest_reveal
+	show_chest.arm(chest_rarity(),_gold_chest(),_chest_item(data),_chest_item(data.get("bonus",{})))
 
 # The id of the item inside, or nothing for a relic.
-func _chest_item() -> String:
-	var data:Dictionary = game.chest_reveal
-	return "" if data.get("kind","item")=="relic" else ITEM_ART[clampi(int(data.get("code",0)),0,ITEM_ART.size()-1)]
+func _chest_item(data:Dictionary) -> String:
+	return "" if data.is_empty() or data.get("kind","item")=="relic" else ITEM_ART[clampi(int(data.get("code",0)),0,ITEM_ART.size()-1)]
 
 func _gold_chest() -> bool:
 	return int(game.chest_reveal.get("chest_kind",Grounds.STATION_CHEST))==Grounds.STATION_RELIC
 
-func _reward(at:Vector2,extent:float):
-	var item := _chest_item()
-	if item.is_empty():
+func _reward(prize,at:Vector2,extent:float):
+	if prize.shown.is_empty():
 		for ring in [[0.43,PLUM],[0.37,MUSTARD],[0.20,CREAM]]: _spark(at,extent*ring[0],ring[1])
-	else: picture(show_chest.prize.get_texture(),at.x,at.y,extent*1.15)
+	else: picture(prize.get_texture(),at.x,at.y,extent*1.15)
 
 # The chest itself and its effects are in chest_show.gd, behind all this.
 func _chest_reveal():
@@ -1007,43 +1045,48 @@ func _chest_reveal():
 		draw_set_transform(Vector2(c.x,c.y-318),0,Vector2.ONE*pop)
 		_marquee(RARITY[rarity]+"!",Vector2.ZERO)
 		draw_set_transform(Vector2.ZERO)
+	var data:Dictionary = game.chest_reveal
+	var bonus:Dictionary = data.get("bonus",{})
+	var offset := 228.0 if bonus else 0.0
 	if settled<0:
 		var q:float = opened/(opened-settled)
 		var from:Vector2 = show_chest.mouth()
 		var at:Vector2 = from.lerp(c-Vector2(0,118),1-pow(1-q,3))
 		var extent := 176*minf(1,q*2.6)*(1+0.24*sin(q*PI))
-		_reward(at,extent)
+		_reward(show_chest.prize,at-Vector2.RIGHT*offset*q,extent)
+		if bonus: _reward(show_chest.bonus_prize,at+Vector2.RIGHT*offset*q,extent)
 		return
-	# The card pops up from its middle.
+	# A bonus uses the same reveal, timer and dismiss action.
 	var grow := 1-0.35*exp(-settled*15)*cos(settled*22)
 	draw_set_transform(c*(1-grow),0,Vector2.ONE*grow)
-	_reward_card(title,rarity)
+	_reward_card(title,data,show_chest.prize,c.x-offset)
+	if bonus: _reward_card("Good Scraps",bonus,show_chest.bonus_prize,c.x+offset)
 	draw_set_transform(Vector2.ZERO)
 	if not actions.is_empty():
-		action_button(actions[0].rect,"Take",true,ui.pressed==0,true,false,30)
+		action_button(actions[0].rect,"Take both" if bonus else "Take",true,ui.pressed==0,true,false,30)
 
-func _reward_card(title:String,rarity:int):
-	var data:Dictionary = game.chest_reveal
+func _reward_card(title:String,data:Dictionary,prize,x:float):
+	var rarity:int = data.rarity
 	var tint:Color = PRIZE_COLORS[rarity]
-	var card := Rect2(c.x-216,c.y-260,432,444)
+	var card := Rect2(x-216,c.y-260,432,444)
 	plate(card,tint,paper,6)
 	draw_rect(card.grow(-3),tint,false,5)
 	var inner := card.grow(-6)
 	draw_rect(Rect2(inner.position,Vector2(inner.size.x,46)),PLUM)
-	sign_text(title,Vector2(c.x,inner.position.y+23),23,inner.size.x-40,tint)
+	sign_text(title,Vector2(x,inner.position.y+23),23,inner.size.x-40,tint)
 	_prize_art(Rect2(inner.position+Vector2(0,46),Vector2(inner.size.x,192)),tint)
-	var high := 0.0 if show_chest.prize.shown.is_empty() else 9.0 # Clear of the rarity plate.
-	_reward(Vector2(c.x,inner.position.y+142-high+sin(t*3)*5),152)
+	var high := 0.0 if prize.shown.is_empty() else 9.0 # Clear of the rarity plate.
+	_reward(prize,Vector2(x,inner.position.y+142-high+sin(t*3)*5),152)
 	var count:int = int(data.get("count",1))
 	if count>1:
 		var badge := Rect2(inner.end.x-66,inner.position.y+56,54,32)
 		plate(badge,MUSTARD,PLUM,2)
 		centered("×%d"%count,badge.get_center().x,badge.get_center().y,18,MUSTARD,46)
 	draw_rect(Rect2(inner.position.x,inner.position.y+238,inner.size.x,3),PLUM)
-	plate(Rect2(c.x-86,inner.position.y+221,172,36),PLUM,tint,0)
-	centered(RARITY[rarity].to_upper(),c.x,inner.position.y+239,17,PLUM)
-	heading(str(data.get("title","")),c.x,inner.position.y+294,32,inner.size.x-32)
-	_copy(str(data.get("description","")),c.x,inner.position.y+368,int(inner.size.x-44))
+	plate(Rect2(x-86,inner.position.y+221,172,36),PLUM,tint,0)
+	centered(RARITY[rarity].to_upper(),x,inner.position.y+239,17,PLUM)
+	heading(str(data.get("title","")),x,inner.position.y+294,32,inner.size.x-32)
+	_copy(str(data.get("description","")),x,inner.position.y+368,int(inner.size.x-44))
 
 func _hero_card(at:Vector2,dims:Vector2,tint:Color):
 	plate(Rect2(at,dims),MUSTARD)
@@ -1066,7 +1109,7 @@ func _pause():
 	centered("HP  %d / %d"%[ceili(p.hp),ceili(p.max_hp)],hero.x+150,hero.y+294,18,CREAM)
 	meter(Rect2(hero.x+14,hero.y+308,272,18),p.hp/maxf(1,p.max_hp),HEALTH)
 	centered("3s countdown on resume",hero.x+150,hero.y+341,16,CREAM)
-	_inventory(c+PAUSE_LOADOUT,p.build,false,true)
+	_inventory(c+PAUSE_LOADOUT,p.build,true)
 	for i in actions.size():
 		if actions[i].has("label"): _paint(i,actions[i].label,i==0)
 	var at := c+Vector2(128,-275)
@@ -1090,7 +1133,8 @@ func _pause():
 			var stat:String = bonuses[i]
 			var pos := at+Vector2(22+198*(i%2),base+30+floori(i/2.0)*pitch)
 			words(stat.capitalize(),pos.x,pos.y,17,ink,0,124)
-			words("+%d"%p.build.stats[stat],pos.x+184,pos.y,17,teal,2,57)
+			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency","Cling"] else ""
+			words("+%d"%p.build.stats[stat]+unit,pos.x+184,pos.y,17,teal,2,57)
 
 func _result():
 	var won:bool = ui.page=="victory"
@@ -1099,7 +1143,7 @@ func _result():
 	plate(Rect2(c-Vector2(239,302),Vector2(478,45)),MUSTARD)
 	centered("Stage %d    ·    %s    ·    %s"%[_stage(),_clock(),game.profile.HEATS[game.heat]],c.x,c.y-280,21,CREAM,450)
 	_hero_card(c+Vector2(-580,-231),Vector2(370,468),MINT if won else Color("ff9278"))
-	_inventory(c+Vector2(-130,-201),p.build,false)
+	_inventory(c+Vector2(-130,-201),p.build)
 	var at := c+Vector2(190,-231)
 	_panel_header(at,390,468)
 	heading("Run stats",at.x+26,at.y+30,29,338,CREAM,0)
