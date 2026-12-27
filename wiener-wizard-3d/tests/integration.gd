@@ -19,6 +19,8 @@ func _warm_shaders(game):
 
 func _ride_stages(game,bell_idx:int):
 	var p = game.players[1]
+	var books:int = p.build.tomes.packed()
+	check(books!=0,"golden boon added to the loadout")
 	var kit := [p.build.held.duplicate(),p.build.loot.size(),p.build.chests_opened,game.prizes.collected]
 	for stage in [2,3]:
 		game.map_seed = 4711 # Real runs deal a fresh layout. The bot seed does not.
@@ -30,6 +32,7 @@ func _ride_stages(game,bell_idx:int):
 		check(game.combat.stage==stage and game.park.current_seed!=layout and game.prizes.nodes.size()==game.park.grounds.stations.size(),"stage %d rebuilds the park"%stage)
 		check(not game.prizes.any_used() and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
 		check(p.hp>0 and p.position.length()<8 and p.velocity==Vector3.ZERO,"the squad lands on the plaza on its feet")
+		check(p.build.tomes.packed()==books,"tome slots and ranks persist through the gate")
 		check(p.build.held==kit[0] and p.build.chests_opened==kit[2] and game.prizes.collected==kit[3],"builds, powers and prices carry over")
 		game.pending_levels = 0
 		game.queued_boons.clear()
@@ -45,7 +48,11 @@ func _ride_stages(game,bell_idx:int):
 			var gold:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_RELIC)
 			p.build.tickets = 5000
 			var before:int = p.build.loot.size()
-			check(game.prizes.interact_station(1,gold) and p.build.loot.size()==before+1,"gold chests give rare items once the power is owned")
+			p.ranks[game.Progress.SCRAPS] = 4
+			p.build.rng.seed = 6 # A roll of 25 misses the 20% chance at rank four.
+			check(game.prizes.interact_station(1,gold) and game.chest_reveal.rarity>=2,"gold chests give rare items once the power is owned")
+			check(p.build.loot.size()==before+1 and not game.chest_reveal.has("bonus"),"Good Scraps rank four misses on a roll of 25")
+			p.ranks[game.Progress.SCRAPS] = 0
 			game.dismiss_chest()
 			kit[2] = p.build.chests_opened
 		check(game.prizes.interact_station(1,bell_idx),"stage %d bell"%stage)
@@ -70,7 +77,10 @@ func _level_offers(game):
 	for i in 5:
 		var before:Array = game.choices.duplicate()
 		spent.append(game.reroll_price())
+		var old_revision:int = game.revision
 		game.trade("reroll")
+		game._act(1,"pick",0,old_revision)
+		check(game.offers.has(1) and game.revision>old_revision,"stale pick after reroll rejected")
 		check(not game.choices.any(func(card): return before.any(func(old): return old.title==card.title)),"reroll %d deals new cards"%(i+1))
 	check(spent==[5,10,15,20,25] and p.build.tickets==25,"each reroll costs 5 more tickets")
 	check(game.level_timer>=8.0,"reroll leaves time to read")
@@ -146,12 +156,16 @@ func _check_run():
 	check(profile.payout==105,"no duplicate first clear bonus")
 	for rank in 5: assert(profile.buy(profile.PADDING))
 	check(not profile.buy(profile.PADDING) and profile.totals.tokens==160,"rank cap and rising token prices")
+	# A saved profile predating the new effects keeps the same keys and slots.
+	profile.totals.merge({"Tip Jar":1,"Loyalty Card":2,"Regulars":3,"Good Scraps":4,"Warm Bun":5})
 	profile.hero = 5
 	profile.path = "user://test-progress-%d.cfg" % OS.get_process_id()
 	profile.save()
 	var restored = game.Progress.new()
 	restored.restore(profile.path)
 	check(restored.hero==0 and restored.available()==profile.available(),"retired hero falls back to starter without losing spells")
+	var ranks = restored.ranks()
+	check([ranks[11],ranks[12],ranks[13],ranks[14],ranks[17]]==[1,2,3,4,5] and restored.totals.tokens==160,"saved permanent ranks retain their positions and tokens")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
 	kit.held = [Vector2i(0,1),Vector2i(1,1)]
@@ -159,7 +173,7 @@ func _check_run():
 	check(kit.stats.BurnDamage==2,"two flame set")
 	kit.held.pop_back()
 	kit.update_sets(null)
-	check(kit.stats.is_empty(),"selling removes set bonuses")
+	check(kit.stats.is_empty(),"losing the school pair removes its bonus")
 	game.fixed_seed = 0
 	game.start_run("solo")
 	await physics_frame
@@ -285,7 +299,7 @@ func _check_run():
 	for _t in 130:
 		game.prizes.step(1.0/60.0, {})
 	check(game.prizes.is_used(shrine_idx) and not game.level_pause and game.is_busy(1) and not game.is_busy(23),"shrine boon goes immediately to whoever charged it")
-	check(game.offer_kind=="golden" and game.choices.size()==3 and game.choices.all(func(card): return card.kind=="stat" and card.rarity==2),"golden boon offers three premium stats")
+	check(game.offer_kind=="golden" and game.choices.size()==3 and game.choices.all(func(card): return card.kind=="tome" and card.rarity==2 and card.rank==card.old+2),"golden boon offers three double ranks")
 	game._act(1,"pick",0,game.revisions[1])
 	check(not game.is_busy(1) and game.choices.is_empty(),"personal shrine boon taken")
 	game.resume_countdown = 0.0
@@ -375,12 +389,14 @@ func _check_run():
 	await physics_frame
 	await physics_frame
 	check(not game.prizes.bell_discovered,"new run hides the bell")
+	check(game.players[1].build.tomes.ranks.is_empty(),"new run clears tomes")
 	check(not game.endless and game.prizes.collected==0 and game.players[1].level==0,"new run resets powerups")
 	check(game.combat.stage==1 and game.combat.spice==0 and game.players[1].build.chests_opened==0,"new run starts at stage one")
 	_crowd_contact(game)
 	game.leave()
 	_surrounded(game,false)
 	_surrounded(game,true)
+	_permanent_upgrades(game)
 	_debug_loadout(game)
 	game.profile.totals = profile.totals.duplicate()
 	for index in profile.HEROES.size():
@@ -394,6 +410,72 @@ func _check_run():
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _permanent_upgrades(game):
+	game.start_run("solo")
+	game.debug_run = true
+	var p = game.players[1]
+	var kit = p.build
+	var P = game.Progress
+	p.ranks = P.new().ranks()
+	for rank in 6:
+		p.ranks[P.REGULARS] = rank
+		for used in game.Build.REROLL_LIMIT:
+			assert(game.Build.level_reroll_cost(used,p.ranks)==5*(used+1)-rank)
+	kit.tickets = 0
+	game._begin_level_up()
+	game.trade("reroll")
+	check(kit.tickets==0 and game.rerolls_left()==4 and game.reroll_price()==5,"a free first reroll still uses one of five")
+	game._timeout_pick(1)
+	game.resume_countdown = 0.0
+	game._spawn(23,1)
+	var mate = game.players[23]
+	p.ranks[P.JAR] = 2
+	mate.ranks[P.JAR] = 4
+	game.combat._die(game.combat._spawn(game.combat.Rules.GRUNT,Vector3.ZERO))
+	check(kit.tickets==0 and mate.build.tickets==0,"ordinary kills pay no Tip Jar bonus")
+	game.combat.trigger_rush_horde(Vector3.ZERO,7)
+	for e in game.combat.enemies.values():
+		if e.elite: game.combat._die(e)
+	check(kit.tickets==22 and mate.build.tickets==44 and p.deeds.tickets==22,"eleven elites pay each owner at their own rank")
+	game.level_pause = true # Accumulate levels without dealing to a mock peer.
+	p.ranks[P.BUN] = 2
+	mate.ranks[P.BUN] = 5
+	p.hp = p.max_hp*0.4
+	mate.hp = 0.0
+	game.award(36)
+	check(kit.tickets==58 and mate.build.tickets==80,"36 opening XP pay 36 personal tickets")
+	check(p.level==2 and is_equal_approx(p.hp,p.max_hp*0.48) and mate.hp==0,"two levels heal twice and never revive")
+	mate.hp = mate.max_hp-1.0
+	game.award(game.need(p.level,p))
+	check(mate.hp==mate.max_hp,"Warm Bun stops at maximum health")
+	game.level_pause = false
+	game.pending_levels = 0
+	p.ranks[P.LOYALTY] = 1
+	game.heat = 0
+	check(game.prizes.chest_cost(1)==11 and game.prizes.chest_cost(23)==12,"first Loyalty rank discounts only its owner")
+	game.heat = 2
+	p.ranks[P.LOYALTY] = 5
+	check(game.prizes.chest_cost(1)==11 and game.prizes.chest_cost(23)==15,"Hot chest markup precedes the personal discount")
+	var stations:Array = game.park.grounds.stations
+	var chest := stations.find_custom(func(st): return st.kind==game.park.Grounds.STATION_CHEST)
+	var gold := stations.find_custom(func(st): return st.kind==game.park.Grounds.STATION_RELIC)
+	p.ranks[P.SCRAPS] = 5
+	kit.rng.seed = 6 # Bonus roll lands exactly on 25.
+	kit.tickets = 11
+	check(game.prizes.interact_station(1,chest) and kit.tickets==0 and kit.chests_opened==1,"two prizes cost one discounted chest")
+	var reward:Dictionary = game.chest_reveal
+	check(kit.loot.size()==2 and reward.has("bonus") and reward.code!=reward.bonus.code and mate.build.loot.is_empty(),"both different items go to the opener")
+	game.dismiss_chest()
+	game.dismiss_chest()
+	check(kit.loot.size()==2 and not game.is_busy(1),"dismissal cannot duplicate either prize")
+	kit.rng.seed = 7 # First draw on a new gold power.
+	kit.tickets = 200
+	check(game.prizes.interact_station(1,gold) and game.chest_reveal.kind=="relic" and game.chest_reveal.has("bonus"),"new gold power can reveal a personal bonus")
+	check(game.prizes.collected!=0 and kit.loot.size()==3 and mate.build.loot.is_empty(),"gold still gives the squad its power")
+	game.dismiss_chest()
+	game._peer_left(23)
+	game.leave()
 
 func _debug_loadout(game):
 	check(game.supports_debug_loadout("Windows",false,false),"Windows releases include the loadout editor")

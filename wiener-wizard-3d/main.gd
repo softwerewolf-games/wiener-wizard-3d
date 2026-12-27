@@ -48,9 +48,6 @@ var paused := false
 var paused_by := 0
 var resume_countdown := 0.0
 
-var browsing := {}
-var market := {}
-var intermission := false
 var revision := 0
 var revisions := {}
 var elapsed := 0.0
@@ -255,7 +252,6 @@ func leave():
 # packets from the old run are never mistaken for the next one.
 func _end_run():
 	started = false
-	intermission = false
 	level_pause = false
 	level_timer = 0.0
 	waiting_level = false
@@ -272,8 +268,6 @@ func _end_run():
 	chest_version = 0
 	personal_boon = false
 	ticket_change.clear()
-	browsing.clear()
-	market.clear()
 	revisions.clear()
 	revision = 0
 	profile.save()
@@ -311,7 +305,6 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 		p.speed_mult += 0.005*ranks[Progress.RAIL]
 		if host:
 			p.build.tickets += 2 * ranks[Progress.FLOAT_XP]
-	p.build.wave = mini(20,combat.wave)
 	p.triple_jump = bool(prizes.collected & 2)
 	if host:
 		invulnerable[id] = elapsed + 3.0
@@ -441,10 +434,10 @@ func _peer_left(id):
 		party.erase(id)
 		_share_party()
 	if not players.has(id): return
+	combat.chains.forget(id)
 	players[id].queue_free()
 	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
 	order.erase(id)
-	browsing.erase(id)
 	revisions.erase(id)
 	level_picks.erase(id)
 	busy.erase(id)
@@ -516,11 +509,14 @@ func can_debug_loadout() -> bool:
 		and supports_debug_loadout(OS.get_name(),OS.is_debug_build(),OS.has_feature("internal"))
 
 # Local only. Never route these edits through trade() or the upgrade RPC.
-func debug_loadout(item:bool,code:int,delta:int) -> bool:
+func debug_loadout(item:bool,code:int,delta:int,tome:=false) -> bool:
 	if not can_debug_loadout() or delta not in [-1,1]: return false
 	var p = players[me]
 	var previous_hp:float = p.hp
-	if item:
+	if tome:
+		if not p.build.tomes.change(p,code,delta,true): return false
+		combat.chains.forget(me)
+	elif item:
 		if not p.build.debug_item(p,code,delta): return false
 	else:
 		if not p.build.debug_spell(p,code,delta,combat.automatic.get(me,[])): return false
@@ -568,7 +564,7 @@ func _physics_process(dt):
 			level_timer = maxf(0.0, level_timer - dt)
 			if level_timer <= 0.0:
 				for id in offers.keys():
-					_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
+					_timeout_pick(id)
 			if kind == "host":
 				frame += 1
 				if frame % 4 == 0: _broadcast()
@@ -663,7 +659,10 @@ func _snapshot_roster() -> Dictionary:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
-		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed,p.build.chests_opened],values,last_input.get(id,[0])[0]]
+		var kit = p.build
+		var loadout := [kit.held,kit.tickets,combat.wave,combat.wave_ticks,kit.loot,kit.stats,
+			p.ranks,kit.aimed,kit.chests_opened,kit.tomes.packed()]
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,loadout,values,last_input.get(id,[0])[0]]
 	return roster
 
 func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
@@ -736,14 +735,15 @@ func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 		for i in STATS.size(): p.set(STATS[i],row[7][i])
 		p.build.held = row[6][0]
 		p.build.tickets = row[6][1]
-		p.build.tray = row[6][6]
+		# Use the host's ranks for the prices shown beside chests and rerolls.
+		if row[6][6] is PackedByteArray: p.ranks = row[6][6]
 		p.build.aimed = row[6][7]
 		combat.wave = row[6][2]
 		combat.wave_ticks = row[6][3]
 		p.build.loot = row[6][4]
 		p.build.stats = row[6][5]
 		if row[6].size() > 8: p.build.chests_opened = row[6][8]
-		p.build.wave = mini(20,combat.wave)
+		if row[6].size()>9: p.build.tomes.sync(row[6][9])
 		if fresh or id != me:
 			targets[id] = row[1]
 			if fresh: p.position = row[1]
@@ -835,6 +835,12 @@ func add_tickets(id:int, amount:int):
 	p.build.tickets += amount
 	p.deeds.tickets = p.deeds.get("tickets", 0) + amount
 
+# An elite pays every Tip Jar owner once, regardless of the killing spell.
+func on_elite_defeated():
+	for id in order:
+		var p = players[id]
+		add_tickets(id,p.ranks[Progress.JAR]+p.build.stats.get("EliteTickets",0))
+
 func spend_tickets(id:int, amount:int) -> bool:
 	if not players.has(id): return false
 	var p = players[id]
@@ -870,6 +876,10 @@ func award(amount:int):
 	for p in players.values():
 		p.level = squad_level
 		p.xp = squad_xp
+		# Count earned levels once, even if the player rerolls or times out.
+		if leveled>0 and p.hp>0 and p.ranks[Progress.BUN]:
+			var heal:float = p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled
+			p.hp = minf(p.max_hp,p.hp+heal)
 	if leveled > 0:
 		pending_levels += leveled
 		if not level_pause: _next_offer()
@@ -895,11 +905,10 @@ func _begin_personal_boon(id:int, golden:bool):
 	_send_level_offer(id, false, reason, false, LEVEL_TIMEOUT)
 	_refresh_mouse()
 
-func open_chest_reveal(id:int, reward:Dictionary, stack_count:int, chest_kind:int):
+func open_chest_reveal(id:int, reward:Dictionary, chest_kind:int):
 	if not host or not players.has(id): return
 	revisions[id] = revisions.get(id, 0) + 1
 	var payload := reward.duplicate()
-	payload["count"] = stack_count
 	payload["chest_kind"] = chest_kind
 	payload["version"] = revisions[id]
 	busy[id] = {"kind": "chest", "timer": LEVEL_TIMEOUT, "golden": false}
@@ -964,7 +973,7 @@ func _step_busy_timers(dt:float):
 			if entry.kind == "chest":
 				_end_chest(id, revisions.get(id, 0))
 			elif offers.has(id):
-				_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
+				_timeout_pick(id)
 			else:
 				busy.erase(id)
 
@@ -1037,13 +1046,18 @@ func _reroll(id:int):
 		_notify_peer(id, "No rerolls left this run")
 		return
 	var cost := Build.level_reroll_cost(kit.level_rerolls, p.ranks)
-	if not spend_tickets(id, cost):
+	if tickets_of(id)<cost:
 		_notify_peer(id, "Need %d Tickets to reroll" % cost)
 		return
-	kit.level_rerolls += 1
 	var is_personal:bool = busy.get(id, {}).get("kind", "") == "shrine"
 	var reason:String = ("golden" if busy[id].get("golden", false) else "boon") if is_personal else offer_kind
-	offers[id] = _deal(p, reason, offers[id])
+	var next := _deal(p,reason,offers[id])
+	if next.all(func(card): return card in offers[id]):
+		_notify_peer(id,"No other choices available")
+		return
+	if not spend_tickets(id,cost): return
+	kit.level_rerolls += 1
+	offers[id] = next
 	if is_personal:
 		busy[id].timer = maxf(float(busy[id].timer), REROLL_TIME)
 		_send_level_offer(id, false, reason, false, float(busy[id].timer))
@@ -1109,6 +1123,14 @@ func trade(action:String,index:=-1):
 func _select(action:String,index:int,version:int):
 	if host: _act(multiplayer.get_remote_sender_id(),action,index,version)
 
+func _timeout_pick(id:int):
+	var pick := Build.safe_choice(offers[id])
+	if pick<0:
+		# No safe selection in this hand. Only the host timeout can do this.
+		offers[id] = [Build.Tomes.instant(0)]
+		pick = 0
+	_act(id,"pick",pick,revisions.get(id,0))
+
 func _act(id,action:String,index:int,version:int):
 	if mode!="playing" or not players.has(id): return
 	var p = players[id]
@@ -1142,8 +1164,6 @@ func _finish(result):
 	if not debug_run and not endless and mode=="playing":
 		profile.finish(mini(20,combat.wave),heat,result=="victory",combat.stage-1)
 		if result=="defeat": profile.record_character({"deaths":1})
-	market = {}
-	browsing.clear()
 	mode = result
 	team_paused = false
 	paused = false
@@ -1304,7 +1324,9 @@ func _test(dt):
 		return
 	max_players_seen = maxi(players.size(),max_players_seen)
 	if not chest_reveal.is_empty(): dismiss_chest()
-	if not choices.is_empty(): choose(0)
+	if choices and players.has(me):
+		var tome := choices.find_custom(func(card): return card.kind=="tome")
+		choose(tome if tome>=0 and players[me].build.tomes.ranks.is_empty() else 0)
 	if players.has(me):
 		var p = players[me]
 		if kind=="join" and frame%30==0 and p.build.aimed[0]<0: trade("aim",0)
@@ -1322,7 +1344,9 @@ func _test(dt):
 	if kind=="join" and test_clock>30 and players.has(me): assert(players[me].build.aimed[0]>=0)
 	if test_clock > (39.0 if host else 34.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
-		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
+		var has_book:bool = players.has(me) and not players[me].build.tomes.ranks.is_empty()
+		print("TEST_TOMES ",players[me].build.tomes.ranks if has_book else {})
+		var ok = has_book and move_distance>10 and peak_height>1 and peak_level>=1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
 		set_physics_process(false)
 		leave()
 		# Fixed-FPS bots can finish while Godot's real-time mixer still owns a WAV.

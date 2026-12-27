@@ -4,6 +4,7 @@ const Grounds = preload("res://arena/grounds.gd")
 const Paint = preload("res://arena/paint.gd")
 const Props = preload("res://arena/props.gd")
 const Build = preload("res://combat/build.gd")
+const Progress = preload("res://progression.gd")
 
 const LABELS := ["Twin Twists  ·  Split projectiles", "Soda Pop  ·  Third jump", "Flash Fry  ·  Burning dashes"]
 const RELIC_INFO := [
@@ -140,13 +141,15 @@ func _model(draw:Callable) -> Mesh:
 	draw.call(art)
 	return art.bake()
 
-# Each wizard has their own rising chest price:
-# 12, 18, 27, 41, 61, 91, 137, 205, 308, 461, 692.
+# The prompt, auto-open check and purchase all use the opener's price.
 func chest_cost(peer_id:int = 1) -> int:
-	var opened := 0
-	if game and game.players.has(peer_id):
-		opened = game.players[peer_id].build.chests_opened
-	return roundi(CHEST_BASE * pow(CHEST_GROWTH, opened))
+	var p = game.players.get(peer_id) if game else null
+	var opened:int = p.build.chests_opened if p else 0
+	var price := roundi(CHEST_BASE * pow(CHEST_GROWTH, opened))
+	if game and game.heat>=2: price = roundi(price*(100+Progress.HOT_CHEST_MARKUP)/100.0)
+	# Round the discounted price down so even the first rank saves a ticket.
+	var discount:int = p.ranks[Progress.LOYALTY]*Progress.LOYALTY_DISCOUNT if p else 0
+	return maxi(1,price*(100-discount)/100)
 
 func press_cost() -> int:
 	return roundi(PRESS_BASE * pow(PRESS_GROWTH, presses_used))
@@ -347,18 +350,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 				return false
 			p.build.chests_opened += 1
 			_mark_used(idx)
-			if st.kind == Grounds.STATION_RELIC:
-				if collected & (1 << st.meta): # Already ours from an earlier stage.
-					_grant_personal_chest(peer_id, st.pos, true, Grounds.STATION_RELIC)
-					_refresh_visibility()
-					return true
-				update(collected | (1 << st.meta))
-				var info:Array = RELIC_INFO[st.meta]
-				game.open_chest_reveal(peer_id, {"kind": "relic", "code": st.meta, "rarity": 3, "title": info[0], "description": info[1]}, 1, Grounds.STATION_RELIC)
-				game._announce(LABELS[st.meta])
-				game.fx([["blast", st.pos + Vector3.UP, st.meta % 3, 4.0]])
-			else:
-				_grant_personal_chest(peer_id, st.pos, false, Grounds.STATION_CHEST)
+			_grant_personal_chest(peer_id,st)
 			_refresh_visibility()
 			return true
 		Grounds.STATION_RUSH_BELL:
@@ -428,12 +420,34 @@ func _complete_shrine(idx:int, chargers:Array):
 	game.fx([["blast", st.pos + Vector3.UP * 1.5, 1, 5.5]])
 	_refresh_visibility()
 
-func _grant_personal_chest(peer_id:int, pos:Vector3, rare_only:bool, chest_kind:int):
+func _chest_item(p,rare:bool,exclude:=-1) -> Dictionary:
+	var code:int = p.build.roll_item(p,rare,exclude)
+	p.build.receive(p,code)
+	var item := Build.item_info(code)
+	item.count = p.build.loot.count(code)
+	return item
+
+func _grant_personal_chest(peer_id:int,st:Dictionary):
 	var p = game.players[peer_id]
-	var code:int = p.build.roll_item(p, rare_only)
-	p.build.receive(p, code)
-	game.open_chest_reveal(peer_id, Build.item_info(code), p.build.loot.count(code), chest_kind)
-	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
+	var gold:bool = st.kind==Grounds.STATION_RELIC
+	var reward:Dictionary
+	var first_item := -1
+	var new_power:bool = gold and not (collected & (1 << st.meta))
+	if new_power:
+		update(collected | (1 << st.meta))
+		var info:Array = RELIC_INFO[st.meta]
+		reward = {"kind":"relic","code":st.meta,"rarity":3,"title":info[0],"description":info[1]}
+		game._announce(LABELS[st.meta])
+	else:
+		# An already owned gold power pays a rare item instead.
+		reward = _chest_item(p,gold)
+		first_item = reward.code
+	# One personal roll per paid chest. Grant both before showing the reveal.
+	var chance:int = p.ranks[Progress.SCRAPS]*Progress.SCRAPS_CHANCE
+	if chance>0 and p.build.rng.randi_range(1,100)<=chance:
+		reward.bonus = _chest_item(p,false,first_item)
+	game.open_chest_reveal(peer_id,reward,st.kind)
+	game.fx([["blast",st.pos+Vector3.UP,st.meta%3 if new_power else 2,4.0 if new_power else 4.5]])
 
 func _step_trials():
 	if trials.is_empty(): return

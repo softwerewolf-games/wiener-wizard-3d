@@ -270,14 +270,9 @@ func _test_density():
 			if combat.kills==1: _check(combat.drops.size()==1,"first outer grunt awards XP")
 	var hearts = combat.drops.values().filter(func(d): return d.type==R.HEART)
 	var total := 0
-	var ranks = Director.Progress.new().ranks()
-	var build = players[1].build
 	for d in combat.drops.values():
-		if d.type==R.XP:
-			total += d.amount
-			build.collect(d.amount,ranks)
-	_check(build.tickets==28 and build.fraction==80,"wave one ticket payout and carry")
-	_check(combat.kills==108 and total==36,"triple wave one density with original XP and ticket value")
+		if d.type==R.XP: total += d.amount
+	_check(combat.kills==108 and total==36,"opening crowd shares 36 XP across 108 enemies")
 	_check(hearts.size()==1 and players[1].hp==37,"hearts and Leech use the original kill budget")
 	_reset()
 	combat.wave = 20
@@ -763,7 +758,7 @@ func _test_aimed():
 	kit.grant(Vector2i(1,1))
 	_check(kit.held[kit.aimed[1]]==Vector2i(1,2) and kit.held[kit.aimed[0]]==Vector2i(3,1),"a merged spell stays aimed")
 	kit._drop(kit.aimed[0])
-	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"selling frees its button")
+	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"removing an aimed spell frees its button")
 	kit.aimed = [-1,-1]
 	for spell in [Book.CLEAVE,Book.SKEWER,Book.FRYER,Book.ONION_RING,Book.STORM_RANGED,Book.FLAME_TRAP,Book.SENTRY,Book.SQUEEZE_BOTTLE,Book.FROST_CONTROL,Book.BACKSPLASH,-6]:
 		kit.held = [Vector2i(spell,1)]

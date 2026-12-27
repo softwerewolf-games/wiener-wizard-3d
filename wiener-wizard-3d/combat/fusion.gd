@@ -121,9 +121,10 @@ func _note(gen:int,at:Vector3,title:String):
 func _prime(r):
 	var first:int = Build.RECIPES[r.recipe][1]
 	var liquid:int = [R.GREASE,R.WATER,R.ICE][r.recipe]
-	d.ground.pour(liquid,r.pos,PRIME,r.power,4.0)
-	d._vfx("blast",r.pos,B.SPELLS[first].style,PRIME,Vector3.ZERO,first)
-	for e in _reach(r.pos,4.0):
+	var extent:float = d.size_for(r.owner)
+	d.ground.pour(liquid,r.pos,PRIME*extent,r.power,4.0)
+	d._vfx("blast",r.pos,B.SPELLS[first].style,PRIME*extent,Vector3.ZERO,first)
+	for e in _reach(r.pos,4.0*extent):
 		match r.recipe:
 			TRIPLE:
 				e.oil = maxf(e.oil,3.0)
@@ -144,10 +145,12 @@ func _set_off(r):
 	var hit:float = (110 if r.recipe==TRIPLE else 80)*r.power
 	var killed := false
 	var blocks := 0
-	if r.recipe==TRIPLE: d.ground.burn_area(r.pos,BLAST,r.power)
-	if r.recipe==MONSOON: d.ground.electrify(r.pos,2.9,1.0,amp,stats.get("ChargeLinger",0)*0.2)
-	d._vfx("blast",r.pos,B.SPELLS[second].style,BLAST,Vector3.ZERO,second)
-	for e in _reach(r.pos,BLAST):
+	var extent:float = d.size_for(r.owner)
+	var radius := BLAST*extent
+	if r.recipe==TRIPLE: d.ground.burn_area(r.pos,radius,r.power)
+	if r.recipe==MONSOON: d.ground.electrify(r.pos,2.9*extent,1.0,amp,stats.get("ChargeLinger",0)*0.2)
+	d._vfx("blast",r.pos,B.SPELLS[second].style,radius,Vector3.ZERO,second)
+	for e in _reach(r.pos,radius):
 		var blow := hit
 		match r.recipe:
 			TRIPLE: d.scorch(e,r.power,d.burn_bonus(player),3.0)
@@ -157,16 +160,16 @@ func _set_off(r):
 			PLATTER:
 				# A few blocks throw shards. More would only repeat the same hits.
 				if e.cube>0 or e.ice>0:
-					if blocks<4: d._shatter(e.pos,r.power,e.cube>0)
+					if blocks<4: d._shatter(e.pos,r.power,e.cube>0,extent)
 					blocks += 1
 					blow = blow*(3 if e.cube>0 else 2)+stats.get("ShatterDamage",0)*r.power
 					d.thaw(e)
-		d._damage(e,blow,r.pos,second)
+		d._damage(e,blow,r.pos,second,r.owner)
 		killed = killed or e.hp<=0
 	_note(r.gen,r.pos,Build.RECIPES[r.recipe][0].to_upper()+"!")
 	if r.gen>=LAST or (not killed and r.recipe!=MONSOON): return
 	var storm:bool = r.recipe==MONSOON
-	for e in spread(r.pos,2 if storm else 1,LEAP,BLAST,BLAST*2,_ready.bind(r.recipe)):
+	for e in spread(r.pos,2 if storm else 1,LEAP*extent,radius,radius*2,_ready.bind(r.recipe)):
 		if storm: _trail(r.pos,e.pos,r.power,amp)
 		else: d._vfx("ray",r.pos+Vector3.UP,B.SPELLS[second].style,1.0,d._center(e),second)
 		_queue(r.recipe,e.pos,r.gen+1,r.owner,r.power,false,FUSE)
@@ -198,10 +201,11 @@ func step(f,dt:float):
 		B.ONION_RING: _relay(f,p,dt)
 
 func _grind(f,dt:float):
+	var extent:float = d.size_for(f.owner)
 	for e in d.enemies.values():
 		if e.hp<=0 or e.type>=R.BILL: continue
 		var span:Vector3 = d._flat(f.pos-e.pos)
-		if span.length()<9: e.push = span.normalized()*minf(span.length()*3,16)
+		if span.length()<9*extent: e.push = span.normalized()*minf(span.length()*3,16)
 	f.tick -= dt
 	if f.tick>0: return
 	f.tick = 0.5
@@ -256,29 +260,31 @@ func _roll(f,dt:float):
 	if f.tick>0: return
 	var victim = null
 	var best := INF
-	for e in d._near(f.pos,f.radius+3):
+	var extent:float = d.size_for(f.owner)
+	for e in d._near(f.pos,f.radius*extent+3):
 		var gap:float = d._flat(e.pos-f.pos).length()
-		if e.hp>0 and gap<f.radius+R.SIZE[e.type]*0.6 and gap<best:
+		if e.hp>0 and gap<f.radius*extent+R.SIZE[e.type]*0.6 and gap<best:
 			best = gap
 			victim = e
 	if not victim: return
 	var at:Vector3 = victim.pos
-	for e in _reach(at,f.radius+1.7):
+	var radius:float = (f.radius+1.7)*extent
+	for e in _reach(at,radius):
 		e.goo = maxf(e.goo,3.0)
 		e.toxic = maxf(e.toxic,5.0)
 		e.venom = maxf(e.venom,f.power*8*(1+_stats(f.owner).get("AcidPotency",0)*0.01))
 		if e.candy<0 or f.gen<e.candy:
 			e.candy = f.gen
 			e.sweet = [f.owner,f.power]
-		d._damage(e,45*f.power,at,B.ACID_SPRAY)
-	d.ground._drop(R.ACID,at,f.radius,f.power,3.0)
-	d._vfx("blast",at,R.GAS,f.radius+1.7,Vector3.ZERO,B.STICKY_BOUNCE)
+		d._damage(e,45*f.power,at,B.ACID_SPRAY,f.owner)
+	d.ground.pour(R.ACID,at,f.radius*extent,f.power,3.0)
+	d._vfx("blast",at,R.GAS,radius,Vector3.ZERO,B.STICKY_BOUNCE)
 	f.hops -= 1
 	f.tick = 0.13
 	if f.hops<=0:
 		d.fields.erase(f.id)
 		return
-	var next := spread(at,1,25,f.radius+1.7)
+	var next := spread(at,1,25,radius)
 	f.dir = d._flat(next[0].pos-f.pos).normalized() if next else f.dir.rotated(Vector3.UP,PI/2)
 
 # Coated enemies pop into smaller candies when they fall.
@@ -329,16 +335,17 @@ func _relay(f,p,_dt:float):
 	d.fields.erase(f.id)
 	_note(f.gen,f.pos,"DIJON DYNAMO!")
 	if f.gen>=LAST: return
-	var next := spread(f.pos,1,24,5)
+	var next := spread(f.pos,1,24*d.size_for(f.owner),5)
 	if next: _ring(f.owner,f.pos,next[0].pos,f.power,f.gen+1,0.0,f.slot)
 
 func _link(f,from:Vector3):
+	var extent:float = d.size_for(f.owner)
 	d._vfx("arc",from+Vector3.UP,R.SHOCK,1.0,f.pos+Vector3.UP)
 	var reach := from.distance_to(f.pos)
 	for e in d.enemies.values():
 		if e.hp<=0: continue
 		var close := Geometry3D.get_closest_point_to_segment(e.pos,from,f.pos)
-		if d._flat(e.pos-close).length()<1.7+R.SIZE[e.type]*0.4: d.arsenal._hit(d,f.owner,B.STORM_RANGED,e,from,f.power,17)
+		if d._flat(e.pos-close).length()<1.7*extent+R.SIZE[e.type]*0.4: d.arsenal._hit(d,f.owner,B.STORM_RANGED,e,from,f.power,17)
 	var amp:float = d.amps(_stats(f.owner),f.power)
-	for i in range(1,4): d.ground.electrify(from.lerp(f.pos,i/3.0),0.8,1.0,amp)
-	if reach<0.1: d.ground.electrify(f.pos,0.8,1.0,amp)
+	for i in range(1,4): d.ground.electrify(from.lerp(f.pos,i/3.0),0.8*extent,1.0,amp)
+	if reach<0.1: d.ground.electrify(f.pos,0.8*extent,1.0,amp)

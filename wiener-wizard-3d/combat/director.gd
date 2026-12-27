@@ -22,6 +22,7 @@ const TARGET_RANGE = 27.0
 var arsenal := Arsenal.new()
 var ground := Ground.new(self)
 var fusion := Fusion.new(self)
+var chains := preload("chain_reaction.gd").new(self)
 var game
 var terrain := Callable()
 var twin := false
@@ -114,6 +115,7 @@ func tick(dt:float, commands:Dictionary):
 			if not game.players.has(id):
 				automatic.erase(id)
 				arsenal.forget(id)
+				chains.forget(id)
 	_direct()
 	step += 1
 	# Steering reads last tick's buckets. Rebuild after movement so projectile
@@ -130,6 +132,7 @@ func tick(dt:float, commands:Dictionary):
 	for f in fields.values(): _field_step(f,dt)
 	fusion.flow(dt)
 	ground.flow(dt)
+	chains.step()
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
 	indexed = false
@@ -280,6 +283,7 @@ func enter_stage(number:int,time:float):
 	ground.reset()
 	parade.spell_fx.mop()
 	fusion.reactions.clear()
+	chains.reset()
 	boss_id = -1
 	boss_name = ""
 	boss_ratio = 0.0
@@ -727,6 +731,11 @@ func _attack(e):
 				_vfx("blast",e.pos,Rules.PAN,radius)
 	e.action = Rules.WALK
 
+func size_for(id:int) -> float:
+	var player = game.players.get(id)
+	if not player or not player.get("build"): return 1.0
+	return 1.0+0.01*player.build.stats.get("FamilySize",0)
+
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 	if p.get("hero")==4 and step%12==0:
 		for nearby in enemies.values():
@@ -771,13 +780,13 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 			if spell>Rules.GAS:
 				if not arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)) if target else heading,target,power,sight.point if hand>=0 else null): continue
 			elif spell==Rules.SHOCK and not target:
-				if not _shock_ground(p,muzzle,sight.point,power): continue
+				if not _shock_ground(p,muzzle,sight.point,power,id): continue
 			elif spell==Rules.SHOCK:
 				var struck := {}
-				_chain(p,muzzle,target,power,struck)
+				_chain(p,muzzle,target,power,struck,id)
 				if twin:
 					var other = _target(muzzle,TARGET_RANGE,struck)
-					if other: _chain(p,muzzle,other,power*0.65,struck)
+					if other: _chain(p,muzzle,other,power*0.65,struck,id)
 			else:
 				_shoot(spell,muzzle,heading*36,power,caster)
 				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,caster)
@@ -923,7 +932,8 @@ func _fly(s,dt:float):
 		var victim = null
 		var special:bool = s.has("spell")
 		# Broad phase covers the swept segment plus the largest hitbox.
-		var margin := Vector3.ONE*(0.8*Rules.SIZE[Rules.COOK]+0.3)
+		var width:float = s.get("width",0.3)
+		var margin := Vector3.ONE*(0.8*Rules.SIZE[Rules.COOK]+width)
 		var lo = _cell(start.min(s.pos)-margin)
 		var hi = _cell(start.max(s.pos)+margin)
 		var nearest := INF
@@ -936,7 +946,7 @@ func _fly(s,dt:float):
 					if e.hp<=0 or (special and s.hit.has(e.id)): continue
 					var center = e.pos+Vector3.UP*Rules.SIZE[e.type]
 					var point = Geometry3D.get_closest_point_to_segment(center,start,s.pos)
-					var radius = 0.8*Rules.SIZE[e.type]+0.3
+					var radius = 0.8*Rules.SIZE[e.type]+width
 					if center.distance_squared_to(point)<radius*radius and start.distance_squared_to(point)<nearest:
 						nearest = start.distance_squared_to(point)
 						victim = e
@@ -993,7 +1003,7 @@ func crack(e,hit:float,power:float,spell:int,player) -> float:
 	if spell not in Book.SHATTERS or (e.ice<=0 and e.cube<=0): return hit
 	var solid:bool = e.cube>0
 	thaw(e)
-	_shatter(e.pos,power,solid)
+	_shatter(e.pos,power,solid,1.0+0.01*player.build.stats.get("FamilySize",0) if player else 1.0)
 	var bonus := 0.0
 	if player: bonus = player.build.stats.get("ShatterDamage",0)+(5 if player.get("hero")==3 else 0)
 	return hit*(3 if solid else 2)+bonus*power
@@ -1004,9 +1014,11 @@ func burn_bonus(actor) -> float:
 
 func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 	# Negative IDs below -2 retain automatic cast ownership without blast jumping.
-	var actor = game.players.get(-caster-2 if caster < -2 else caster)
+	var owner_id := -caster-2 if caster < -2 else caster
+	var actor = game.players.get(owner_id)
 	var hero = actor.get("hero") if actor else 0
 	var stats = actor.build.stats if actor and actor.get("build") else {}
+	var scale_factor:float = 1.0+0.01*stats.get("FamilySize",0)
 	var radius:float = Rules.RADIUS[spell]+stats.get("BlastRadius",0)
 	var damage:float = power*Rules.POWER[spell]
 	var ignite = false
@@ -1015,13 +1027,14 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 		Rules.FIRE: if arsenal.tier>=3: radius += 1.0
 		Rules.WATER: if top: radius *= 1.8
 		Rules.SNOW: if top: radius *= 1.7
+	radius *= scale_factor
 	_vfx("blast",pos,spell,radius,Vector3.ZERO,visual)
 	if spell==Rules.SNOW:
 		ground.chill_area(pos,radius)
-		if top: ground.pour(Rules.ICE,pos,3.6,power,5.0)
+		if top: ground.pour(Rules.ICE,pos,3.6*scale_factor,power,5.0)
 	if spell in [Rules.GAS,Rules.GREASE,Rules.WATER]:
 		var depth:float = 1+stats.get("FluidDepth",0)*0.01
-		var spread:float = Rules.RADIUS[spell]*sqrt(depth)
+		var spread:float = Rules.RADIUS[spell]*sqrt(depth)*scale_factor
 		if spell==Rules.WATER and top: spread *= 1.8
 		if visual==Book.BACKSPLASH: spread *= 0.4
 		var strength := power
@@ -1032,14 +1045,14 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			if visual==Book.BACKSPLASH: ground.burn_area(pos,spread,power)
 			else: ground.seep(spell,pos,spread*0.6,15.0,strength)
 	if spell==Rules.FIRE:
-		if top: ground.pour(Rules.INFERNO,pos,2.2,power,3.5)
+		if top: ground.pour(Rules.INFERNO,pos,2.2*scale_factor,power,3.5)
 		ignite = ground.burn_area(pos,radius,power)
 	for e in _near(pos,radius+2):
 		if e.hp<=0 or _center(e).distance_to(pos)>radius+Rules.SIZE[e.type]*0.6: continue
 		var hit = damage
 		match spell:
 			Rules.FIRE:
-				ignite = ignite or e.oil>0
+				ignite = ignite or (e.oil>0 and e.wet<=0)
 				scorch(e,power,burn_bonus(actor))
 			Rules.GREASE: e.oil = 5.0
 			Rules.WATER:
@@ -1051,10 +1064,13 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			Rules.GAS:
 				e.toxic = 3.0
 				e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
-		_damage(e,hit,pos,spell)
+		_damage(e,hit,pos,spell,owner_id)
 		if spell==Rules.FIRE and arsenal.tier>=3: e.push *= 1.8
-	if spell==Rules.FIRE and stats.has("OilResidue"): _field(Rules.GREASE,pos,power)
-	if ignite: events.append(["combo","FLAMBÉ!",pos])
+	if spell==Rules.FIRE and stats.has("OilResidue"):
+		ground.pour(Rules.GREASE,pos,Rules.RADIUS[Rules.GREASE]*scale_factor,power,4.2)
+	if ignite:
+		chains.start(owner_id,Rules.FIRE,spell,pos,damage)
+		events.append(["combo","FLAMBÉ!",pos])
 	if spell==Rules.FIRE and (caster>=0 or ignite):
 		for id in game.players:
 			var p = game.players[id]
@@ -1063,13 +1079,13 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 				game.boost(id,_flat(delta).normalized()*8+Vector3.UP*(18-p.velocity.y))
 
 # Solid blocks throw shards into the crowd around them.
-func _shatter(pos:Vector3,power:float,solid:bool):
+func _shatter(pos:Vector3,power:float,solid:bool,extent:=1.0):
 	events.append(["combo","SHATTER!",pos])
-	_vfx("shard",pos+Vector3.UP,Rules.SNOW,3 if solid else 1.8)
+	_vfx("shard",pos+Vector3.UP,Rules.SNOW,(3 if solid else 1.8)*extent)
 	if not solid: return
-	for e in _near(pos,3.4):
+	for e in _near(pos,3.4*extent):
 		var dist = pos.distance_to(e.pos)
-		if dist>0 and dist<3.4: _damage(e,power*14,pos)
+		if dist>0 and dist<3.4*extent: _damage(e,power*14,pos)
 
 # Statuses and ground wear a boss down by at most 2% of its health a second.
 const BOSS_SAP = 0.02
@@ -1111,7 +1127,17 @@ func _lose_hp(e,amount:float,direct:bool):
 		e.show_at = step+14
 	e.pending_damage += lost
 
-func _damage(e,amount:float,from:Vector3,spell:=-1):
+# Only primary hits carry an owner. The previous hit can be a teammate's,
+# but the finishing wizard supplies the bonus. Status ticks never count.
+func _damage(e,amount:float,from:Vector3,spell:=-1,owner_id:=-1):
+	if owner_id>=0 and spell>=0 and amount>0 and e.hp>0 and game.players.has(owner_id):
+		var stats = game.players[owner_id].build.stats
+		if stats.has("DoubleDip") and game.elapsed-e.get("last_time",-INF)<=2.0:
+			amount *= 1+stats.DoubleDip*(0.01 if e.last_spell==spell else 0.02)
+		e.last_time = game.elapsed
+		e.last_spell = spell
+		if amount>=e.hp and stats.has("ChainReaction"):
+			chains.start(owner_id,chains.SPLASH,spell,e.pos,amount)
 	if e.hp>0 and amount>=e.hp and spell>=0:
 		e.source = Book.SPELLS[spell].id
 		e.kind = Book.SPELLS[spell].kind
@@ -1122,7 +1148,9 @@ func _damage(e,amount:float,from:Vector3,spell:=-1):
 
 # Resolve every link on the host. Each arc carries both endpoints so even
 # a lethal strike is visible after the victim disappears from a snapshot.
-func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
+func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary,owner_id:=-1):
+	if owner_id<0: owner_id = game.players.find_key(caster) if caster in game.players.values() else -1
+	var scale_factor := size_for(owner_id)
 	var soaked := false
 	var target = first
 	var start := muzzle
@@ -1137,25 +1165,28 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary):
 		var hit:float = (Rules.POWER[Rules.SHOCK]+stats.get("ChargeDamage",0))*power*share
 		if target.get("charged",0)>game.elapsed: hit += stats.get("OverloadDamage",0)
 		target.charged = game.elapsed+2+stats.get("ChargeLinger",0)
-		_damage(target,hit,start,Rules.SHOCK)
+		_damage(target,hit,start,Rules.SHOCK,owner_id)
 		var amp := amps(stats,power)
 		var linked := ground.electrify(target.pos,0.5,share,amp,stats.get("ChargeLinger",0)*0.2)
 		jolt(target,share,amp,Ground.CHARGE_TIME*0.9)
-		soaked = soaked or target.wet>0 or linked>0
+		if target.wet>0 or linked>0:
+			soaked = true
+			if stats.has("ChainReaction"): chains.start(owner_id,Rules.SHOCK,Rules.SHOCK,target.pos,hit)
 		_vfx("arc",source,Rules.SHOCK,share,end)
 		if i+1==links: break
 		start = end
 		source = end
 		share = maxf(Rules.ARC_FLOOR,share*Rules.ARC_FALLOFF)
-		target = _target(start,Rules.ARC_REACH,struck)
+		target = _target(start,Rules.ARC_REACH*scale_factor,struck)
 		if not target: break
 	if soaked: events.append(["combo","HIGH VOLTAGE!",_center(first)])
 
 # An aimed bolt can also set off a puddle with nobody under the crosshair.
-func _shock_ground(caster,muzzle:Vector3,point:Vector3,power:float) -> bool:
+func _shock_ground(caster,muzzle:Vector3,point:Vector3,power:float,owner_id:=-1) -> bool:
 	if muzzle.distance_to(point)>TARGET_RANGE: return false
 	var stats = caster.build.stats
 	if not ground.electrify(point,0.6,1.0,amps(stats,power),stats.get("ChargeLinger",0)*0.2): return false
+	if stats.has("ChainReaction"): chains.start(owner_id,Rules.SHOCK,Rules.SHOCK,point,Rules.POWER[Rules.SHOCK]*power)
 	_vfx("arc",caster.wand_tip() if caster is Node3D else muzzle,Rules.SHOCK,1.0,point)
 	return true
 
@@ -1222,6 +1253,7 @@ func _die(e):
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
+	if e.elite: game.on_elite_defeated()
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
 	# Sausages eat what they kill.

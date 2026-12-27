@@ -49,7 +49,7 @@ This development build uses Steam test App ID 480. For playtests, have everyone 
 
 **Without Steam**, choose **Co-op → Host co-op → Host on LAN** for immediate play. On a trusted local network, enter the displayed IPv4 address in **Join co-op**. Use `127.0.0.1` for additional instances on the same computer. LAN uses UDP 28462 and has no password.
 
-The host runs the simulation. Leaving as host ends the session. Opening the pause menu during co-op leaves combat running. Between waves the squad stops together. Collect XP as a team and choose upgrades individually. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
+The host runs the simulation. Leaving as host ends the session. Pausing or gaining a level stops combat for the squad. Collect XP as a team and choose upgrades individually. Chest reveals and High-Striker picks are personal in co-op. Stand within four metres of a downed teammate for about 2.5 seconds to revive them.
 
 ## Wizards & badges
 
@@ -75,7 +75,8 @@ Changes apply immediately to the paused wizard. The first edit stops further bad
 
 - **Spells** sets any spell to tier 1–5, including locked spells. Use 0 to remove it. You can exceed six spells. Cycle through the pages beside **Loadout** on the pause screen to assign aim buttons.
 - **Master spells** adds or removes each fusion at fixed power without needing or consuming its ingredients.
-- **Items** adjusts each passive stack from 0 to 9.
+- **Items** adjusts each chest item stack from 0 to 9. The debug-only Tip Jar stack adds one ticket per elite on top of your permanent rank.
+- **Tomes** raises or lowers a book by one rank. Rank zero frees a slot. Try Snow Cone and Pretzel Bite, then add Chain Reaction III and Family Size III to see how far the shards travel.
 
 Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pages. Escape or B returns to pause.
 
@@ -88,13 +89,31 @@ Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pag
 
 ## First run
 
-Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Set up to two of your six spells to aimed in the shop or the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. Each level pauses the run while everyone picks one of three cards with **1–3**, a click, or the D-pad and A. Press **R** or **Y** to reroll your cards. Each wizard has five rerolls a run, costing 5, 10, 15, 20 and 25 of the squad's shared tickets. If the 20 second timer runs out you get an upgrade to a spell you own, or a stat. Play resumes after a one second countdown, and nobody can be hurt for a second after that. Missed pickups fill a tray that adds up to 25% to future ticket pickups until it empties.
+Move with **WASD** and turn the camera with the mouse. Spells cast automatically at the nearest enemy. Switch up to two of your six spells to aimed in the pause menu, then hold the **left** or **right mouse button** to fire them at the crosshair. Aimed spells keep the same power and cooldown. Pick up XP to earn tickets and level up. Each level pauses the run while everyone picks one of three cards with **1–3**, a click, or the D-pad and A. Press **R** or **Y** to reroll your cards. Each wizard has five rerolls a run, costing 5, 10, 15, 20 and 25 of their own tickets before discounts. When the 20-second timer runs out, you get an owned spell upgrade, an owned tome rank or an instant bonus, in that order. Play resumes after a one second countdown, and nobody can be hurt for a second after that.
 
 Grunts arrive in groups with reinforcements farther out. Each group shares a limited number of XP drops. The first grunts you kill in the group drop XP, including reinforcements. Every kill counts toward unlocks. Lifesteal rolls when an enemy drops XP.
 
-The shop opens after all your level picks. Spend tickets on spells and passive items, lock offers, reroll or sell spells. Two matching spells of the same tier merge up to tier 5. Some tier 5 pairs can [fuse into a master spell](#master-spells). Two or three spells from a school grant set bonuses. Choose **Next Wave** when ready. Combat resumes once everyone is ready. [Spellbook and recipes](wiener-wizard-3d/combat/SPELL_ROSTER.md)
+### Building a loadout
 
-Follow the **Loot** marker to find chests. Every chest costs shared tickets, starting at 12 and rising by half with each one the squad opens (12, 18, 27, 41 and so on, up to 692 for the eleventh). Press **E** or stand on it for a moment to open it. Teal Prize Chests give everyone an item. The three gold chests each grant a unique power to the whole squad for the rest of the run, and rare items once you own that power.
+Each wizard has **six spell slots and four tome slots**. Choose new spells, upgrade them to tier 5 or [fuse a compatible pair](#master-spells) to free a slot. Two or three spells from a school grant set bonuses.
+
+A new tome stays with you for this run. Its next rank comes back in a future hand. At four books you can still raise them to rank 5. Chest items stack separately. See the [spellbook and tome rules](wiener-wizard-3d/combat/SPELL_ROSTER.md).
+
+Try **Hotdog Water + Shock Mustard**. Soak several groups, then hit one with lightning. **Chain Reaction** lets the strike jump to another wet group. **Family Size** widens pools and increases the gap each spark can cross. The same books carry fire across oil or shards between frozen packs. A teammate can lay the trail.
+
+Follow the **Loot** marker to find chests. Press **E** or stand on one for a moment to open it. The base price starts at 12 tickets and rises by half with each chest you open. On Hot or higher, chests cost 25% more before your Loyalty Card discount. Discounted prices round down to whole tickets. Teal Prize Chests give you an item suited to your current loadout. Gold chests grant a unique power to the squad for the rest of the run. If the squad already has that power, the opener gets a rare item.
+
+### Permanent power-ups
+
+Spend tokens on **Power Ups** between runs. Your existing purchases carry over. Each of these effects stacks up to five ranks.
+
+| Power-up | Effect per rank |
+|---|---|
+| Tip Jar | Gain 1 ticket whenever anyone in the squad defeats a skull-marked Rush Bell elite |
+| Loyalty Card | Pay 5% less for Prize and Gold Chests |
+| Regulars | Pay 1 fewer ticket per reroll. At rank five your first reroll is free and still counts toward the five per run |
+| Good Scraps | Add 5 percentage points to the chance of a second, different item from a Prize or Gold Chest. Only the opener gets the bonus, even when the main reward is a squad power |
+| Warm Bun | Recover 2% of maximum health per level gained while alive |
 
 ### Stages and objectives
 
@@ -110,7 +129,7 @@ Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage 
 
 | Objective | Per stage | What it does |
 |---|---|---|
-| High-Striker | up to 10 | Stand close to charge it. Everyone picks one of three better stats. The golden one deals doubled Premium stats. In co-op the pick joins the next level-up |
+| High-Striker | up to 10 | Stand close to charge it. Each charger chooses from three cards. Gold grants two tome ranks. An unused second rank gives +6% spell power |
 | Rush Bell | up to 5 | Calls a tough horde, each marked with a skull. Clear it to win everyone a rare item |
 | Sizzle Press | up to 3 | Costs tickets. Raises each wizard's best spell a tier |
 | Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
