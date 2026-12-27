@@ -4,8 +4,10 @@ extends SceneTree
 # Run with a display:
 # --script tests/prize_preview.gd -- <output.png>
 # With --icons in place of the output it redraws ui/mobile/icons/items from the models. Do that after
-# tools/build_items.py, reimporting before and after.
+# tools/build_items.py, reimporting before and after. --spells does the same for the spells, straight from
+# where tools/build_spells.py leaves them.
 const Stage = preload("res://ui/prize_stage.gd")
+const Book = preload("res://combat/spellbook.gd")
 const CELL := 240
 
 func _initialize():
@@ -14,7 +16,9 @@ func _initialize():
 func _capture():
 	var stage := Stage.new()
 	root.add_child(stage)
-	if OS.get_cmdline_user_args()[0]=="--icons": return await _icons(stage)
+	match OS.get_cmdline_user_args()[0]:
+		"--icons": return await _icons(stage,Stage.MODELS.keys(),"items")
+		"--spells": return await _icons(stage,Book.SPELLS.map(func(entry): return entry.id),"spells")
 	var sheet := Image.create(CELL*8,CELL*Stage.MODELS.size(),false,Image.FORMAT_RGBA8)
 	sheet.fill(Color("4a3a5c"))
 	var row := 0
@@ -35,11 +39,17 @@ func _capture():
 	quit()
 
 # One picture each, as the item first faces you, cropped to fill the square.
-func _icons(stage):
+func _icons(stage,ids:Array,folder:String):
 	const SIDE := 128
 	const EDGE := 4
-	for id in Stage.MODELS:
-		stage.arm(id)
+	for id in ids:
+		if folder=="items": stage.arm(id)
+		else:
+			var file := GLTFDocument.new()
+			var state := GLTFState.new()
+			assert(file.append_from_file(ProjectSettings.globalize_path("res://../artifacts/spells/%s.glb" % id),state)==OK)
+			stage.shown = id
+			stage.put(file.generate_scene(state))
 		stage.play(0,1024)
 		stage.turn.rotation.y = Stage.START
 		stage.still.scale = Vector3.ONE
@@ -54,6 +64,6 @@ func _icons(stage):
 		square.resize(SIDE-EDGE*2,SIDE-EDGE*2,Image.INTERPOLATE_LANCZOS)
 		var icon := Image.create(SIDE,SIDE,false,Image.FORMAT_RGBA8)
 		icon.blit_rect(square,Rect2i(0,0,SIDE,SIDE),Vector2i(EDGE,EDGE))
-		icon.save_png("res://ui/mobile/icons/items/%s.png" % id)
-	print("PASS drew %d icons" % Stage.MODELS.size())
+		icon.save_png("res://ui/mobile/icons/%s/%s.png" % [folder,id])
+	print("PASS drew %d icons" % ids.size())
 	quit()

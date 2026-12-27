@@ -57,9 +57,11 @@ func warm_up():
 func arm(id:String):
 	shown = id if has_model(id) else ""
 	if shown.is_empty(): return stop()
+	put(MODELS[id].instantiate())
+
+func put(scene:Node):
 	turn.mesh = null
 	still.mesh = null
-	var scene:Node = MODELS[id].instantiate()
 	for part in scene.find_children("*","MeshInstance3D"):
 		if part.name=="turn": turn.mesh = part.mesh
 		else: still.mesh = part.mesh

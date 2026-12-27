@@ -823,9 +823,9 @@ def overtime():
 
 # --- Output -----------------------------------------------------------------
 
-def build(name):
+def build(name, shelf=ITEMS):
     """The bytes of <name>.glb and how many triangles are in it."""
-    m, out, meshes, nodes = ITEMS[name](), Writer(), [], []
+    m, out, meshes, nodes = shelf[name](), Writer(), [], []
     turn, still = m.layers["body"], m.layers["hat"]
     tall = [p[1] for p in turn.pos + still.pos]
     middle = (min(tall) + max(tall)) / 2
