@@ -398,6 +398,25 @@ def punch_card():
 
 
 @icon("perks")
+def gravy_boat():
+    """A gravy boat tipping out its last helping."""
+    m, sheet = kit()
+    lean = turned(8, 16, 16, at=(.10, .02, 0))
+    china = sheet.region(128, 64, "#fff8ea")
+    shade(china, 0, 36, .20), light(china, 78, 96, .5)
+    china.fill("#d8302a", 0, 9, 128, 15).creases(6, 6, 8, 2)
+    loft(m, [(-.44, .06, .30, .22), (-.38, .06, .34, .25), (-.32, .05, .20, .16), (-.24, .03, .34, .26), (-.08, .0, .54, .36), (.10, -.06, .66, .41), (.22, -.12, .74, .42)], china, 18, move=lean)
+    gravy = skin(sheet, "#8a4a1c", (48, 32), marks=3)
+    loft(m, [(.21, -.12, .66, .35), (.26, -.12, .62, .33)], gravy, 16, move=lean)
+    m.tube([(.54, .18, 0, .07), (.80, .30, 0, .075), (.92, .10, 0, .075), (.80, -.12, 0, .07), (.44, -.12, 0, .06)], "#fff8ea", 7, 2, move=lean)
+    x, y, z = lean((-.80, .22, 0))
+    drip(m, [(x + .16, y + .04, z, .10), (x - .02, y, z, .11), (x - .08, y - .20, z, .09), (x - .08, y - .40, z, .10)], gravy)
+    puddle(m, (x + .16, -.72, 0), .46, .32, gravy, 2, .08)
+    for x, y, size in ((-.24, .62, .30), (.08, .74, .34), (.38, .70, .28)): wisp(m, x, y, size, "#fff6e4")
+    return m
+
+
+@icon("perks")
 def interest():
     """Tickets going up."""
     m, sheet = kit()

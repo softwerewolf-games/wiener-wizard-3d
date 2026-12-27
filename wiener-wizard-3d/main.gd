@@ -613,7 +613,7 @@ func _physics_process(dt):
 		if actor.hp>0:
 			var r = actor.ranks
 			var regen = 0.4*r[Progress.COOKER]+actor.build.stats.get("Regen",0)*0.1
-			if regen: actor.hp = minf(actor.max_hp,actor.hp+dt*regen)
+			if regen: combat.heal(id,dt*regen)
 			var moved = Vector2(actor.position.x-previous.x,actor.position.z-previous.z).length()
 			actor.deeds.distance = actor.deeds.get("distance",0.0)+moved
 			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
@@ -624,9 +624,14 @@ func _physics_process(dt):
 		_announce("Loot the fairground, find the Last Call Bell and beat The Cook to reach stage 2!")
 	combat.tick(dt,inputs)
 	if combat.damage_dealt>0:
-		for actor in players.values():
-			if actor.hp>0 and actor.ranks[Progress.BITE]:
-				actor.hp = minf(actor.max_hp,actor.hp+combat.damage_dealt*0.005*actor.ranks[Progress.BITE])
+		var spilled:float = combat.gravy.spilled
+		for id in players:
+			var bite:float = 0.005*players[id].ranks[Progress.BITE]
+			if not bite: continue
+			combat.heal(id,(combat.damage_dealt-spilled)*bite)
+			# A gravy blast still feeds its wizard, but not the boat.
+			if spilled: combat.heal(id,spilled*bite,false)
+		combat.gravy.spilled = 0.0
 		combat.damage_dealt = 0.0
 	for c in inputs.values():
 		c.jump = false
@@ -874,13 +879,13 @@ func award(amount:int):
 		squad_level += 1
 		leveled += 1
 		req = need(squad_level, leader)
-	for p in players.values():
+	for id in players:
+		var p = players[id]
 		p.level = squad_level
 		p.xp = squad_xp
 		# Count earned levels once, even if the player rerolls or times out.
 		if leveled>0 and p.hp>0 and p.ranks[Progress.BUN]:
-			var heal:float = p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled
-			p.hp = minf(p.max_hp,p.hp+heal)
+			combat.heal(id,p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled)
 	if leveled > 0:
 		pending_levels += leveled
 		if not level_pause: _next_offer()

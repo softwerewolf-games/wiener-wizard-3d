@@ -36,6 +36,7 @@ const RIM := Grounds.RIM
 
 var hp := 100.0
 var max_hp := 100.0
+var base_hp := 100.0 # Before anything was added. Thick Bun turns the rest into power.
 var power := 1.0
 var haste := 1.0
 var speed_mult := 1.0
@@ -60,6 +61,7 @@ func equip(index:int, spells:int):
 		1: speed_mult = 0.9
 		2: max_hp -= 14
 		3: speed_mult = 0.92
+	base_hp = max_hp
 	hp = max_hp
 
 var level := 0

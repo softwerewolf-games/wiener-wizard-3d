@@ -1122,7 +1122,7 @@ func _pause():
 			var stat:String = bonuses[i]
 			var pos := at+Vector2(22+198*(i%2),base+30+floori(i/2.0)*pitch)
 			words(stat.capitalize(),pos.x,pos.y,17,ink,0,124)
-			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency"] else ""
+			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency","Leftovers","TheWorks"] else ""
 			words("+%d"%p.build.stats[stat]+unit,pos.x+184,pos.y,17,teal,2,57)
 
 func _result():

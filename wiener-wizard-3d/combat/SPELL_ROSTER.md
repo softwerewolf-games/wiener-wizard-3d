@@ -29,13 +29,14 @@ Each wizard chooses one of three cards on a level. The first two spell discoveri
 | Extra Kick | +8% spell power |
 | Bullseye | +5 percentage points of critical chance, effective cap 100% |
 | Roller Skates | +5% move speed. +0.6% spell power for each m/s above 9, up to 42 m/s, held for 0.75 seconds. Cleaves and auras also hit bodies passed since the last cast for 60% damage |
-| Thick Bun | +12 max HP, restoring that amount while alive |
+| Thick Bun | +12 max HP, restoring that amount while alive. Every point of max health above the hero's starting health, from any source, adds 0.5% spell power |
 | Extra Staff | 1, 1, 2, 2 or 3 more allies and devices for each ally spell. They share the wizard's cast speed and attack 15% faster per rank |
 | Loyalty Card | Direct hits punch a card. After 8, 6, 5, 4 or 3 punches, another equipped spell is cast where the hit landed |
 | Leftovers | +20% damage from your burn, poison and shock. A dying body passes your burn and poison to the 3, 4, 5, 6 or 7 nearest bodies within 5 m, at 70% strength plus 5 points per rank after the first. Kills by your statuses can set off Chain Reaction's splash |
 | The Works | +6% damage for each different status on the target: burn, poison, soak, oil, gum, shock and chill. Chilled and frozen count once |
+| Gravy Boat | Healing fills the boat, even at full health. Every 30, 25, 21, 18 or 15 HP healed sets off a blast around the wizard with a 6 m radius, for 30% of max health plus 4 points per rank after the first |
 
-The first hand offers a tome that suits the starter, and two spells that suit the same one bring it within two hands. [Six builds](BUILD_ARCHETYPES.md) explains what each tome is for. Free casts add no punches. Auras and allies punch less than shots, and beams least. Leftovers needs a spell that burns or poisons, and The Works needs spells with two different statuses.
+The first hand offers a tome that suits the starter, and two spells that suit the same one bring it within two hands. [Six builds](BUILD_ARCHETYPES.md) explains what each tome is for. Free casts add no punches. Auras and allies punch less than shots, and beams least. Leftovers needs a spell that burns or poisons, and The Works needs spells with two different statuses. Gravy Boat needs Meat Sweats, Blood Cleave, Blood Burst or Blood Price.
 
 Ignite Fryer Grease with Chili Blast, electrify Hotdog Water with Shock Mustard or shatter Snow Cone's ice with Pretzel Bite. Chain Reaction seeks a fresh prepared group or pool every 0.15 seconds. The first burst deals half power and later jumps retain 72% of the previous burst. Each wizard can start one sequence every 0.4 seconds. The finishing wizard supplies the books, even when a teammate prepared the targets.
 

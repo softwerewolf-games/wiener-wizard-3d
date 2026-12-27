@@ -4,6 +4,7 @@ const Book = preload("res://combat/spellbook.gd")
 const Arsenal = preload("arsenal.gd")
 const INK = Color("321e42")
 const WHITE = Color("fff6dc")
+const GRAVY = Color("8a4a1c")
 const RED = Color("ec2943")
 const SUN = Color("ffcf39")
 const MINT = Color("41fee1")
@@ -311,7 +312,7 @@ func _particles(dt:float):
 		var pair:Array = sparks[index]
 		var data:Array = pair[0]
 		var kind:String = data[0]
-		pair[1] += dt*(1.8 if kind in ["pop","ticket","works"] else 3.3)
+		pair[1] += dt*(1.8 if kind in ["pop","ticket","works","gravy"] else 3.3)
 		var t:float = pair[1]
 		if t>=1:
 			sparks.remove_at(index)
@@ -328,6 +329,17 @@ func _particles(dt:float):
 			var above:Vector3 = p+Vector3.UP*(2.4+t*2.4)
 			_part(LIGHT,above,Vector3(1.7,0.95,0.12)*grow,SUN,turn)
 			_part(LIGHT,above,Vector3(1.15,0.45,0.16)*grow,RED,turn)
+			continue
+		if kind=="gravy":
+			# A brown wave rolls out from the wizard, throwing globs ahead of it.
+			var out := radius*(1-pow(1-t,2.5))
+			_ring(p-Vector3.UP*0.7,out,GRAVY)
+			_ring(p-Vector3.UP*0.5,out*0.8,GRAVY.lightened(0.25))
+			for j in 18:
+				var angle:float = j*2.4
+				var far:float = out*(0.72+0.07*(j%5))
+				var up:float = sin(t*PI)*(2.6+0.7*(j%4))-0.4
+				_part(LIGHT,p+Vector3(cos(angle)*far,up,sin(angle)*far),Vector3(0.62,0.48,0.62)*(1-t*0.6),GRAVY.lightened(0.12*(j%3)),Basis(Vector3.UP,angle))
 			continue
 		if kind=="works":
 			# The Works: ketchup, mustard, relish and onion ring the body, one

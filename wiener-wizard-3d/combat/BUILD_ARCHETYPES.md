@@ -1,6 +1,6 @@
 # Six builds and their tomes
 
-Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.md). Slice 1 is built: Roller Skates, Extra Staff and Loyalty Card. So are Leftovers and The Works from slice 2. Bullseye past 100% and slice 3 are not. All numbers are starting values for a playtest.
+Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.md). Slice 1 is built: Roller Skates, Extra Staff and Loyalty Card. So are Leftovers and The Works from slice 2, and Thick Bun and Gravy Boat from slice 3. Bullseye past 100% is not. All numbers are starting values for a playtest.
 
 ## Target builds
 
@@ -11,7 +11,7 @@ Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.
 | Full Staff | A crowd of allies | Familiars, Beefcake, Blood Sausage, deployables | Extra Staff, new | Built |
 | Free Samples | Hits set off more spells | Pinball Pretzel, Extra Chili, Jalapeño Popper, beams | Loyalty Card, new | Built |
 | Food Poisoning | Infect everything and walk away | Kraut, The Stink, Rot Bomb, Chili Beam, The Vat | Leftovers, new | Built |
-| Blood Buffet | Stand in the pack | Meat Sweats, Blood Cleave, Blood Price, Backsplash | Thick Bun, reworked, and Gravy Boat, new | Slice 3 |
+| Blood Buffet | Stand in the pack | Meat Sweats, Blood Cleave, Blood Price, Backsplash | Gravy Boat, new, with Thick Bun, reworked | Built |
 
 Shared payoffs: **The Works** (damage per different status on a target) is built. Bullseye critting past 100% is not.
 
@@ -145,6 +145,33 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 - Offered only to wizards whose spells cause two different statuses. Acid is wet, so Kraut brings two by itself.
 - Condiments circle a body struck with three or more, one for each status.
 
+## Thick Bun: your size is your strength
+
+**Problem.** Max health added nothing but safety, so no build wanted it.
+
+- Still +12 max health per rank, healed on pickup.
+- Every point of max health above the hero's starting health adds 0.5% spell power. It counts health from items, level bonuses and permanent power-ups too, so All Beef is worth +7% to a wizard who holds this tome.
+- By itself it stays behind Extra Kick, +30% to +40% at rank 5. It passes Extra Kick once a wizard finds more health.
+
+## Gravy Boat: healing hurts
+
+**Problem.** Healing comes one to three HP at a time and does nothing at full health, so a wizard who heals well has no reason to stand in the pack.
+
+| Rank | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| HP healed per blast | 30 | 25 | 21 | 18 | 15 |
+| Blast damage, share of max health | 30% | 34% | 38% | 42% | 46% |
+
+- All healing counts, even at full health: blood spells, Bite Back, Bite, Mystery Meat, hearts and level-up heals. Revives and new max health do not.
+- The blast reaches 6 m, wider with Family Size, and grows with spell power. It pushes bodies back.
+- At most one blast every 0.4 seconds, with one spare helping saved. With nobody in reach, the boat stays full.
+- **Bounded.** Healing from a blast's own damage or kills heals the wizard but never fills the boat. A blast adds no Loyalty Card punches. It can start Chain Reaction, which keeps its own limit.
+- Offered only with Meat Sweats, Blood Cleave, Blood Burst or Blood Price.
+
+**Look.** A brown wave rolls out from the wizard and throws globs over the crowd.
+
+**Watch.** Backsplash needs the wizard to be hit and heals nothing, so it suits the fantasy but does not feed the boat. Blood Price costs 4 HP and heals 3, so it feeds the boat slowly.
+
 ## Dealing toward a build
 
 - Give each engine tome a list of matching spells. Before the third level hand, offer one that matches the starter or a held spell.
@@ -182,6 +209,16 @@ The Works, by total damage including statuses:
 |---|---|---|---|---|
 | Kraut, Gum Ball, Shock Mustard, Snow Cone | 1.18× | 1.54× | 1.90× | 1.08× / 1.24× / 1.40× |
 | Pretzel Bite, Cleave, Shish Kebab, The Stink | 1.05× | 1.14× | 1.24× | 1.08× / 1.24× / 1.40× |
+
+Blood Buffet stands among 60 bodies with Meat Sweats, Blood Cleave, Blood Burst and Blood Price, measured by total damage:
+
+| Blood Buffet | Damage against no tomes |
+|---|---|
+| Gravy Boat, rank 1 / 3 / 5 | 1.30× / 1.52× / 1.88× |
+| Thick Bun, rank 1 / 3 / 5 | 1.06× / 1.18× / 1.30× |
+| Both at rank 3 | 1.89× |
+| Both at rank 3 with five All Beef | 2.60× |
+| Extra Kick III, Loyalty Card III | 1.24×, 1.32× |
 
 The first numbers in this spec gave Loyalty Card 1.18× at rank 3, so its card got shorter and its casts went to full power. Ally spells deal a fifth of the damage of the others before tomes, so Extra Staff got more attack speed. **Allies may still need a base damage increase.**
 
