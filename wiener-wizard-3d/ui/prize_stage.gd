@@ -12,7 +12,7 @@ const SPEED := 1.15 # Radians a second once it settles.
 const LINGER := 0.45 # How much it slows as its front comes round, from 0 to 1.
 const WHIRL := 2 # Extra turns while it flies out of the chest.
 const TILT := 0.24 # Looking down on it a little. The build script sizes the models for this.
-const ROOM := 1.06 # Space for the outline. The models fill -1 to 1.
+const ROOM := 1.02 # The models fill -1 to 1, outline and all.
 
 var camera := Camera3D.new()
 var table := Node3D.new()
@@ -26,12 +26,6 @@ func _init():
 	msaa_3d = Viewport.MSAA_4X
 	size = Vector2i(64,64)
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("prize.gdshader")
-	var ink := ShaderMaterial.new()
-	ink.shader = preload("prize_ink.gdshader")
-	paint.next_pass = ink
-	for part in [turn,still]: part.material_override = paint
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 2*ROOM
 	camera.position.z = 6
@@ -60,6 +54,12 @@ func arm(id:String):
 		if part.name=="turn": turn.mesh = part.mesh
 		else: still.mesh = part.mesh
 	scene.free()
+	# Flat color with hard pixels, as costume.gd dresses the wizards. The ink is in the mesh.
+	var paint:StandardMaterial3D = turn.mesh.surface_get_material(0).duplicate()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	turn.material_override = paint
+	still.material_override = paint
 
 # How far round it is, some seconds after the lid went.
 static func angle(after:float) -> float:

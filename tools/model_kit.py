@@ -1,4 +1,4 @@
-"""Paint and shapes for build_roster.py. Standard library only.
+"""Paint and shapes for build_roster.py and build_items.py. Standard library only.
 
 An Atlas is a small hard-edged texture. A Model collects closed shapes in three
 layers (body, bun, hat), each with the black ink shell used by the first five
