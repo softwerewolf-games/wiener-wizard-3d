@@ -67,6 +67,10 @@ const COOK_TIME_FLOOR := 660.0 # Minimum scaling floor for The Cook so early sum
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
+# Damage the squad has dealt, counted in seconds of arriving enemies. It grows by about
+# one a second while the squad keeps pace with the crowd. Every peer adds it up from the
+# damage numbers it receives, for the music.
+var carnage := 0.0
 var last_call := false
 var next_bill_time:float = BILL_TIMES[0]
 var stage := 1
@@ -192,6 +196,7 @@ func draw_between(part:float, dt:float):
 	for pair in leapers: pair[0].hop = pair[1]
 
 func effect(data:Array):
+	var arriving := 0.0
 	for event in data:
 		var kind = event[0]
 		if kind == "boss":
@@ -201,6 +206,8 @@ func effect(data:Array):
 			if event[1] == game.me: game.sound("cast")
 		elif kind == "damage":
 			parade.damage_number(event[1],event[2],event[3])
+			if arriving==0: arriving = Rules.HP[Rules.GRUNT]*toughness(effective_time())*arrivals()
+			carnage += event[2]/arriving
 		elif kind == "combo":
 			if game.elapsed >= combo_time:
 				combo_time = game.elapsed + 1.4
@@ -365,11 +372,8 @@ func _direct():
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
 			enemies.erase(e.id)
 	var stage = clampi(wave,1,24)
-	var pack = 2+mini(stage,20)*4/5
-	var packs = (25+11*mini(stage,20)+pack/2)/pack
-	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
-	var call_mult := (0.55 if last_call or swarm else 1.0)/(1+SPICE_SPAWNS*spice)
-	var interval = maxi(12, floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
+	var pack := _pack()
+	var interval := _spawn_ticks()
 	next_spawn = game.elapsed+interval/60.0
 	# All grunts on this beat share the original pack's drops, in kill order.
 	var rewards := {"remaining":0}
@@ -393,14 +397,33 @@ func _direct():
 		var grunt = _spawn(Rules.GRUNT,_spawn_point(serial,distance))
 		grunt.rewards = rewards
 
+func _pack() -> int:
+	return 2+clampi(wave,1,20)*4/5
+
+# Ticks between packs. Peers work it out too, from state they already have.
+func _spawn_ticks() -> int:
+	var pack := _pack()
+	var packs := (25+11*clampi(wave,1,20)+pack/2)/pack
+	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
+	var rush:bool = last_call or (wave>0 and swarming())
+	var call_mult := (0.55 if rush else 1.0)/(1+SPICE_SPAWNS*spice)
+	return maxi(12,floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
+
+# Enemies a second: one pack nearby and two more further out on each beat.
+func arrivals() -> float:
+	return _pack()*3*60.0/_spawn_ticks()
+
+# How much tougher enemies are now than at the start of a run.
+func toughness(time:float) -> float:
+	return (1.0+time/230.0+pow(time/540.0,2))*STAGE_HP[stage-1]*(1+SPICE_HP*spice)
+
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = maxf(effective_time(), COOK_TIME_FLOOR) if type == Rules.COOK else effective_time()
-	var hp = Rules.HP[type]*(1.0+t/230.0+pow(t/540.0,2))
+	var hp = Rules.HP[type]*toughness(t)
 	if type == Rules.COOK:
 		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
 		hp *= 1.35 + 0.12 * h
 	if type>=Rules.BILL: hp *= 1+0.62*(game.players.size()-1)
-	hp *= STAGE_HP[stage-1]*(1+SPICE_HP*spice)
 	if terrain.is_valid(): pos.y = _height(pos)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),

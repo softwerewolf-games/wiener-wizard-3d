@@ -1,73 +1,90 @@
 extends Node
 
-const SFX_ENABLED := false
+# The layered park music is four parts of one 24-second loop. They are the same length to the sample and always
+# play together. The mix only changes how loud each one is.
+const LAYERS := [preload("res://ui/audio/midnight_carnival.ogg"),preload("res://ui/audio/midnight_bass.ogg"),
+	preload("res://ui/audio/midnight_drums.ogg"),preload("res://ui/audio/midnight_guitar.ogg")]
+enum {CARNIVAL=1,BASS=2,DRUMS=4,GUITAR=8}
+const MUSIC_DB := -11.0
+const FADE_IN := 0.6 # seconds
+const FADE_OUT := 4.0 # Losing a layer should be a drift, not a drop.
+# The squad earns the rest of the band by dealing damage. Pace is damage as a share of the
+# enemies arriving, so 1.0 keeps up with the crowd at any point in a run. Each layer joins
+# at its own pace and leaves at a lower one, so it does not flicker.
+const JOIN := [0.0,0.2,0.5,0.85]
+const LEAVE := 0.75 # of the pace it joined at
+const MEMORY := 4.0 # seconds a burst of damage takes to fade
+const LEVELS := [1.0,0.75,0.5,0.25,0.0]
 
-# Each note sweeps from the first frequency to the second in the given milliseconds.
-const NOTES = {
-	"move": [[520,710,52]],
-	"select": [[660,790,55],[988,1100,90]],
-	"jump": [[290,740,155]],
-	"dash": [[640,96,175]],
-	"hit": [[175,58,165]],
-	"cast": [[820,185,115]],
-	"combo": [[392,510,72],[659,740,70],[988,1050,145]],
-	"upgrade": [[440,440,90],[554,554,90],[659,659,90],[880,880,210]],
-	"pickup": [[890,1350,69]],
-	"down": [[392,330,155],[262,220,155],[165,65,320]],
-	"boss": [[98,125,260],[98,125,260],[73,60,410]],
-	"revive": [[392,494,98],[587,740,100],[784,988,250]],
-	"victory": [[523,523,145],[659,659,145],[784,784,145],[1047,1047,335]]
-}
-const RATE = 22050
-var voices := {}
-var last := {}
+var music := 1.0
+var band:AudioStreamPlayer
+var gains := [0.0,0.0,0.0,0.0]
+var pace := 0.0
+var seen := 0.0
+var playing := CARNIVAL
 
 func _ready():
-	if not SFX_ENABLED:
-		return
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 174
-	for cue in NOTES:
-		var stream := AudioStreamWAV.new()
-		stream.format = AudioStreamWAV.FORMAT_16_BITS
-		stream.mix_rate = RATE
-		var samples := PackedByteArray()
-		for note in NOTES[cue]:
-			var count := int(note[2] * RATE / 1000.0)
-			var offset := samples.size()
-			samples.resize(offset + count*2)
-			var phase := 0.0
-			for i in count:
-				var t := float(i)/count
-				phase += TAU * lerpf(note[0],note[1],t)/RATE
-				var sample := sin(phase) + 0.26*sin(phase*2) + 0.14*sin(phase*3)
-				if cue in ["dash","hit","cast"]:
-					var mix := 0.84 if cue == "dash" else 0.35
-					sample = lerpf(sample, noise.randf_range(-1,1), mix)
-				if cue in ["boss","combo","upgrade","victory"]:
-					sample += 0.45*sin(phase*1.5)
-				var gain := minf(1,i/85.0)*pow(1-t,1.35)
-				samples.encode_s16(offset+2*i, int(13500*sample*gain))
-		stream.data = samples
-		var voice := AudioStreamPlayer.new()
-		voice.stream = stream
-		voice.volume_db = -10 if cue in ["move","pickup","cast"] else -5
-		add_child(voice)
-		voices[cue] = voice
+	var score := AudioStreamSynchronized.new()
+	score.stream_count = LAYERS.size()
+	for i in LAYERS.size():
+		LAYERS[i].loop = true
+		score.set_sync_stream(i,LAYERS[i])
+		score.set_sync_stream_volume(i,-80.0)
+	band = AudioStreamPlayer.new()
+	band.stream = score
+	add_child(band)
+	set_music(music)
+	if not _silent(): band.play()
 
-func play(cue: String):
-	if DisplayServer.get_name()=="headless": return
-	if not voices.has(cue): return
-	var now := Time.get_ticks_msec()
-	if now-last.get(cue,-1000) < (130 if cue in ["pickup","cast","combo"] else 50): return
-	last[cue] = now
-	voices[cue].play()
+func _silent() -> bool:
+	return DisplayServer.get_name()=="headless"
 
+func set_music(level:float):
+	music = level
+	band.volume_db = MUSIC_DB+_db(music)
+
+static func _db(level:float) -> float:
+	return maxf(-80.0,linear_to_db(level))
+
+static func next_level(level:float) -> float:
+	return LEVELS[(LEVELS.find(level)+1)%LEVELS.size()]
+
+static func label(level:float) -> String:
+	return "%d%%" % roundi(level*100) if level>0 else "Off"
+
+# Every cue is silent until it has a recording worth playing.
+func play(_cue: String): pass
+
+# Which layers the squad has earned. Outside a run only the carnival plays. Pauses,
+# upgrades and chests hold the band exactly where it was.
+func layers(running:bool, fighting:bool, carnage:float, dt:float) -> int:
+	var dealt := maxf(0,carnage-seen)
+	seen = carnage
+	if not running:
+		pace = 0.0
+		playing = CARNIVAL
+	if not running or not fighting: return playing
+	pace = (pace+dealt/MEMORY)*exp(-dt/MEMORY)
+	for i in JOIN.size():
+		var layer := 1<<i
+		if pace>=JOIN[i]*(LEAVE if playing & layer else 1.0): playing |= layer
+		else: playing &= ~layer
+	return playing
+
+func blend(mask:int, dt:float):
+	for i in gains.size():
+		var goal := 1.0 if mask & (1<<i) else 0.0
+		if gains[i]==goal: continue
+		gains[i] = move_toward(gains[i],goal,dt/(FADE_IN if goal>gains[i] else FADE_OUT))
+		band.stream.set_sync_stream_volume(i,_db(gains[i]))
+
+# Call before quitting. The mixer needs a moment of real time to release what was
+# playing, or Godot reports it as leaked.
 func finish_playback():
-	for voice in voices.values():
-		if voice.playing:
-			await voice.finished
+	if _silent(): return
+	band.stop()
+	var until := Time.get_ticks_msec()+150
+	while Time.get_ticks_msec()<until: await get_tree().process_frame
 
 func _exit_tree():
-	for voice in voices.values():
-		if is_instance_valid(voice): voice.stop()
+	band.stop()

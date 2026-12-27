@@ -48,6 +48,8 @@ func setup(owner_game):
 	# Only the real game restores and saves display settings.
 	display.setup(get_window(),game==get_tree().current_scene and "--bot" not in OS.get_cmdline_user_args())
 	dark = display.config.get_value("display","dark",false)
+	var level:float = display.config.get_value("display","music",1.0)
+	audio.set_music(level if level in Arcade.LEVELS else 1.0)
 	board.ui = self
 	board.game = game
 	add_child(board)
@@ -79,8 +81,16 @@ func _process(dt):
 	choice_lock = maxf(0,choice_lock-dt)
 	if page=="chest": chest_anim += dt
 	_sync()
+	_score(dt)
 	board.t += dt
 	board.queue_redraw()
+
+# Every peer picks its own mix from state it already has.
+func _score(dt:float):
+	var running:bool = game.mode=="playing" and game.combat!=null
+	# Nobody can deal damage during the countdown after a pause either.
+	var frozen:bool = game.has_method("is_frozen") and game.is_frozen()
+	audio.blend(audio.layers(running,section=="playing" and not frozen,game.combat.carnage if game.combat!=null else 0.0,dt),dt)
 
 func _resize_board():
 	var viewport := get_viewport().get_visible_rect().size
@@ -221,6 +231,9 @@ func _activate(action: String):
 		"window": display.cycle_window()
 		"render": display.cycle_render()
 		"vsync": display.set_vsync(not display.vsync())
+		"music":
+			audio.set_music(Arcade.next_level(audio.music))
+			display.store("music",audio.music)
 		"enable","minimum":
 			var profile = game.profile
 			profile.disabled = 0
@@ -235,7 +248,7 @@ func _activate(action: String):
 			if section=="lobby": _open("lobby",1)
 			elif page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
-			elif page=="guide": _open("settings" if section=="menu" else section,5 if section=="menu" else 1)
+			elif page=="guide": _open("settings" if section=="menu" else section,6 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
 			else: _open("menu",1)

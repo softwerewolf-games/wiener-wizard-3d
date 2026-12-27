@@ -140,7 +140,7 @@ const HOME := [
 	["coop","Co-op","Host or join a co-op run"],
 	["grimoire","Grimoire","Browse spells and badges"],
 	["counter","Power Ups","Unlock permanent upgrades"],
-	["settings","Settings","Display and controls"],
+	["settings","Settings","Display, music and controls"],
 	["quit","Exit Game","Return to desktop"],
 ]
 var shade := GradientTexture1D.new()
@@ -206,18 +206,19 @@ func _settings():
 	var o := _panel(920,700,"Settings")
 	var display = ui.display
 	var pixels:Vector2i = display.render_size()
-	heading("Display",o.x+44,o.y+122,26,360,ink,0)
+	heading("Display and music",o.x+44,o.y+122,26,360,ink,0)
 	for row in [
 		["dark","Dark mode","","On" if ui.dark else "Off",ui.dark],
 		["fullscreen","Fullscreen","","On" if display.fullscreen() else "Off",display.fullscreen()],
 		["window","Window size","","Fullscreen" if display.fullscreen() else display.window_label(),false],
 		["render","3D resolution","Drawing %d x %d"%[pixels.x,pixels.y],display.render_label(),false],
-		["vsync","VSync","","On" if display.vsync() else "Off",display.vsync()]]:
-		var y = o.y+152+actions.size()*68
+		["vsync","VSync","","On" if display.vsync() else "Off",display.vsync()],
+		["music","Music","",ui.audio.label(ui.audio.music),false]]:
+		var y = o.y+146+actions.size()*60
 		words(row[1],o.x+44,y+26,23)
 		if row[2]: words(row[2],o.x+270,y+26,18,muted,0,340,false)
-		_button(row[0],row[3],Rect2(o.x+646,y,226,52),"",true,row[4])
-	_button("guide","Controls and how to play",Rect2(c.x-300,o.y+518,600,56))
+		_button(row[0],row[3],Rect2(o.x+646,y,226,50),"",true,row[4])
+	_button("guide","Controls and how to play",Rect2(c.x-300,o.y+522,600,56))
 	_button("back","< Back",Rect2(c.x-128,o.y+602,256,54))
 
 func _dialog():

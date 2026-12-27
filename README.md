@@ -79,7 +79,7 @@ Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pag
 
 ## Display settings
 
-**Settings** has fullscreen, window size, 3D resolution and VSync. Choices save in `user://display.cfg`.
+**Settings** has fullscreen, window size, 3D resolution, VSync, and music volume. Choices save in `user://display.cfg`.
 
 - **Window size** steps through common sizes that fit your screen, then **Maximized**. You can also resize or maximize the window yourself.
 - **3D resolution** defaults to **Native**, which draws every pixel of the window at any size. Choose **1440p**, **1080p** or **720p** to draw fewer pixels on a slower GPU. **Retro** draws about 450 lines in chunky square pixels. The HUD stays sharp in every mode.

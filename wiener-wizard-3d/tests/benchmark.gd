@@ -81,6 +81,8 @@ var origin:Vector3
 var distance := 0.0
 var render := false
 
+var done := false
+
 func _initialize():
 	call_deferred("_start")
 
@@ -102,7 +104,7 @@ func _start():
 	origin = game.players[1].position
 
 func _physics_process(delta:float) -> bool:
-	if game == null: return false
+	if game == null or done: return false
 	var now = Time.get_ticks_usec()
 	if game.frame >= WARMUP:
 		if game.frame == WARMUP: memory_start = OS.get_static_memory_usage()
@@ -113,8 +115,9 @@ func _physics_process(delta:float) -> bool:
 				samples.draw_calls.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 				samples.primitives.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if game.frame == WARMUP+SAMPLES:
-		_finish()
-		return true
+		done = true
+		_finish() # Quits once the mixer lets go.
+		return false
 	started = now
 	game.prepare_tick()
 	var begin = Time.get_ticks_usec()
@@ -159,4 +162,5 @@ func _finish():
 		"distance_m":distance,"memory_start":memory_start,"memory_peak":memory_peak,
 		"samples":samples
 	}))
+	if game.ui: await game.ui.audio.finish_playback()
 	quit(0)
