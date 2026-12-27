@@ -26,11 +26,19 @@ var host_password := ""
 var toast := ""
 var lifetime := 0.0
 var choice_lock := 0.0
+var chest_anim := 0.0
+const CHEST_SETTLED := 1.25
 
 func arm_choice_lock():
 	choice_lock = 0.45
 	pressed = -1
 	if page=="upgrade": board.layout_overlay()
+
+func arm_chest_reveal():
+	chest_anim = 0.0
+	choice_lock = 0.25
+	pressed = -1
+	if page=="chest": board.layout_overlay()
 
 func setup(owner_game):
 	game = owner_game
@@ -69,6 +77,7 @@ func _process(dt):
 	if not game: return
 	lifetime = maxf(0,lifetime-dt)
 	choice_lock = maxf(0,choice_lock-dt)
+	if page=="chest": chest_anim += dt
 	_sync()
 	board.t += dt
 	board.queue_redraw()
@@ -79,13 +88,15 @@ func _resize_board():
 	var zoom := minf(1.2,minf(viewport.x/1280.0,viewport.y/810.0))
 	board.scale = Vector2.ONE*zoom
 	board.size = viewport/zoom
-	if page in ["pause","upgrade"]: board.layout_overlay()
+	if page in ["pause","upgrade","chest"]: board.layout_overlay()
 
 func _sync():
 	var state: String = game.mode
 	if game.mode=="playing":
+		var reveal = game.get("chest_reveal")
 		if not game.players.has(game.me): state = "connecting"
 		elif game.paused or game.get("team_paused") == true: state = "pause"
+		elif reveal is Dictionary and not reveal.is_empty(): state = "chest"
 		elif not game.choices.is_empty() or game.get("waiting_level") == true: state = "upgrade"
 	if section == state: return
 	if game.mode=="playing": lifetime = 0.0
@@ -259,6 +270,11 @@ func _activate(action: String):
 			else:
 				game.toast("Enter a Steam code or a LAN address.")
 		"resume": game.resume()
+		"take_chest":
+			if chest_anim < CHEST_SETTLED:
+				chest_anim = CHEST_SETTLED
+			else:
+				game.dismiss_chest()
 		"reroll":
 			game.trade("reroll",0)
 			focus = 0
@@ -376,11 +392,22 @@ func _input(event):
 			board.hover_point = event.position
 		elif pad:
 			board.hover_point = Vector2.INF
-	if page=="upgrade" and choice_lock > 0.0:
-		# Ignore combat inputs held as the level-up menu appears.
+	if page in ["upgrade","chest"] and choice_lock > 0.0:
+		# Ignore combat inputs held as the upgrade or chest menu appears.
 		if event is InputEventMouseMotion:
 			var hover:int = board.action_at(event.position/board.scale)
 			if not pad or event.relative.length_squared()>0: _highlight(hover)
+		return
+	if page=="chest":
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+			_activate("take_chest")
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_E,KEY_ESCAPE]:
+			_activate("take_chest")
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A,JOY_BUTTON_B,JOY_BUTTON_X]:
+			_activate("take_chest")
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		var hit:int = board.action_at(event.position/board.scale)

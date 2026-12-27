@@ -107,10 +107,10 @@ func _rounds(host):
 		host.ui._activate("launch")
 		await _frames(30)
 		check(guest.mode=="playing" and guest.players.size()==2 and guest.last_frame>ticks and guest.elapsed>0 and guest.elapsed<5,"fresh run before "+ending)
-		check(host.last_input.has(6) and host.squad_tickets==0 and host.combat.stage==1,"inputs flow and nothing carries over before "+ending)
+		check(host.last_input.has(6) and host.tickets_of(1)==0 and host.combat.stage==1,"inputs flow and nothing carries over before "+ending)
 		ticks = guest.last_frame
 		if ending!="quit":
-			host.squad_tickets = 50
+			host.players[1].build.tickets = 50
 			host._finish(ending)
 			host._broadcast()
 			await _frames(6)
@@ -229,12 +229,12 @@ func _run():
 	host.award(12)
 	await _frames(8)
 	check(host.level_pause and late.choices.size()==3 and guest.choices.size()==3,"shared XP triggers 1-of-3 co-op level-up pause")
-	var tickets:int = host.squad_tickets
+	var tickets:int = host.tickets_of(4)
 	late.trade("reroll")
 	late.trade("reroll")
 	await _frames(8)
-	check(host.squad_tickets==tickets-5 and late.rerolls_left()==4 and late.reroll_price()==10,"a stale double reroll is charged once")
-	check(guest.rerolls_left()==5 and guest.reroll_price()==5 and guest.players[2].build.tickets==tickets-5,"rerolls are limited per player and spend shared tickets")
+	check(host.tickets_of(4)==tickets-5 and late.rerolls_left()==4 and late.reroll_price()==10,"a stale double reroll is charged once")
+	check(guest.rerolls_left()==5 and guest.reroll_price()==5 and guest.players[2].build.tickets==tickets,"rerolls are limited per player and spend personal tickets")
 	var taken:String = guest.choices[0].title
 	for seat in [guest, host, late]: seat.choose(0)
 	await _frames(8)
