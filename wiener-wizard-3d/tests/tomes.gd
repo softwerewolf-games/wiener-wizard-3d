@@ -259,7 +259,7 @@ func _cards():
 	game._begin_level_up()
 	await _shot("mid-run")
 	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
-	game.choices = [T.SPEED,T.STAFF,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,false,false))
+	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
 	game.choices = [T.WORKS,T.LOYALTY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,true,false))
 	p.build.tomes.ranks = {T.LEFTOVERS:2,T.WORKS:3,T.CHAIN:1}

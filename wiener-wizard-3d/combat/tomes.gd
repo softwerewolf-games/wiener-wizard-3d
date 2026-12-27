@@ -13,10 +13,10 @@ const BOOKS = [
 	["Quick Service", "AttackSpeed", 7, "attack_speed", "Cast more often while a combo is primed."],
 	["Extra Kick", "Damage", 8, "damage", "Raise the power of your spells."],
 	["Bullseye", "CritChance", 5, "crit_chance", "A critical cast has double power."],
-	["Roller Skates", "MoveSpeed", 5, "move_speed", "Speed is power. Swings and auras hit all you pass."],
+	["Roller Skates", "MoveSpeed", 5, "move_speed", "The faster you move, the more damage you deal."],
 	["Thick Bun", "MaxHealth", 12, "max_health", "Gain max health and heal that much."],
-	["Extra Staff", "ExtraStaff", 1, "extra_staff", "More allies and devices. They share your cast speed."],
-	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Hits fill a card. A full one casts another of your spells."],
+	["Extra Staff", "ExtraStaff", 1, "extra_staff", "Your ally spells summon more allies, and they attack faster."],
+	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Every few hits, cast another of your spells for free."],
 	["Leftovers", "Leftovers", 20, "leftovers", "Enemies that die spread their burn and poison to others nearby."],
 	["The Works", "TheWorks", 6, "the_works", "Deal more damage for each status on an enemy, like burn or chill."],
 ]
@@ -141,9 +141,6 @@ func effect(id:int,rank:int,old:=0) -> String:
 	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
 
 func _hint(id:int,kit,rank:int) -> String:
-	if id==STAFF:
-		for slot in kit.held:
-			if slot.x in ENGINES[STAFF]: return "%s gets a coworker. They share your cast speed."%B.SPELLS[slot.x].title
 	if id==LEFTOVERS: return "Enemies that die spread their burn and poison to %d others nearby."%heirs(rank)
 	if id!=CHAIN and id!=SIZE: return BOOKS[id][4]
 	if id==SIZE and ranks.has(CHAIN):

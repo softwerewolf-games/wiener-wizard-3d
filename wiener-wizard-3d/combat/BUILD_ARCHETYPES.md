@@ -150,7 +150,7 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 - Give each engine tome a list of matching spells. Before the third level hand, offer one that matches the starter or a held spell.
 - Holding two matching spells guarantees that engine within two fresh level hands, if a slot is free.
 - Keep the existing rule that a new tome's next rank returns within two hands.
-- Card hints name a spell the wizard holds, for example "Your Shock Familiar gets a coworker."
+- Card text says in plain English what the tome does.
 
 ## Shared plumbing
 
