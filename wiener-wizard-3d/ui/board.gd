@@ -2,6 +2,7 @@ extends "res://ui/midway.gd"
 
 const Build = preload("res://combat/build.gd")
 const Book = preload("res://combat/spellbook.gd")
+const ChestShow = preload("res://ui/chest_show.gd")
 var ui
 var game
 var actions := []
@@ -11,6 +12,7 @@ var last_hp := 0.0
 var hurt := 0.0
 var hover_point := Vector2.INF
 var hover_name := ""
+var show_chest := ChestShow.new()
 
 const TICKET = preload("res://ui/mobile/characters/ticket.png")
 const COLORS := {
@@ -101,9 +103,7 @@ func _draw():
 	var choosing:bool = ui.page=="upgrade" and game.get("waiting_level") != true
 	if ui.page in ["grimoire","records","counter"]:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f2699"))
-	elif ui.page=="chest":
-		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26b8"))
-	elif not choosing and ui.page not in ["playing","menu","roster","lobby","pause","defeat","victory"]:
+	elif not choosing and ui.page not in ["playing","menu","roster","lobby","pause","chest","defeat","victory"]:
 		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
@@ -147,6 +147,8 @@ var shade := GradientTexture1D.new()
 
 func _ready():
 	super()
+	show_chest.colors = PRIZE_COLORS
+	add_child(show_chest)
 	shade.gradient = Gradient.new()
 	shade.gradient.colors = PackedColorArray([Color("251332c9"),Color("25133200")])
 
@@ -943,126 +945,79 @@ func _counter():
 		action_button(actions[count].rect,button,ui.focus==count,ui.pressed==count,false,kit.tickets<cost,21)
 	else: centered("No rerolls left this run",o.x+722,o.y+675,18,CREAM,400,4)
 
-func _draw_chest_graphic(center:Vector2, shake:float, squash:float, lid_open:float, is_gold:bool, glow:Color, glow_alpha:float):
-	var body_col := Color("d6681e") if is_gold else Color("178496")
-	var trim_col := MUSTARD
-	var w := 196.0 * (2.0 - squash)
-	var h := 102.0 * squash
-	var base := center + Vector2(shake, 34.0)
-	if glow_alpha > 0.01:
-		for k in [1.0, 0.72, 0.45]:
-			draw_circle(center + Vector2(shake * 0.4, 4.0), 130.0 * k, Color(glow, glow_alpha * (0.16 if k == 1.0 else (0.28 if k == 0.72 else 0.48))))
-	# Chest base
-	var box_r := Rect2(base.x - w * 0.5, base.y - h * 0.5, w, h)
-	draw_rect(box_r.grow(4), PLUM)
-	draw_rect(box_r, body_col)
-	for sx in [-0.34, 0.34]:
-		draw_rect(Rect2(base.x + w * sx - 10.0, box_r.position.y, 20.0, h), trim_col)
-	# Light spilling from the crack / open interior
-	if glow_alpha > 0.02 or lid_open > 0.01:
-		var slit_h := lerpf(6.0, 34.0, lid_open)
-		draw_rect(Rect2(box_r.position.x + 6.0, box_r.position.y - slit_h * 0.5, w - 12.0, slit_h), Color(glow.lightened(0.45), clampf(glow_alpha + lid_open, 0.0, 1.0)))
-	# Lid lifts and tilts upward as lid_open goes 0 -> 1
-	var lid_h := 54.0 * squash
-	var lid_y := box_r.position.y - lid_h + 6.0 - lid_open * 58.0
-	var lid_r := Rect2(base.x - w * 0.52, lid_y, w * 1.04, lid_h)
-	draw_rect(lid_r.grow(4), PLUM)
-	draw_rect(lid_r, body_col.lightened(0.1))
-	draw_rect(Rect2(lid_r.position.x, lid_r.position.y + 8.0, lid_r.size.x, 12.0), body_col.lightened(0.22))
-	for sx in [-0.34, 0.0, 0.34]:
-		draw_rect(Rect2(base.x + w * sx - 9.0, lid_r.position.y, 18.0, lid_h), trim_col)
-	# Brass clasp / keyhole
-	var lock_r := Rect2(base.x - 18.0, box_r.position.y - 14.0, 36.0, 40.0)
-	draw_rect(lock_r.grow(3), PLUM)
-	draw_rect(lock_r, trim_col)
-	draw_circle(Vector2(base.x, box_r.position.y + 2.0), 6.0, PLUM)
-	draw_rect(Rect2(base.x - 3.5, box_r.position.y + 4.0, 7.0, 13.0), PLUM)
+func chest_rarity() -> int:
+	return clampi(int(game.chest_reveal.get("rarity",0)),0,3)
 
-func _chest_reveal():
+func chest_settled() -> float:
+	return ChestShow.settles_at(chest_rarity())
+
+func arm_chest():
+	show_chest.arm(chest_rarity(),_gold_chest())
+
+func _gold_chest() -> bool:
+	return int(game.chest_reveal.get("chest_kind",Grounds.STATION_CHEST))==Grounds.STATION_RELIC
+
+func _reward(at:Vector2,extent:float):
 	var data:Dictionary = game.chest_reveal
-	if data.is_empty(): return
-	var rarity := clampi(int(data.get("rarity", 0)), 0, 3)
-	var tint:Color = PRIZE_COLORS[rarity]
-	var anim:float = ui.chest_anim
-	var is_gold:bool = int(data.get("chest_kind", Grounds.STATION_CHEST)) == Grounds.STATION_RELIC
-	var is_relic:bool = data.get("kind", "item") == "relic"
-	var code:int = int(data.get("code", 0))
-	var count:int = int(data.get("count", 1))
-	var chest_title := "GOLD CHEST" if is_gold else "PRIZE CHEST"
-	# Phase 1: Anticipation (0.0 -> 0.85s)
-	if anim < 0.85:
-		var p := clampf(anim / 0.85, 0.0, 1.0)
-		var tease_r := rarity if p > 0.72 else mini(rarity, int(anim * 8.0) % (rarity + 1))
-		var glow_col:Color = PRIZE_COLORS[tease_r]
-		var shake := sin(anim * (24.0 + 38.0 * p)) * (4.0 + 15.0 * p)
-		var squash := 1.0 - 0.16 * smoothstep(0.65, 1.0, p)
-		_marquee(chest_title, Vector2(c.x, c.y - 210.0))
-		_draw_chest_graphic(c + Vector2(0, 10.0), shake, squash, 0.0, is_gold, glow_col, 0.35 + 0.65 * p)
-		if p > 0.25:
-			for k in 6:
-				var ang := t * 2.4 + k * TAU / 6.0
-				var rad := lerpf(160.0, 88.0, p)
-				_spark(c + Vector2(cos(ang), sin(ang)) * rad, 8.0 + 6.0 * p, glow_col)
-		centered("Click or press Enter to skip", c.x, c.y + 240.0, 17, CREAM, 340.0, 3)
-		return
-	# Phase 2 & 3: Burst (0.85 -> 1.25s) and Settled Reveal Card (1.25s+)
-	var q := clampf((anim - 0.85) / 0.40, 0.0, 1.0)
-	# Spinning sunburst rays in the rarity color
-	var ray_center := c + Vector2(0, -48.0)
-	var ray_rad := lerpf(90.0, 320.0, smoothstep(0.0, 1.0, q))
-	for i in 16:
-		var a0 := t * 0.45 + i * TAU / 16.0
-		var a1 := a0 + TAU / 32.0
-		var ray_col := Color(tint, (0.28 if i % 2 == 0 else 0.14) * clampf(q * 1.4, 0.0, 1.0))
-		draw_colored_polygon(PackedVector2Array([ray_center, ray_center + Vector2(cos(a0), sin(a0)) * ray_rad, ray_center + Vector2(cos(a1), sin(a1)) * ray_rad]), ray_col)
-	# Expanding shockwave flash right at open
-	if q < 0.85:
-		var flash := 1.0 - q / 0.85
-		draw_arc(ray_center, 60.0 + 280.0 * q, 0.0, TAU, 48, Color(tint.lightened(0.4), flash * 0.85), 14.0 * flash)
-		draw_circle(ray_center, 150.0 * flash, Color(Color.WHITE, flash * 0.45))
-	if anim < 1.25:
-		# Chest pops open and item springs upward
-		var overshoot := 1.0 + 0.22 * sin(q * PI)
-		_draw_chest_graphic(c + Vector2(0, lerpf(10.0, 130.0, q)), 0.0, 1.0, q, is_gold, tint, 0.9 * (1.0 - 0.4 * q))
-		var icon_y := lerpf(c.y + 10.0, c.y - 72.0, smoothstep(0.0, 1.0, q))
-		var icon_sz := 164.0 * clampf(q * 1.3, 0.15, 1.0) * overshoot
-		if is_relic:
-			_spark(Vector2(c.x, icon_y), icon_sz * 0.46, MUSTARD)
-			_spark(Vector2(c.x, icon_y), icon_sz * 0.28, CREAM)
-		else:
-			picture(art("items/" + ITEM_ART[clampi(code, 0, ITEM_ART.size() - 1)]), c.x, icon_y, icon_sz)
-		for k in 8:
-			var ang := k * TAU / 8.0 + 0.3
-			var dist := 60.0 + 145.0 * q
-			_spark(ray_center + Vector2(cos(ang), sin(ang)) * dist, 14.0 * (1.0 - 0.45 * q), Color.WHITE if k % 2 == 0 else tint)
-		return
-	# Settled reveal card
-	var card := Rect2(c.x - 216.0, c.y - 260.0, 432.0, 444.0)
-	plate(card, tint, paper, 6)
-	draw_rect(card.grow(-3), tint, false, 5.0)
-	var inner := card.grow(-6)
-	draw_rect(Rect2(inner.position, Vector2(inner.size.x, 46.0)), PLUM)
-	sign_text(chest_title, Vector2(c.x, inner.position.y + 23.0), 23, inner.size.x - 40.0, tint)
-	_prize_art(Rect2(inner.position + Vector2(0, 46.0), Vector2(inner.size.x, 192.0)), tint)
-	var bob := sin(t * 3.0) * 5.0
-	var art_center := Vector2(c.x, inner.position.y + 142.0 + bob)
-	if is_relic:
-		_spark(art_center, 66.0, PLUM)
-		_spark(art_center, 56.0, MUSTARD)
-		_spark(art_center, 30.0, CREAM)
+	if data.get("kind","item")=="relic":
+		for ring in [[0.43,PLUM],[0.37,MUSTARD],[0.20,CREAM]]: _spark(at,extent*ring[0],ring[1])
 	else:
-		picture(art("items/" + ITEM_ART[clampi(code, 0, ITEM_ART.size() - 1)]), art_center.x, art_center.y, 152.0)
-	if count > 1:
-		var badge := Rect2(inner.end.x - 66.0, inner.position.y + 56.0, 54.0, 32.0)
-		plate(badge, MUSTARD, PLUM, 2)
-		centered("×%d" % count, badge.get_center().x, badge.get_center().y, 18, MUSTARD, 46.0)
-	draw_rect(Rect2(inner.position.x, inner.position.y + 238.0, inner.size.x, 3.0), PLUM)
-	plate(Rect2(c.x - 86.0, inner.position.y + 221.0, 172.0, 36.0), PLUM, tint, 0)
-	centered(RARITY[rarity].to_upper(), c.x, inner.position.y + 239.0, 17, PLUM)
-	heading(str(data.get("title", "")), c.x, inner.position.y + 294.0, 32, inner.size.x - 32.0)
-	_copy(str(data.get("description", "")), c.x, inner.position.y + 368.0, int(inner.size.x - 44.0))
+		picture(art("items/"+ITEM_ART[clampi(int(data.get("code",0)),0,ITEM_ART.size()-1)]),at.x,at.y,extent)
+
+# The chest itself and its effects are in chest_show.gd, behind all this.
+func _chest_reveal():
+	if game.chest_reveal.is_empty(): return
+	var rarity := chest_rarity()
+	var title := "Gold Chest" if _gold_chest() else "Prize Chest"
+	var opened:float = ui.chest_anim-ChestShow.opens_at(rarity)
+	var settled:float = ui.chest_anim-chest_settled()
+	if opened<0:
+		_marquee(title,c-Vector2(0,250))
+		centered("Click or press Enter to skip",c.x,c.y+290,17,CREAM,340,3)
+		return
+	c += show_chest.shake()
+	if rarity>=2:
+		# The best prizes are announced by name.
+		var pop := 1+0.7*exp(-opened*9)
+		draw_set_transform(Vector2(c.x,c.y-318),0,Vector2.ONE*pop)
+		_marquee(RARITY[rarity]+"!",Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO)
+	if settled<0:
+		var q:float = opened/(opened-settled)
+		var from:Vector2 = show_chest.mouth()
+		var at:Vector2 = from.lerp(c-Vector2(0,118),1-pow(1-q,3))
+		var extent := 176*minf(1,q*2.6)*(1+0.24*sin(q*PI))
+		_reward(at,extent)
+		return
+	# The card pops up from its middle.
+	var grow := 1-0.35*exp(-settled*15)*cos(settled*22)
+	draw_set_transform(c*(1-grow),0,Vector2.ONE*grow)
+	_reward_card(title,rarity)
+	draw_set_transform(Vector2.ZERO)
 	if not actions.is_empty():
-		action_button(actions[0].rect, "Take", true, ui.pressed == 0, true, false, 30)
+		action_button(actions[0].rect,"Take",true,ui.pressed==0,true,false,30)
+
+func _reward_card(title:String,rarity:int):
+	var data:Dictionary = game.chest_reveal
+	var tint:Color = PRIZE_COLORS[rarity]
+	var card := Rect2(c.x-216,c.y-260,432,444)
+	plate(card,tint,paper,6)
+	draw_rect(card.grow(-3),tint,false,5)
+	var inner := card.grow(-6)
+	draw_rect(Rect2(inner.position,Vector2(inner.size.x,46)),PLUM)
+	sign_text(title,Vector2(c.x,inner.position.y+23),23,inner.size.x-40,tint)
+	_prize_art(Rect2(inner.position+Vector2(0,46),Vector2(inner.size.x,192)),tint)
+	_reward(Vector2(c.x,inner.position.y+142+sin(t*3)*5),152)
+	var count:int = int(data.get("count",1))
+	if count>1:
+		var badge := Rect2(inner.end.x-66,inner.position.y+56,54,32)
+		plate(badge,MUSTARD,PLUM,2)
+		centered("×%d"%count,badge.get_center().x,badge.get_center().y,18,MUSTARD,46)
+	draw_rect(Rect2(inner.position.x,inner.position.y+238,inner.size.x,3),PLUM)
+	plate(Rect2(c.x-86,inner.position.y+221,172,36),PLUM,tint,0)
+	centered(RARITY[rarity].to_upper(),c.x,inner.position.y+239,17,PLUM)
+	heading(str(data.get("title","")),c.x,inner.position.y+294,32,inner.size.x-32)
+	_copy(str(data.get("description","")),c.x,inner.position.y+368,int(inner.size.x-44))
 
 func _hero_card(at:Vector2,dims:Vector2,tint:Color):
 	plate(Rect2(at,dims),MUSTARD)
