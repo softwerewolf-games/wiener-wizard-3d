@@ -297,11 +297,10 @@ func _stages():
 	combat.wave = 1
 	combat._direct()
 	var base:float = combat._spawn(R.GRUNT,Vector3.ZERO).full
-	# Each extra wizard brings more and tougher enemies. A lone wizard sees no change.
-	var rates := [Director.SQUAD_SPAWNS,Director.SQUAD_HP,Director.BOSS_CROWD]
+	# Each extra wizard brings more enemies and a tougher boss. A lone wizard sees no change.
+	var rates := [Director.SQUAD_SPAWNS,Director.BOSS_CROWD]
 	var squad := players
 	Director.SQUAD_SPAWNS = 0.5
-	Director.SQUAD_HP = 0.1
 	Director.BOSS_CROWD = 0.8
 	var seen := []
 	for size in [1,2,4]:
@@ -311,11 +310,10 @@ func _stages():
 	var solo:Array = seen[0]
 	_check(solo[0]==1.0 and is_equal_approx(seen[1][0],1.5) and is_equal_approx(seen[2][0],2.5),"extra wizards bring extra packs")
 	_check(absf(seen[1][1]/solo[1]-1.5)<0.1 and absf(seen[2][1]/solo[1]-2.5)<0.2,"packs come faster for a squad")
-	_check(is_equal_approx(seen[2][2],solo[2]*1.3) and is_equal_approx(seen[2][3],solo[3]*3.4),"squad enemies and bosses have more health")
+	_check(is_equal_approx(seen[2][2],solo[2]) and is_equal_approx(seen[2][3],solo[3]*3.4),"only bosses have more health for a squad")
 	players = squad
 	Director.SQUAD_SPAWNS = rates[0]
-	Director.SQUAD_HP = rates[1]
-	Director.BOSS_CROWD = rates[2]
+	Director.BOSS_CROWD = rates[1]
 	combat.enemies.clear()
 	combat.spice = 2
 	_check(is_equal_approx(combat._spawn(R.GRUNT,Vector3.ZERO).full,base*1.16) and is_equal_approx(combat.threat(),1.08),"peppers toughen the crowd")

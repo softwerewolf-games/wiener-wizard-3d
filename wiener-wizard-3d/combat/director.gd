@@ -79,7 +79,6 @@ static var COOK_HP := Rules.Balance.rule("cook_health")
 static var COOK_HEAT := Rules.Balance.rule("cook_heat")
 static var BOSS_CROWD := Rules.Balance.rule("boss_health_per_player")
 static var SQUAD_SPAWNS := Rules.Balance.rule("squad_spawns")
-static var SQUAD_HP := Rules.Balance.rule("squad_health")
 static var TIER_POWER := Rules.Balance.rule("tier_power")
 static var MASTER_POWER := Rules.Balance.rule("master_power")
 static var HEALTH_POWER := Rules.Balance.rule("health_power")
@@ -247,7 +246,7 @@ func effect(data:Array):
 			if event[1] == game.me: game.sound("cast")
 		elif kind == "damage":
 			parade.damage_number(event[1],event[2],event[3])
-			if arriving==0: arriving = Rules.HP[Rules.GRUNT]*toughness(effective_time())*sturdiness(Rules.GRUNT)*arrivals()
+			if arriving==0: arriving = Rules.HP[Rules.GRUNT]*toughness(effective_time())*arrivals()
 			carnage += event[2]/arriving
 		elif kind == "combo":
 			if game.elapsed >= combo_time:
@@ -472,16 +471,14 @@ func toughness(time:float) -> float:
 func crowding() -> float:
 	return 1.0+SQUAD_SPAWNS*maxi(0,game.players.size()-1)
 
-# How much more health a squad's enemies have than a lone wizard's.
-func sturdiness(type:int) -> float:
-	return 1.0+(BOSS_CROWD if type>=Rules.BILL else SQUAD_HP)*maxi(0,game.players.size()-1)
-
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = maxf(effective_time(), COOK_TIME_FLOOR) if type == Rules.COOK else effective_time()
-	var hp = Rules.HP[type]*toughness(t)*sturdiness(type)
+	var hp = Rules.HP[type]*toughness(t)
 	if type == Rules.COOK:
 		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
 		hp *= COOK_HP + COOK_HEAT * h
+	# More of the others come instead, but there is only one boss to share.
+	if type>=Rules.BILL: hp *= 1+BOSS_CROWD*(game.players.size()-1)
 	if terrain.is_valid(): pos.y = _height(pos)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
