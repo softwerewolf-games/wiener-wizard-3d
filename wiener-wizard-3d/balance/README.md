@@ -17,6 +17,8 @@ Edit these files in Excel, Numbers, Google Sheets or a text editor. Save as CSV 
 - Numbers on tome and tier cards follow these files. Sentences do not. If critical hits stop dealing double damage, the Bullseye text needs a rewrite too.
 - In a multiplayer game the host's numbers count, so everyone should run the same build.
 
-`tests/balance.gd` finds missing, mistyped, duplicate and unused rows. `tests/tomes.gd` measures how the tomes compare. Some tests expect today's numbers and may need updating after a change.
+`tests/balance.gd` finds missing, mistyped, duplicate and unused rows. `python3 tools/ww.py check` runs it with everything else. The other checks test how the game works, so they use the fixed numbers in `tests/sample_balance` and tuning never breaks them. Leave that folder alone unless a rule itself changes.
+
+Run `tests/tomes.gd` by itself to see how the tomes compare with the live numbers. It also reports exact values that no longer match, which is fine after a change.
 
 A few numbers are still in code: starting stats, items, power-ups, wave sizes, status durations, puddle sizes and one-off tier 5 sizes.

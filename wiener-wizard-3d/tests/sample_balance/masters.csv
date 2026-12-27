@@ -1,0 +1,7 @@
+id,name,damage,extra_damage,finish_damage,cooldown,notes
+triple_fried,Triple Fried,110,,,1.2,The blast
+mustard_monsoon,Mustard Monsoon,80,,,1.2,The blast
+shatter_platter,Shatter Platter,80,,,1.4,The blast. Multiplied against chilled and frozen enemies
+frankensausage,Frankensausage,18,14,23,5.5,The grinder. Extra: a sausage bite. Finish: a sausage bursting
+rotten_candy,Rotten Candy,45,,,2,Each bounce
+dijon_dynamo,Dijon Dynamo,30,17,,4.5,The final burst. Extra: lightning between rings

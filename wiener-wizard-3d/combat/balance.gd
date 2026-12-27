@@ -4,6 +4,8 @@ extends RefCounted
 # them once, when the game starts. A missing or mistyped number is an error
 # that names the file, row and column, and tests/balance.gd fails on it.
 const FOLDER := "res://balance/"
+# Tests lay fixed numbers over the live ones, so tuning cannot break them.
+static var sample := OS.get_environment("WW_BALANCE") if OS.is_debug_build() else ""
 static var sheets := {}
 static var problems := []
 static var used := {}
@@ -16,9 +18,16 @@ static func _problem(text:String):
 # first two, such as "leftovers/damage".
 static func sheet(name:String) -> Dictionary:
 	if sheets.has(name): return sheets[name]
-	var rows := {}
+	var rows := _read(FOLDER,name)
 	sheets[name] = rows
-	var file := FileAccess.open(FOLDER+name+".csv",FileAccess.READ)
+	if sample:
+		var fixed := _read(sample,name)
+		for key in fixed: if rows.has(key): rows[key].merge(fixed[key],true)
+	return rows
+
+static func _read(folder:String,name:String) -> Dictionary:
+	var rows := {}
+	var file := FileAccess.open(folder+name+".csv",FileAccess.READ)
 	if not file:
 		_problem("%s.csv is missing"%name)
 		return rows

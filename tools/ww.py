@@ -51,11 +51,12 @@ def git(*args):
         return None
 
 
-def run(binary, folder, name, flags):
+def run(binary, folder, name, flags, env=None):
     path = folder / (name + ".txt")
     result = subprocess.run([binary, "--log-file", str(folder / (name + ".log")), *flags],
                             cwd=PROJECT, text=True, encoding="utf-8", errors="replace",
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=180,
+                            env=dict(os.environ, **(env or {})))
     out = result.stdout
     path.write_text(out, encoding="utf-8")
     # Godot 4.8 reports the count and uses singular/plural leak messages.
@@ -65,14 +66,21 @@ def run(binary, folder, name, flags):
     return out
 
 
+def check(binary, folder, script):
+    # Tests of how the game works use fixed numbers, so tuning never breaks
+    # them. Only tests/balance reads the live tables.
+    env = {} if script == "tests/balance" else {"WW_BALANCE": "res://tests/sample_balance/"}
+    out = run(binary, folder, script.replace("/", "-"),
+              ["--headless", "--fixed-fps", "60", "--script", script + ".gd"], env)
+    if CHECKS[script] not in out:
+        raise ValueError(f"{script}: missing completion marker {CHECKS[script]}")
+
+
 def checks(binary, folder, network):
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tools"],
                    cwd=ROOT, check=True)
-    for script, success in CHECKS.items():
-        out = run(binary, folder, script.replace("/", "-"),
-                  ["--headless", "--fixed-fps", "60", "--script", script + ".gd"])
-        if success not in out:
-            raise ValueError(f"{script}: missing completion marker {success}")
+    for script in CHECKS:
+        check(binary, folder, script)
         print("PASS", script, flush=True)
     if network:
         subprocess.run(["bash", "tests/session.sh"], cwd=PROJECT, check=True,
