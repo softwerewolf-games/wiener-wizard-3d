@@ -144,6 +144,10 @@ func restore(file := SAVE):
 	var cfg := ConfigFile.new()
 	if cfg.load(path)!=OK: return
 	totals = cfg.get_value("profile","totals",{})
+	for old in RENAMED:
+		if totals.has(old):
+			totals[RENAMED[old]] = maxi(totals.get(RENAMED[old],0),totals[old])
+			totals.erase(old)
 	records = cfg.get_value("profile","records",{})
 	hero = cfg.get_value("profile","hero",0)
 	disabled = cfg.get_value("profile","disabled",0)
@@ -241,11 +245,13 @@ func finish(wave:int,difficulty:int,won:bool,stages_cleared:=0):
 	save()
 
 # Names are save keys and indices travel with the party. Keep both stable.
-const LOYALTY_DISCOUNT := 5
+# Ranks saved under an old name move to the new one. A tome took this one.
+const RENAMED = {"Loyalty Card":"Coupon Book"}
+const COUPON_DISCOUNT := 5
 const SCRAPS_CHANCE := 5
 const BUN_HEAL := 2
 enum { PADDING, CRUST, APRON, COOKER, BITE, MITTS, RAIL, ARMS, TOWEL, FEET,
-	FLOAT_XP, JAR, LOYALTY, REGULARS, SCRAPS, TIPS, CUP, BUN, WIND }
+	FLOAT_XP, JAR, COUPONS, REGULARS, SCRAPS, TIPS, CUP, BUN, WIND }
 const PRIZES = [
 	["Extra Padding",10,"+0.6 maximum health"],
 	["Stale Crust",24,"+0.2 armour"],
@@ -259,7 +265,7 @@ const PRIZES = [
 	["Quick Feet",14,"One extra invulnerable tick after a hit"],
 	["Opening Float",10,"Start with 2 tickets"],
 	["Tip Jar",20,"+1 ticket per elite the squad defeats"],
-	["Loyalty Card",18,"−%d%% chest prices"%LOYALTY_DISCOUNT],
+	["Coupon Book",18,"−%d%% chest prices"%COUPON_DISCOUNT],
 	["Regulars",12,"Pay 1 fewer ticket per reroll"],
 	["Good Scraps",10,"+%d%% chance of a bonus item per chest"%SCRAPS_CHANCE],
 	["Fat Tips",16,"+0.5% tickets from XP pickups"],

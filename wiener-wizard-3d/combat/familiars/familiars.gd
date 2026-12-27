@@ -9,7 +9,7 @@ const SCENES = {
 	Book.FROST_RANGED: preload("chill.glb"), Book.STORM_RANGED: preload("shock.glb"),
 	Book.FLAME_RANGED: preload("fire.glb"), Book.ROT_RANGED: preload("rot.glb"),
 }
-const CAP := 16
+const CAP := 32
 const HOVER := 0.95
 const RADIUS := 4.0 # Field radius of a familiar at its modelled size.
 const SIGHT := 22.0

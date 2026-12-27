@@ -335,6 +335,22 @@ def duration():
 
 
 @icon("perks")
+def extra_staff():
+    """Another pair of hands: a cook's hat with a plus on the band."""
+    m, sheet = kit()
+    lean = turned(0, 0, -10)
+    puff = sheet.region(64, 64, "#f6f1e6").creases(6, 9, 8, 2)
+    light(puff, 40, 56, .5), shade(puff, 0, 18, .22)
+    for x, y, z, size in ((0, .42, -.10, .40), (-.40, .26, 0, .31), (.40, .26, 0, .31), (-.16, .34, .20, .32), (.20, .36, .20, .31)):
+        m.ball(lean((x, y, z)), size, puff, 12, 9)
+    m.lathe([(.44, -.62), (.47, -.58), (.45, -.10), (.50, .08), (.44, .14)], sheet.region(96, 32, "#fffaf0").creases(8, 5, 8, 2), 14, move=lean)
+    m.lathe([(.475, -.62), (.49, -.60), (.485, -.50), (.47, -.48)], "#d8302a", 14, INK * .7, lean)
+    cross = [(-.09, .27), (.09, .27), (.09, .09), (.27, .09), (.27, -.09), (.09, -.09), (.09, -.27), (-.09, -.27), (-.09, -.09), (-.27, -.09), (-.27, .09), (-.09, .09)]
+    panel(m, sheet, cross, .10, LEAF, None, paired(FRONT, turned(0, 0, -10, at=(.44, -.44, .52))), .03)
+    return m
+
+
+@icon("perks")
 def fire_resistance():
     """A shield turning fire aside."""
     m, sheet = kit()
@@ -360,6 +376,24 @@ def fluid_depth():
         c, s, tall = cos(a), sin(a), .14 + .10 * (i * 2 % 3)
         m.tube([(c * .34, -.60, s * .34, .13), (c * .48, -.56 + tall * .5, s * .46, .10), (c * .68, -.54 + tall, s * .62, .03)], water, 6, 2)
     fling(m, (0, -.50), "#46aee8", (-.62, .06, 0, .08), (.62, .10, 0, .085), (-.48, .36, 0, .05), (.52, .40, 0, .05))
+    return m
+
+
+@icon("perks")
+def punch_card():
+    """A punch card, nearly full, with a stub popping off."""
+    m, sheet = kit()
+    place = paired(FRONT, turned(0, 0, 10, at=(-.06, -.12, 0)))
+    def card(r, at):
+        r.poly([at(-.74, .44), at(.74, .44), at(.74, .20), at(-.74, .20)], "#d8302a")
+        r.line([at(-.52, .32), at(.52, .32)], 4, WHITE, smooth=1)
+        for i in range(8):
+            x, y = -.54 + .36 * (i % 4), .00 - .30 * (i // 4)
+            r.oval(*at(x, y), 7.5, 10, BLACK if i < 7 else GOLD)
+            if i < 7: r.oval(*at(x, y), 5, 7, "#6a3f7c")
+    panel(m, sheet, [(-.80, -.46), (-.74, -.52), (.74, -.52), (.80, -.46), (.80, .46), (.74, .52), (-.74, .52), (-.80, .46)], .05, "#fbf0d2", card, place, .02)
+    ticket(m, paired(FRONT, turned(0, 0, -24, at=(.46, .58, .22))), .36, 3)
+    sparks(m, (.46, .58, .2), (28, 74, 330), .46, .62)
     return m
 
 
@@ -711,21 +745,20 @@ def long_arms():
 
 
 @icon("prizes")
-def loyalty_card():
-    """Loyalty Card: three stamps down, two to go."""
+def coupon_book():
+    """Coupon Book: a pad of coupons on a stub, the top one marked down."""
     m, sheet = kit()
-    lean = paired(FRONT, turned(0, 0, 12))
-    spots = [(-.38, .16), (0, .16), (.38, .16), (-.19, -.22), (.19, -.22)]
-    def boxes(r, at):
-        for x, y in spots:
-            (u0, v0), (u1, v1) = at(x - .14, y + .15), at(x + .14, y - .15)
-            r.fill("#e8d8f8", u0, v0, u1, v1).line([(u0, v0), (u1, v0), (u1, v1), (u0, v1), (u0, v0)], 1.8, BLACK, smooth=1)
-        r.creases(5, 5, 9, 2)
-    edge = [(-.70, -.38), (-.62, -.46), (.62, -.46), (.70, -.38), (.70, .38), (.62, .46), (-.62, .46), (-.70, .38)]
-    panel(m, sheet, edge, .045, "#8a4cc4", boxes, lean, .02)
-    for x, y in spots[:3]:
-        shape = [(sin(pi * i / 5) * .15 * (.46 if i % 2 else 1), cos(pi * i / 5) * .15 * (.46 if i % 2 else 1)) for i in range(10)]
-        m.plate(shape, .06, "#ffd028", paired(lean, turned(at=(x, y, .035))), INK * .7)
+    lean = paired(FRONT, turned(0, 0, 10))
+    page = [(-.72, -.42), (.72, -.42), (.72, .42), (-.72, .42)]
+    for i, (roll, color) in enumerate(((-9, "#e0952a"), (-4, "#d8302a"))):
+        panel(m, sheet, page, .03, color, None, paired(lean, turned(0, 0, roll, at=(.04 * (2 - i), -.05 * (2 - i), -.16 + .08 * i))), .01)
+    def coupon(r, at):
+        for i in range(7): r.line([at(-.40, -.36 + i * .11), at(-.40, -.31 + i * .11)], 3, BLACK, smooth=1)
+        r.line([at(-.02, -.22), at(.42, .24)], 6, "#c8281e", smooth=1)
+        for x, y in ((-.02, .15), (.42, -.13)): r.oval(*at(x, y), 9, 13, "#c8281e").oval(*at(x, y), 4, 6.5, "#fbf0d2")
+    panel(m, sheet, page, .04, "#fbf0d2", coupon, lean, .01)
+    panel(m, sheet, [(-.13, -.47), (.13, -.47), (.13, .47), (-.13, .47)], .10, "#2f8f4a", None, paired(lean, turned(at=(-.68, 0, 0))), .03)
+    for y in (-.24, .24): m.ball(lean((-.68, y, .12)), .05, STEEL, 7, 5, INK * .7)
     return m
 
 

@@ -101,7 +101,7 @@ A new tome stays with you for this run. Its next rank comes back in a future han
 
 Try **Hotdog Water + Shock Mustard**. Soak several groups, then hit one with lightning. **Chain Reaction** lets the strike jump to another wet group. **Family Size** widens pools and increases the gap each spark can cross. The same books carry fire across oil or shards between frozen packs. A teammate can lay the trail.
 
-Follow the **Loot** marker to find chests. Press **E** or stand on one for a moment to open it. The base price starts at 12 tickets and rises by half with each chest you open. On Hot or higher, chests cost 25% more before your Loyalty Card discount. Discounted prices round down to whole tickets. Teal Prize Chests give you an item suited to your current loadout. Gold chests grant a unique power to the squad for the rest of the run. If the squad already has that power, the opener gets a rare item.
+Follow the **Loot** marker to find chests. Press **E** or stand on one for a moment to open it. The base price starts at 12 tickets and rises by half with each chest you open. On Hot or higher, chests cost 25% more before your Coupon Book discount. Discounted prices round down to whole tickets. Teal Prize Chests give you an item suited to your current loadout. Gold chests grant a unique power to the squad for the rest of the run. If the squad already has that power, the opener gets a rare item.
 
 ### Permanent power-ups
 
@@ -110,7 +110,7 @@ Spend tokens on **Power Ups** between runs. Your existing purchases carry over. 
 | Power-up | Effect per rank |
 |---|---|
 | Tip Jar | Gain 1 ticket whenever anyone in the squad defeats a skull-marked Rush Bell elite |
-| Loyalty Card | Pay 5% less for Prize and Gold Chests |
+| Coupon Book | Pay 5% less for Prize and Gold Chests |
 | Regulars | Pay 1 fewer ticket per reroll. At rank five your first reroll is free and still counts toward the five per run |
 | Good Scraps | Add 5 percentage points to the chance of a second, different item from a Prize or Gold Chest. Only the opener gets the bonus, even when the main reward is a squad power |
 | Warm Bun | Recover 2% of maximum health per level gained while alive |

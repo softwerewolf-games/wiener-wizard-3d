@@ -209,7 +209,7 @@ func _run():
 	var late = _player(4)
 	late.profile.apply({"acid_spray":300})
 	late.profile.hero = 1
-	late.profile.totals.merge({"Loyalty Card":5,"Good Scraps":5,"Regulars":2})
+	late.profile.totals.merge({"Coupon Book":5,"Good Scraps":5,"Regulars":2})
 	late.steam.begin(false,CODE)
 	await _frames(6)
 	late.steam.submit_password("BUNS")

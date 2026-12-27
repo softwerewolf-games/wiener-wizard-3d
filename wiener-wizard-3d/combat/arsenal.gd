@@ -5,6 +5,11 @@ extends RefCounted
 const B = preload("spellbook.gd")
 const R = preload("rules.gd")
 const OBJECT = 32
+const Tomes = preload("tomes.gd")
+const SWEEP_BACK := 16.0 # Roller Skates: how much of the last stretch a swing or pulse covers.
+const GLANCE := 0.6 # Damage to bodies passed along that stretch.
+const CREW_SOLO := 16
+const CREW_SQUAD := 8
 var tier := 1 # Of whichever spell is acting right now.
 var top:bool:
 	get: return tier>=5
@@ -12,10 +17,13 @@ var ripeness := 0.0 # How long the Ferment being thrown has brewed, 0 to 1.
 var last_hit := {}
 var fermented := {}
 var retaliation := {}
+var trails := {} # Where each wizard last swung or pulsed each spell, and when.
+var carry := Vector3.ZERO # Ground speed of the wizard casting right now.
 func forget(id:int):
 	last_hit.erase(id)
 	fermented.erase(id)
 	retaliation.erase(id)
+	trails.erase(id)
 
 func on_hurt(d,id:int,p):
 	last_hit[id] = d.kills
@@ -105,6 +113,40 @@ func _area(d,id:int,spell:int,at:Vector3,radius:float,power:float,base:float) ->
 		hits += 1
 	return hits
 
+# Start of the stretch covered since this spell last fired. Without the tome,
+# or after a pause, that is wherever the wizard stands now.
+func _trail(d,id:int,p,spell:int,origin:Vector3) -> Vector3:
+	if d.loyalty.active or not p.build.tomes.ranks.has(Tomes.SPEED): return origin
+	var mine:Dictionary = trails.get_or_add(id,{})
+	var last = mine.get(spell)
+	mine[spell] = [origin,d.game.elapsed]
+	if last==null or d.game.elapsed-last[1]>1.2: return origin
+	return origin+(last[0]-origin).limit_length(SWEEP_BACK)
+
+# Hit whoever was passed too quickly for the swing at the end of the stretch.
+func _passed(d,id:int,spell:int,from:Vector3,to:Vector3,radius:float,power:float,base:float,skip:Callable):
+	var gap := from.distance_to(to)
+	if gap<2.0: return
+	for e in d.enemies.values():
+		if e.hp<=0 or skip.call(e): continue
+		var near := Geometry3D.get_closest_point_to_segment(d._center(e),from,to)
+		if _within(d,e,near,radius): _hit(d,id,spell,e,near,power*GLANCE,base)
+	var steps := mini(3,ceili(gap/(radius*1.6)))
+	for i in range(1,steps): d._vfx("blast",to.lerp(from,float(i)/steps),B.SPELLS[spell].style,radius,Vector3.ZERO,spell)
+
+# Extra Staff. Extra hands stop at a limit, so a crowded crew never costs a teammate room.
+func hands(d,id:int,p) -> int:
+	var extra := Tomes.staff(p.build.tomes.ranks.get(Tomes.STAFF,0))
+	if not extra: return 0
+	var crew := 0
+	for f in d.fields.values():
+		if f.type>=OBJECT and f.get("owner",-1)==id and not f.has("fused") and B.SPELLS[f.type-OBJECT].kind in ["Summon","Deployable"]: crew += 1
+	return clampi((CREW_SOLO if d.game.players.size()==1 else CREW_SQUAD)-crew-1,0,extra)
+
+func _hustle(p) -> float:
+	var rank:int = p.build.tomes.ranks.get(Tomes.STAFF,0)
+	return maxf(1.0,p.haste)*(1+0.15*rank) if rank else 1.0
+
 func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 	var kind = B.SPELLS[spell].kind
 	var reach := 24.0 if kind=="Beam" else (5.5 if kind=="Sweep" else 8.0)
@@ -153,7 +195,7 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 		if top and spell==B.GRISTLE_SWEEP and e.hp<=0: d.ground.shed(e.pos,1.9,12.0)
 
 func _launch(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float,ignore:=-1) -> bool:
-	var shot = d._shoot(B.SPELLS[spell].style,origin,dir*36,power,id)
+	var shot = d._shoot(B.SPELLS[spell].style,origin,dir*(d.SHOT_SPEED+maxf(0.0,carry.dot(dir))),power,id)
 	if not shot: return false
 	shot.spell = spell
 	shot.width = 0.3*d.size_for(id)
@@ -171,8 +213,15 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 	var at:Vector3 = d._center(target) if target else (point if point!=null else origin+dir*6)
 	match entry.kind:
 		"Thorns": return false # Triggered by actual damage, even between casts.
-		"Sweep","Thrust": _line(d,id,spell,origin,dir,power)
-		"Aura": _area(d,id,spell,origin,4.6,power,8)
+		"Sweep","Thrust":
+			var from := _trail(d,id,p,spell,origin) if entry.kind=="Sweep" else origin
+			_line(d,id,spell,origin,dir,power)
+			var reach := 5.5*extent
+			_passed(d,id,spell,from,origin,reach*0.8,power,29,func(e): return d._center(e).distance_to(origin)<=reach)
+		"Aura":
+			var from := _trail(d,id,p,spell,origin)
+			_area(d,id,spell,origin,4.6,power,8)
+			_passed(d,id,spell,from,origin,4.6*extent,power,8,func(e): return _within(d,e,origin,4.6*extent))
 		"Control","Strike":
 			if spell==B.FROST_CONTROL:
 				# Look before casting. A refused cast is tried again every tick.
@@ -212,35 +261,45 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 			var mine:Array = d.fields.values().filter(func(f): return f.type==OBJECT+spell and f.owner==id and not f.has("fused"))
 			var room:int = {"Summon":2 if top else 1,"Deployable":3,"Trap":4}.get(entry.kind,1)
 			if spell==B.NECROMANCY: room = mini(5,1+tier)
-			if mine.size()>=room:
-				if entry.kind in ["Orbit","Summon"]: return false
-				d.fields.erase(mine[0].id) # The oldest device makes room.
+			var extra := hands(d,id,p) if entry.kind in ["Summon","Deployable"] else 0
+			room += extra
+			if mine.size()>=room and entry.kind in ["Orbit","Summon"]: return false
 			if entry.kind=="Orbit":
 				return _cast_rings(d,id,p,power,tier,[])
-			var pos:Vector3 = p.position
-			if spell==B.NECROMANCY:
-				var pool = d.ground.bloodiest(pos)
-				if pool==null: return false
-				pos = pool
-				d.ground.drain(pos)
-			elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
-				pos = d._flat(pos+dir*3).limit_length(d.Grounds.RIM)
-			elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
-			var life := 7.0
-			if entry.kind=="Beam": life = 0.85
-			if entry.kind=="Drift": life = 4.0 if top else 3.0
-			if entry.kind=="Trap": life = 12.0
-			if entry.kind=="Deployable": life = 30.0 if top else 6.0+2*tier
-			if entry.kind=="Summon": life = 6.0+tier
-			var obj = d._make_field(OBJECT+spell,pos,power,0,4.0,life)
-			if not obj: return false
-			if entry.kind=="Summon": d.record("raised")
-			obj.life *= 1+p.build.stats.get("Duration",0)*0.01
-			obj.owner = id
-			obj.dir = dir
-			obj.cargo = -1
-			obj.stock = 0.0
-			obj.lit = false
+			# One cast calls the whole shift. Every sausage still needs blood.
+			for k in 1+extra:
+				if mine.size()>=room:
+					if entry.kind=="Summon": break
+					d.fields.erase(mine.pop_front().id) # The oldest device makes room.
+				var pos:Vector3 = p.position
+				if spell==B.NECROMANCY:
+					var pool = d.ground.bloodiest(pos)
+					if pool==null: return k>0
+					pos = pool
+					d.ground.drain(pos)
+				elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
+					var side := ceili(k*0.5)*(1 if k%2 else -1)
+					pos = d._flat(pos+dir.rotated(Vector3.UP,side*0.8)*3).limit_length(d.Grounds.RIM)
+				elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
+				var life := 7.0
+				if entry.kind=="Beam": life = 0.85
+				if entry.kind=="Drift": life = 4.0 if top else 3.0
+				if entry.kind=="Trap": life = 12.0
+				if entry.kind=="Deployable": life = 30.0 if top else 6.0+2*tier
+				if entry.kind=="Summon": life = 6.0+tier
+				var obj = d._make_field(OBJECT+spell,pos,power,0,4.0,life)
+				if not obj: return k>0
+				if entry.kind=="Summon": d.record("raised")
+				obj.life *= 1+p.build.stats.get("Duration",0)*0.01
+				obj.owner = id
+				obj.dir = dir
+				obj.cargo = -1
+				obj.stock = 0.0
+				obj.lit = false
+				# Allies of one kind take turns around the wizard.
+				obj.post = 0
+				while mine.any(func(f): return f.post==obj.post): obj.post += 1
+				mine.append(obj)
 		"Volley":
 			var count := 16 if top else 4+tier
 			var half := minf(0.6,0.07*(count-1))
@@ -286,7 +345,8 @@ func redirect(d,s,dt:float):
 		s.vel = s.vel.rotated(Vector3.UP,dt*1.15)
 	else:
 		var home:Vector3 = p.position+Vector3.UP
-		s.vel = s.pos.direction_to(home)*36
+		# Catch up even with a wizard who is surfing away.
+		s.vel = s.pos.direction_to(home)*(36+d._flat(p.velocity).length())
 		if s.pos.distance_to(home)<0.8: s.life = 0.0
 
 # The croissant wets itself in one puddle and trails it across dry ground.
@@ -437,10 +497,10 @@ func step(d,f,dt:float):
 		f.pos = p.position+Vector3.RIGHT.rotated(Vector3.UP,f.face)*3
 	elif entry.kind=="Beam": f.pos = p.position+Vector3.UP
 	elif entry.kind=="Summon":
-		var goal:Vector3 = p.position+Vector3.RIGHT.rotated(Vector3.UP,spell*2.4)*2
+		var goal:Vector3 = p.position+Vector3.RIGHT.rotated(Vector3.UP,spell*2.4+f.post*1.1)*(2+f.post*0.5)
 		if spell in [B.GRISTLE_TANK,B.NECROMANCY]:
 			var victim = d._target(f.pos,12.0)
-			if victim: goal = victim.pos
+			if victim: goal = victim.pos+(Vector3.RIGHT.rotated(Vector3.UP,f.post*2.4) if f.post else Vector3.ZERO)
 		f.pos = f.pos.move_toward(goal,dt*6)
 		f.pos.y = d._height(f.pos)
 	elif entry.kind=="Drift":
@@ -448,7 +508,8 @@ func step(d,f,dt:float):
 		f.pos.y = d._height(f.pos)
 	f.tick -= dt
 	if f.tick>0: return
-	f.tick = 0.5
+	var hustle := _hustle(p) if entry.kind in ["Summon","Deployable"] else 1.0
+	f.tick = 0.5/hustle
 	var center:Vector3 = f.pos+Vector3.UP
 	var extent:float = d.size_for(id)
 	match entry.kind:
@@ -492,7 +553,7 @@ func step(d,f,dt:float):
 					if e.type<R.BILL and e.pos.distance_to(f.pos)<7*extent:
 						e.push = e.pos.direction_to(f.pos)*11
 			else:
-				f.tick = 0.38 if top and spell==B.FLAME_RANGED else 0.75
+				f.tick = (0.38 if top and spell==B.FLAME_RANGED else 0.75)/hustle
 				var target = d._target(center,22.0*extent)
 				if not target or not _launch(d,id,spell,center,d._lead(center,target),f.power): return
 				if spell==B.SENTRY:
