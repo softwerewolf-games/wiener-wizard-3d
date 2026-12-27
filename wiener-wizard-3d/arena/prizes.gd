@@ -55,8 +55,8 @@ func setup(session):
 	for child in get_children():
 		child.queue_free()
 	var meshes := {
-		Grounds.STATION_RELIC: _model(Props.chest.bind(Color("b64819"),GOLD)),
-		Grounds.STATION_CHEST: _model(Props.chest.bind(Color("167a8a"),GOLD)),
+		Grounds.STATION_RELIC: _model(Props.chest.bind(Props.GOLD_CHEST,Props.CHEST_TRIM)),
+		Grounds.STATION_CHEST: _model(Props.chest.bind(Props.PRIZE_CHEST,Props.CHEST_TRIM)),
 		Grounds.STATION_SHRINE: _model(Props.shrine),
 		Grounds.STATION_RUSH_BELL: _model(Props.bell.bind(CRIMSON,GOLD)),
 		Grounds.STATION_SIZZLE_PRESS: _model(Props.press.bind(COPPER)),

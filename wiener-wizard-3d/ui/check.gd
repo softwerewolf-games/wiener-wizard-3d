@@ -148,6 +148,26 @@ func _check_audio():
 	ui._activate("music")
 	assert(a.music==1.0)
 
+func _check_number_scale():
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.position = Vector3(3,2,5)
+	cam.rotation = Vector3(-0.2,0.7,0)
+	var height := 810.0
+	for fov in [68.0,84.0]:
+		cam.fov = fov
+		var ahead := func(depth): return cam.to_global(Vector3(depth*0.3,0,-depth))
+		var near:float = UI.Board.number_zoom(cam,ahead.call(10),height)
+		var far:float = UI.Board.number_zoom(cam,ahead.call(40),height)
+		assert(is_equal_approx(near,far*4),"numbers shrink in step with distance")
+		# The text covers the same pixels as an object of its height at the enemy.
+		var foot:Vector3 = ahead.call(20)
+		var tall := cam.unproject_position(foot).distance_to(cam.unproject_position(foot+cam.global_basis.y*UI.Board.NUMBER_SIZE))
+		tall *= height/root.get_visible_rect().size.y
+		assert(absf(UI.Board.number_zoom(cam,foot,height)*UI.Board.NUMBER_POINT-tall)<0.01)
+		assert(UI.Board.number_zoom(cam,ahead.call(0.5),height)==UI.Board.NUMBER_MAX_ZOOM)
+	cam.free()
+
 func _check_display():
 	var D = UI.Display
 	assert(D.scale_for(D.NATIVE,2160)==1.0)
@@ -229,6 +249,7 @@ func _exercise():
 	ui._activate("settings")
 	await _frame("settings",8)
 	_check_display()
+	_check_number_scale()
 	_check_audio()
 	ui._activate("roster")
 	await _frame("roster",12)
@@ -397,17 +418,32 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
-	# Chest opening reveal animation: skip mid-anim, then dismiss on Take.
+	# Every rarity opens with the park's own chest. The first press skips to the card, the next takes it.
 	choices = []
-	chest_reveal = {"kind":"item","code":1,"rarity":3,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":1}
-	ui.arm_chest_reveal()
-	await _frame("chest",1)
-	ui.choice_lock = 0.0
-	_press(KEY_ENTER)
-	assert(not chest_reveal.is_empty() and ui.chest_anim >= ui.CHEST_SETTLED)
-	await _frame("chest",1)
-	_press(KEY_ENTER)
-	assert(chest_reveal.is_empty())
+	var show = ui.board.show_chest
+	assert(not show.visible and show.stage.render_target_update_mode!=SubViewport.UPDATE_ALWAYS)
+	var length := 0.0
+	var thrown := 0
+	for rarity in 4:
+		chest_reveal = {"kind":"item","code":1,"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		ui.arm_chest_reveal()
+		await _frame("chest",1)
+		assert(show.visible and show.lid.rotation.x==0 and not show.coins.visible and not show.plume.visible)
+		# Better prizes take longer to arrive and throw more out.
+		var pieces:int = show.coins.multimesh.visible_instance_count+show.scraps.multimesh.visible_instance_count
+		assert(ui.board.chest_settled()>length and pieces>thrown)
+		length = ui.board.chest_settled()
+		thrown = pieces
+		ui.choice_lock = 0.0
+		_press(KEY_ENTER)
+		assert(not chest_reveal.is_empty() and ui.chest_anim>=ui.board.chest_settled())
+		await _frame("chest",1)
+		assert(show.lid.rotation.x<-1 and show.scraps.visible and show.plume.visible)
+		_press(KEY_ENTER)
+		assert(chest_reveal.is_empty())
+		await process_frame
+		await process_frame
+	assert(not show.visible and show.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED)
 	await _frame("playing",0)
 	choices = pool
 	await _frame("upgrade",4)

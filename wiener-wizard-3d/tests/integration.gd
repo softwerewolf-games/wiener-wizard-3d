@@ -396,6 +396,11 @@ func _check_run():
 	quit(1 if errors else 0)
 
 func _debug_loadout(game):
+	check(game.supports_debug_loadout("Windows",false,false),"Windows releases include the loadout editor")
+	for platform in ["macOS","Linux"]:
+		assert(not game.supports_debug_loadout(platform,false,false))
+		assert(game.supports_debug_loadout(platform,true,false))
+		assert(game.supports_debug_loadout(platform,false,true))
 	game.start_run("solo")
 	var p = game.players[1]
 	var kit = p.build
@@ -404,6 +409,10 @@ func _debug_loadout(game):
 	var records:Dictionary = game.profile.records.duplicate(true)
 	assert(not game.debug_loadout(false,0,1))
 	game.request_pause(true)
+	assert(game.can_debug_loadout())
+	game.level_pause = true
+	assert(not game.can_debug_loadout())
+	game.level_pause = false
 	game.kind = "host"
 	assert(not game.debug_loadout(false,0,1))
 	game.kind = "solo"
