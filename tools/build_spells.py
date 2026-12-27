@@ -20,7 +20,7 @@ from build_wizards import add, cross, mul, sub, unit
 from model_kit import BLACK, darker, lighter, spline, turned
 
 OUT = build_items.OUT.parents[2] / "artifacts" / "spells"
-BLUE, ICE, PINK, BLOOD, SLIME = "#2f9be0", "#8fd8f4", "#ee6fa8", "#a8141c", "#9cc23c"
+BLUE, PINK, BLOOD, SLIME = "#2f9be0", "#ee6fa8", "#a8141c", "#9cc23c"
 WOOD, CRUST, CHILI = "#9a5526", "#b5631f", "#8a2414"
 SPELLS = {}
 
@@ -117,14 +117,6 @@ def glint(m, x, y, z, size):
     shape = [(sin(pi * i / 4) * size * (.28 if i % 2 else 1), cos(pi * i / 4) * size * (.28 if i % 2 else 1)) for i in range(8)]
     m.on("hat").plate(shape, .04, "#fff8e8", turned(at=(x, y, z)), INK * .6)
     m.on("body")
-
-
-def eye(m, at, size, look=(0, 0), turn=(0, 0, 0), white=WHITE, pupil=.42, dead=False):
-    r = m.atlas.region(32, 32, white)
-    if dead:
-        for s in (-1, 1): r.line([(8, 16 - 8 * s), (24, 16 + 8 * s)], 4, BLACK, smooth=1)
-    else: r.oval(16 + look[0] * 16, 16 - look[1] * 16, 16 * pupil * .72, 16 * pupil, BLACK).oval(18 + look[0] * 16, 13 - look[1] * 16, 2, 2, WHITE)
-    m.ball(at, size, r, 9, 7, INK * .9, turn, flat=True, shade=.08)
 
 
 def pepper(m, sheet, move, color="#c4201c"):
