@@ -418,6 +418,22 @@ func _crowd():
 		e.cube = 1
 	parade.draw_frame(1.0/60)
 	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
+	_reset()
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var walker = combat._spawn(R.GRUNT,Vector3.BACK*8)
+	var charger = combat._spawn(R.CHARGER,Vector3.BACK*8)
+	charger.action = R.RUSH
+	charger.wind = 0.2
+	charger.face = 0.0
+	parade = combat.parade
+	parade.draw_frame(1.0/60)
+	_check(not walker.has("stride_phase") and parade.counts[parade.LIGHT]>0,"offscreen walkers skip poses but incoming charges stay marked")
+	cam.rotation.y = PI
+	parade.draw_frame(1.0/60)
+	_check(walker.has("stride_phase") and walker.stride_pos==walker.pos,"a newly visible walker resumes its stride in place")
+	cam.free()
 
 func _packed_snapshot():
 	_reset()
@@ -450,6 +466,11 @@ func _packed_snapshot():
 	host = false
 	replica.apply_snapshot(bytes_to_var(packet.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE)))
 	_check(replica.enemies.keys()==combat.enemies.keys(),"all crowded snapshot IDs in order")
+	var precise := true
+	for e in combat.enemies.values():
+		var other = replica.enemies[e.id]
+		precise = precise and other.type==e.type and absf(e.pos.x-other.goal.x)<=1.0/32 and absf(e.pos.z-other.goal.z)<=1.0/32
+	_check(precise,"all 384 replicated enemies retain their types and coordinate precision")
 	var remote = replica.enemies[first.id]
 	_check(remote.type==first.type and remote.action==first.action and absf(remote.wind-first.wind)<0.009 and absf(angle_difference(first.face,remote.face))<0.013,"replicated attack warning")
 	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")

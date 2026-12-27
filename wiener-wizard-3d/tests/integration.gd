@@ -417,6 +417,17 @@ func _resume_timing(game):
 	game.start_run("solo")
 	game.debug_run = true
 	var p = game.players[1]
+	var d = game.combat
+	d.next_spawn = INF
+	d.rng.seed = 47173
+	for i in d.MAX_MOBS:
+		var e = d._spawn(d.Rules.GRUNT,d._spawn_point(i,12.0+i%7))
+		e.wait = 1.0
+	var crowd:Array = d.enemies.values()
+	d._index_enemies(crowd)
+	var warning = crowd[0]
+	warning.action = d.Rules.BITE
+	warning.wind = 0.5
 	for ticks in [180,60]:
 		var label := "pause" if ticks==180 else "level-up"
 		if ticks==180:
@@ -430,13 +441,22 @@ func _resume_timing(game):
 		var start:float = game.elapsed
 		var step:int = game.combat.step
 		var at:Vector3 = p.position
+		var wind:float = warning.wind
+		var waits:float = crowd[1].wait
+		var positions := crowd.map(func(e): return e.pos)
 		p.velocity = Vector3(12,8,-5)
 		for i in ticks-1: game._physics_process(DT)
 		check(game.is_frozen() and not game.controls_enabled() and game._wants_capture(),label+" prepares the mouse while input stays locked")
 		check(p.position==at and game.elapsed==start and game.combat.step==step,label+" holds movement and combat until the final tick")
+		check(warning.wind==wind and crowd.map(func(e): return e.pos)==positions,label+" freezes the full crowd and its attack warnings")
 		game._physics_process(DT)
 		check(game.resume_countdown==0 and game.controls_enabled() and not game.is_frozen(),label+" unlocks controls exactly on tick %d"%ticks)
 		check(p.position!=at and game.combat.step==step+1 and is_equal_approx(game.elapsed,start+DT),label+" moves and fights on that same tick without catching up")
+		check(is_equal_approx(warning.wind,wind-DT) and is_equal_approx(crowd[1].wait,waits-DT),label+" advances the attack and pursuit timers exactly once")
+		var moved := 0
+		for i in crowd.size():
+			if positions[i]!=crowd[i].pos: moved += 1
+		check(moved>0 and crowd.size()==d.enemies.size(),label+" restarts pursuit without replacing the crowd")
 	game.leave()
 
 func _permanent_upgrades(game):

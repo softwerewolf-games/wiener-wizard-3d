@@ -118,11 +118,15 @@ func tick(dt:float, commands:Dictionary):
 				chains.forget(id)
 	_direct()
 	step += 1
+	# Menus cannot change during this loop. Health can, so check it per attack.
+	var targets := {}
+	for id in game.players:
+		if not _is_busy(id): targets[id] = game.players[id]
 	# Steering reads last tick's buckets. Rebuild after movement so projectile
 	# collisions always query the exact current positions.
 	var mobs = enemies.values()
 	for e in mobs:
-		_enemy_step(e,dt)
+		_enemy_step(e,dt,targets)
 	_index_enemies(mobs)
 	indexed = true
 	for id in game.players:
@@ -170,17 +174,24 @@ func _process(dt):
 	else: draw_between(Engine.get_physics_interpolation_fraction(),dt)
 
 func hold():
-	for group in [enemies,shots,fields,drops]:
+	for e in enemies.values():
+		e.from = e.pos
+		e.from_hop = e.hop
+	for group in [shots,fields,drops]:
 		for item in group.values(): item.from = item.pos
-	for e in enemies.values(): e.from_hop = e.hop
 
 # The host steps at 60 Hz. Draw everything part way from the last tick to this
 # one, then put the real positions back.
 func draw_between(part:float, dt:float):
 	var moved := []
 	var real := PackedVector3Array()
+	var leapers := []
 	for group in [enemies,shots,fields,drops]:
+		var mobs := is_same(group,enemies)
 		for item in group.values():
+			if mobs and item.hop>0 and item.hop>item.get("from_hop",item.hop):
+				leapers.append([item,item.hop])
+				item.hop = lerpf(item.from_hop,item.hop,part)
 			var to:Vector3 = item.pos
 			var from:Vector3 = item.get("from",to)
 			if from==to or from.distance_squared_to(to)>SNAP*SNAP: continue
@@ -188,12 +199,7 @@ func draw_between(part:float, dt:float):
 			real.append(to)
 			item.pos = from.lerp(to,part)
 			# The parade smooths sudden drops.
-			if is_same(group,enemies) and absf(from.y-to.y)>1.0: item.pos.y = to.y
-	var leapers := []
-	for e in enemies.values():
-		if e.hop>e.get("from_hop",e.hop):
-			leapers.append([e,e.hop])
-			e.hop = lerpf(e.from_hop,e.hop,part)
+			if mobs and absf(from.y-to.y)>1.0: item.pos.y = to.y
 	parade.draw_frame(dt)
 	for i in moved.size(): moved[i].pos = real[i]
 	for pair in leapers: pair[0].hop = pair[1]
@@ -237,13 +243,15 @@ func _flat(p:Vector3) -> Vector3:
 func _is_busy(id:int) -> bool:
 	return game.has_method("is_busy") and game.is_busy(id)
 
-func _nearest(pos:Vector3) -> int:
+func _nearest(pos:Vector3,targets=null) -> int:
 	var best := INF
 	var target := -1
-	for id in game.players:
-		var p = game.players[id]
-		if p.hp<=0 or _is_busy(id): continue
-		var dist = p.position.distance_squared_to(pos)
+	var roster:Dictionary = game.players if targets==null else targets
+	for id in roster:
+		var p = roster[id]
+		if p.hp<=0 or (targets==null and _is_busy(id)): continue
+		var at:Vector3 = p.position
+		var dist := at.distance_squared_to(pos)
 		if dist < best:
 			target = id
 			best = dist
@@ -492,31 +500,37 @@ func clip_motion(pos:Vector3,flat:Vector3,dt:float) -> Vector3:
 		flat += normal*(minimum-closing)
 	return flat
 
+# Preserve the order of the nine cells and the rotating sample within each.
+const NEIGHBORS := [Vector2i(-1,-1),Vector2i(-1,0),Vector2i(-1,1),
+	Vector2i(0,-1),Vector2i.ZERO,Vector2i(0,1),
+	Vector2i(1,-1),Vector2i(1,0),Vector2i(1,1)]
+
 func _separate(e,forward:Vector3) -> Vector3:
 	e.blocked = false
+	var pos:Vector3 = e.pos
+	var size:float = Rules.SIZE[e.type]
+	var id:int = e.id
+	var sample := id + step / STEER_INTERVAL
+	var tile := _cell(pos)
 	var push := Vector3.ZERO
-	var tile = _cell(e.pos)
-	for x in range(-1,2):
-		for z in range(-1,2):
-			var bucket = cells.get(tile+Vector2i(x,z))
-			if bucket == null: continue
-			# Rotate the sample in packed cells to bound even a pile-up.
-			var count:int = bucket.size()
-			var first:int = (e.id + step / STEER_INTERVAL) % count
-			for i in mini(count,CELL_SAMPLES):
-				var other = bucket[(first+i)%count]
-				if other.id==e.id or other.hp<=0: continue
-				var diff:Vector3 = e.pos-other.pos
-				var d2 = diff.length_squared()
-				var reach = 0.57*(Rules.SIZE[e.type]+Rules.SIZE[other.type])
-				if d2 < reach*reach:
-					# Queue behind the front row instead of forcing every
-					# walker through it toward the same point.
-					if diff.dot(forward)<-0.35*reach: e.blocked = true
-					if d2<0.000001:
-						push += Vector3.RIGHT.rotated(Vector3.UP,e.id*2.399963)*5
-					else:
-						push += diff*(reach/sqrt(d2)-1)*9
+	for offset:Vector2i in NEIGHBORS:
+		var bucket = cells.get(tile+offset)
+		if not bucket: continue
+		var count:int = bucket.size()
+		var first := sample % count
+		for i in mini(count,CELL_SAMPLES):
+			var other:Dictionary = bucket[(first+i)%count]
+			var at:Vector3 = other.pos
+			var diff := pos-at
+			var d2 := diff.length_squared()
+			var reach:float = 0.57*(size+Rules.SIZE[other.type])
+			if d2>=reach*reach or other.id==id or other.hp<=0: continue
+			# Queue behind the front row without forcing every walker through it.
+			if diff.dot(forward)<-0.35*reach: e.blocked = true
+			if d2<0.000001:
+				push += Vector3.RIGHT.rotated(Vector3.UP,id*2.399963)*5
+			else:
+				push += diff*(reach/sqrt(d2)-1)*9
 	return push.limit_length(5)
 
 const WALL_STEP := 1.0
@@ -527,10 +541,10 @@ func _across_wall(origin:Vector3,target:Vector3,dist:float) -> bool:
 	var rise := maxf(WALL_STEP,dist*0.9+0.3)
 	return absf(target.y-origin.y)>rise and absf(_height(target)-origin.y)>rise
 
-func _enemy_step(e,dt:float):
+func _enemy_step(e,dt:float,targets=null):
 	var start:Vector3 = e.pos
 	var leaping:bool = e.action==Rules.LEAP
-	_steer(e,dt)
+	_steer(e,dt,targets)
 	if e.has("ledge"): return
 	var floor_y := _height(e.pos)
 	# Keep the feet on the outside of the wall until they reach the lip.
@@ -543,9 +557,10 @@ func _enemy_step(e,dt:float):
 	else:
 		e.pos.y = floor_y
 
-func _steer(e,dt:float):
+func _steer(e,dt:float,targets=null):
 	for status in STATUS:
-		e[status] = maxf(0,e[status]-dt)
+		var remaining:float = e[status]
+		if remaining!=0: e[status] = maxf(0,remaining-dt)
 	if e.type>=Rules.BILL: e.sap = minf(e.full*BOSS_SAP,e.sap+e.full*BOSS_SAP*dt)
 	if e.burn>0: _drain(e,dt*e.heat,"fire")
 	if e.toxic>0: _drain(e,dt*e.venom,"poison")
@@ -569,11 +584,11 @@ func _steer(e,dt:float):
 				var dir := away / d if d > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, e.id * 1.618)
 				e.pos = (e.pos + dir * (6.5 * dt)).limit_length(Grounds.MOB_LIMIT)
 				e.pos.y = _height(e.pos)
-	var id = _nearest(e.pos)
+	var id := _nearest(e.pos,targets)
 	if id<0: return
 	var p = game.players[id]
-	var delta = _flat(p.position-e.pos)
-	var dist = delta.length()
+	var delta := _flat(p.position-e.pos)
+	var dist := delta.length()
 	var boss = e.type>=Rules.BILL
 	if e.push!=Vector3.ZERO:
 		e.erase("ledge")
@@ -648,7 +663,7 @@ func _steer(e,dt:float):
 				var mark = _make_field(Rules.MARK,e.target,1,0,0.3,3.0)
 				e.mark = mark.id if mark else -1
 			return
-	var speed = Rules.SPEED[e.type]+minf(3.6,effective_time()/285.0)
+	var speed:float = Rules.SPEED[e.type]+minf(3.6,effective_time()/285.0)
 	if last_call and not boss: speed *= 1.2
 	if e.goo>0: speed *= 0.46
 	if e.oil>0: speed *= 0.75
@@ -1338,7 +1353,10 @@ func _collect(item,dt:float):
 # snapshot only, so losing a packet never invalidates a later frame.
 # X/Z are signed 13-bit park coordinates at 1/16 m. Grounded enemies
 # and fields sample the same terrain on both peers.
-const STRIDE = [9,11,9,8]
+# Separate the high bytes from each other and from the action tag. These
+# columns contain long runs of the same value in a dense crowd, so the
+# compressed packet is smaller even with one extra byte per raw record.
+const STRIDE = [10,12,10,9]
 const STATUS = ["wet","oil","ice","toxic","burn","flash","shock","cube"]
 
 func snapshot() -> Array:
@@ -1361,8 +1379,8 @@ func snapshot() -> Array:
 			var z = clampi(roundi(obj.pos.z*16)+4096,0,8191)
 			buf[2*n+i] = x&255
 			buf[3*n+i] = z&255
-			buf[4*n+i] = ((x>>8)&15)|((z>>4)&240)
-			# Top two type bits extend the range without growing each record.
+			buf[4*n+i] = x>>8
+			buf[5*n+i] = z>>8
 			# Ground effects use IDs 0–9. Constructs use their spell index
 			# (16–56) so the host-only OBJECT offset cannot overwrite X.
 			var tag:int = obj.type
@@ -1374,7 +1392,7 @@ func snapshot() -> Array:
 			if k==2 and tag>=Arsenal.OBJECT:
 				tag -= Arsenal.OBJECT
 				assert(tag>=Rules.GROUND_TYPES and tag<64)
-			buf[5*n+i] = tag|((x>>12)<<6)|((z>>12)<<7)
+			buf[6*n+i] = tag
 			match k:
 				0:
 					if obj.has("ledge"):
@@ -1382,30 +1400,30 @@ func snapshot() -> Array:
 						climbs.resize(offset+4)
 						climbs.encode_u16(offset,obj.id)
 						climbs.encode_half(offset+2,obj.pos.y)
-					buf[5*n+i] |= obj.action<<3
-					buf[6*n+i] = roundi(obj.face*256/TAU)&255
+					buf[6*n+i] |= obj.action<<3
+					buf[7*n+i] = roundi(obj.face*256/TAU)&255
 					# A leap in flight reuses the byte above any wind-up it could hold.
 					# Everyone else uses that top bit for gum on their boots.
-					if obj.air>0: buf[7*n+i] = 128+roundi(obj.hop*127)
+					if obj.air>0: buf[8*n+i] = 128+roundi(obj.hop*127)
 					else:
-						buf[7*n+i] = clampi(ceili(obj.wind*120),0,127)
-						if obj.action!=Rules.LEAP and (obj.goo>0 or obj.stuck>0): buf[7*n+i] |= 128
+						buf[8*n+i] = clampi(ceili(obj.wind*120),0,127)
+						if obj.action!=Rules.LEAP and (obj.goo>0 or obj.stuck>0): buf[8*n+i] |= 128
 					var mask = 0
 					for b in STATUS.size():
 						if obj[STATUS[b]]>0: mask |= 1<<b
-					buf[8*n+i] = mask
+					buf[9*n+i] = mask
 				1,3:
-					buf.encode_half(6*n+2*i,obj.pos.y)
+					buf.encode_half(7*n+2*i,obj.pos.y)
 					if k==1:
 						# Clients only use velocity for trail direction.
 						var dir:Vector3 = obj.vel.normalized()*127
-						buf[8*n+i] = 127+roundi(dir.x)
-						buf[9*n+i] = 127+roundi(dir.y)
-						buf[10*n+i] = 127+roundi(dir.z)
+						buf[9*n+i] = 127+roundi(dir.x)
+						buf[10*n+i] = 127+roundi(dir.y)
+						buf[11*n+i] = 127+roundi(dir.z)
 				2:
 					# Puddles have no facing, so the byte carries their state.
-					buf[6*n+i] = int(obj.charge>0 and obj.fuse<=0) if Ground.is_puddle(obj.type) else roundi(obj.face*256/TAU)&255
-					buf.encode_half(7*n+2*i,obj.radius)
+					buf[7*n+i] = int(obj.charge>0 and obj.fuse<=0) if Ground.is_puddle(obj.type) else roundi(obj.face*256/TAU)&255
+					buf.encode_half(8*n+2*i,obj.radius)
 			i += 1
 		data.append(buf)
 	data.append(_elite_bits())
@@ -1446,14 +1464,13 @@ func apply_snapshot(data:Array):
 		var id := 0
 		for i in n:
 			id = (id+buf[i]+(buf[n+i]<<8))&65535
-			var high = buf[4*n+i]
-			var tag = buf[5*n+i]
-			var x = buf[2*n+i]+((high&15)<<8)+((tag&64)<<6)-4096
-			var z = buf[3*n+i]+((high>>4)<<8)+((tag&128)<<5)-4096
+			var tag = buf[6*n+i]
+			var x = buf[2*n+i]+(buf[4*n+i]<<8)-4096
+			var z = buf[3*n+i]+(buf[5*n+i]<<8)-4096
 			var pos = Vector3(x,0,z)/16.0
 			if k==0 and heights.has(id): pos.y = heights[id]
 			elif k==0 or k==2: pos.y = _height(pos)
-			else: pos.y = buf.decode_half(6*n+2*i)
+			else: pos.y = buf.decode_half(7*n+2*i)
 			var obj = group.get(id,{"id":id,"pos":pos})
 			obj.type = tag&63
 			obj.goal = pos
@@ -1462,24 +1479,24 @@ func apply_snapshot(data:Array):
 					obj.action = obj.type>>3
 					obj.type &= 7
 					obj.elite = not elites.is_empty() and bool(elites[i>>3]&(1<<(i&7)))
-					obj.face = buf[6*n+i]*TAU/256
+					obj.face = buf[7*n+i]*TAU/256
 					obj.hop = 0.0
-					obj.wind = (buf[7*n+i]&127)/120.0
-					obj.goo = float(obj.action!=Rules.LEAP and buf[7*n+i]>=128)
-					if obj.action==Rules.LEAP and buf[7*n+i]>=128:
-						obj.hop = (buf[7*n+i]-128)/127.0
+					obj.wind = (buf[8*n+i]&127)/120.0
+					obj.goo = float(obj.action!=Rules.LEAP and buf[8*n+i]>=128)
+					if obj.action==Rules.LEAP and buf[8*n+i]>=128:
+						obj.hop = (buf[8*n+i]-128)/127.0
 						obj.wind = 0.0
-					for b in STATUS.size(): obj[STATUS[b]] = buf[8*n+i] & (1<<b)
+					for b in STATUS.size(): obj[STATUS[b]] = buf[9*n+i] & (1<<b)
 				1:
 					obj.visual = obj.type
 					if obj.type>Rules.PAN:
 						obj.type = Rules.GREASE if obj.visual==Book.BACKSPLASH else Book.SPELLS[obj.visual].style
-					obj.vel = Vector3(buf[8*n+i]-127,buf[9*n+i]-127,buf[10*n+i]-127).normalized()
+					obj.vel = Vector3(buf[9*n+i]-127,buf[10*n+i]-127,buf[11*n+i]-127).normalized()
 				2:
 					if obj.type>=Rules.GROUND_TYPES: obj.type += Arsenal.OBJECT
-					obj.face = buf[6*n+i]*TAU/256
-					obj.live = Ground.is_puddle(obj.type) and bool(buf[6*n+i]&1)
-					obj.radius = buf.decode_half(7*n+2*i)
+					obj.face = buf[7*n+i]*TAU/256
+					obj.live = Ground.is_puddle(obj.type) and bool(buf[7*n+i]&1)
+					obj.radius = buf.decode_half(8*n+2*i)
 					# It stood up out of the blood around it.
 					if obj.type==Arsenal.OBJECT+Book.NECROMANCY and not group.has(id): parade.spell_fx.drink(pos)
 			fresh[id] = obj

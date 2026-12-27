@@ -121,6 +121,14 @@ func draw_frame(dt:float):
 	for e in enemies:
 		var at:Vector3 = e.pos
 		e.pos.y = _climb(e,dt)
+		# Reject distant offscreen bodies before stride, status and mesh work.
+		# The margin includes the tallest bounce and a charger's lunge. Keep
+		# warnings, bosses, ice blocks and elite markers even behind the camera.
+		if e.type<R.BILL and e.wind<=0 and not e.cube and not e.elite and not spell_fx._in_view(e.pos,4.0*R.SIZE[e.type]):
+			e.stride_pos = e.pos
+			e.stride_speed = 0.0
+			e.pos = at
+			continue
 		var status := spell_fx.mask(e)
 		crowd.draw_enemy(e,dt,status)
 		_enemy(e)
