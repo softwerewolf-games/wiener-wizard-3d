@@ -90,7 +90,13 @@ static var STREAK_TIME := Rules.Balance.rule("streak_seconds")
 const SPICE_TICKETS := 0.1
 const COOK_TITLES := ["The Cook","The Head Chef","The Last Cook"]
 const TRIAL_HP := 1.5
-const COOK_TIME_FLOOR := 660.0 # Minimum scaling floor for The Cook so early summons stay hard
+# The Cook is as tough as he would be at the end of the stage, however early he is called.
+const COOK_TIME_FLOOR := 660.0
+static var COOK_STAGE := Rules.Balance.rule("cook_stage_seconds")
+static var DAMAGE_GROWTH := Rules.Balance.rule("damage_growth")
+static var BOSS_SLOW := Rules.Balance.rule("boss_spawn_slow")
+static var FURY_AFTER := Rules.Balance.rule("boss_fury_after")
+static var FURY := Rules.Balance.rule("boss_fury")
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
@@ -188,6 +194,11 @@ func tick(dt:float, commands:Dictionary):
 	if enemies.has(boss_id):
 		var b = enemies[boss_id]
 		boss_ratio = clampf(b.hp/b.full,0,1)
+		if not b.has("furious") and fury(b)>1.0:
+			b.furious = true
+			_lead_boss()
+			_vfx("blast",b.pos,Rules.FIRE,6.0)
+			if run_log: run_log.note("furious",{"name":b.title})
 	# Append last so damage numbers never crowd out spell or death effects.
 	events.append_array(numbers)
 	if not events.is_empty():
@@ -313,7 +324,22 @@ func swarming() -> bool:
 	return SWARMS.any(func(at): return stage_time()>=at and stage_time()<at+SWARM_LENGTH)
 
 func threat() -> float:
-	return STAGE_DAMAGE[stage-1]*(1+SPICE_DAMAGE*spice)
+	return STAGE_DAMAGE[stage-1]*(1+SPICE_DAMAGE*spice)*_ripeness(effective_time())
+
+func _ripeness(time:float) -> float:
+	return 1.0+DAMAGE_GROWTH*time/60.0
+
+func _cook_time() -> float:
+	return maxf(effective_time(),COOK_TIME_FLOOR+COOK_STAGE*(stage-1))
+
+# A boss left alive too long keeps getting angrier, so a weak build cannot win by circling.
+func fury(e) -> float:
+	return 1.0+FURY*maxf(0.0,game.elapsed-e.born-FURY_AFTER) if e.type>=Rules.BILL and e.has("born") else 1.0
+
+# How much harder this enemy hits than threat() says.
+func might(e) -> float:
+	var early:float = _ripeness(_cook_time())/_ripeness(effective_time()) if e.type==Rules.COOK else 1.0
+	return early*fury(e)
 
 func stage_value() -> int:
 	return STAGE_VALUE[stage-1]
@@ -371,7 +397,7 @@ func _lead_boss():
 	for boss in bosses:
 		if boss.final and not lead.final: lead = boss
 	boss_id = lead.id
-	boss_name = lead.title+("  ×%d"%bosses.size() if bosses.size()>1 else "")
+	boss_name = ("Furious " if lead.has("furious") else "")+lead.title.trim_prefix("The " if lead.has("furious") else "")+("  ×%d"%bosses.size() if bosses.size()>1 else "")
 
 func trial_left(index:int) -> int:
 	return enemies.values().reduce(func(count,e): return count+int(e.get("trial",-1)==index),0)
@@ -458,7 +484,7 @@ func _pack() -> int:
 func _spawn_ticks() -> int:
 	var pack := _pack()
 	var packs := (25+11*clampi(wave,1,20)+pack/2)/pack
-	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
+	var boss_slow := BOSS_SLOW if enemies.has(boss_id) else 1.0
 	var rush:bool = last_call or (wave>0 and swarming())
 	var call_mult := (0.55 if rush else 1.0)/(1+SPICE_SPAWNS*spice)/crowding()
 	return maxi(12,floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
@@ -477,7 +503,7 @@ func crowding() -> float:
 	return 1.0+SQUAD_SPAWNS*maxi(0,game.players.size()-1)
 
 func _spawn(type:int,pos:Vector3) -> Dictionary:
-	var t = maxf(effective_time(), COOK_TIME_FLOOR) if type == Rules.COOK else effective_time()
+	var t = _cook_time() if type == Rules.COOK else effective_time()
 	var hp = Rules.HP[type]*toughness(t)
 	if type == Rules.COOK:
 		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
@@ -485,7 +511,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 	# More of the others come instead, but there is only one boss to share.
 	if type>=Rules.BILL: hp *= 1+BOSS_CROWD*(game.players.size()-1)
 	if terrain.is_valid(): pos.y = _height(pos)
-	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
+	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,"born":game.elapsed,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,"elite":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
@@ -682,7 +708,7 @@ func _steer(e,dt:float,targets=null):
 			if not _across_wall(e.pos,game.players[peer].position,reach) and _clearance(peer)<(3.2 if boss else 1.65):
 				e.hit[peer] = true
 				menace = e
-				game.hurt(peer,Rules.DAMAGE[e.type],dir*15+Vector3.UP*7)
+				game.hurt(peer,Rules.DAMAGE[e.type]*might(e),dir*15+Vector3.UP*7)
 		e.dash -= dt
 		if e.dash<=0: e.action = Rules.WALK
 		return
@@ -690,7 +716,7 @@ func _steer(e,dt:float,targets=null):
 		e.wind -= dt
 		if e.wind<=0: _attack(e)
 		return
-	e.wait -= dt
+	e.wait -= dt*fury(e) # Warnings stay as long, only the rest between attacks shrinks.
 	e.face = atan2(-delta.x,-delta.z)
 	# Contact and ranged standoff only make sense on the same level.
 	# Check the ground so jumping wizards don't pull enemies through them.
@@ -758,7 +784,7 @@ func _leap(e,dt:float):
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
 				menace = {"type":e.type,"action":Rules.LEAP}
-				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,Rules.SPECIAL[Rules.COOK],_flat(diff).normalized()*9+Vector3.UP*6)
+				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,Rules.SPECIAL[Rules.COOK]*might(e),_flat(diff).normalized()*9+Vector3.UP*6)
 			fields.erase(e.mark)
 			e.mark = -1
 			return
@@ -776,11 +802,11 @@ func _attack(e):
 			return
 		Rules.SPIT,Rules.FAN:
 			for i in range(-Rules.BLADES,Rules.BLADES+1) if boss else [0]:
-				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,1,-1)
+				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,might(e),-1)
 		Rules.WAVE:
 			# The sheet rises behind Bill. Its radius carries where the gaps fall.
 			var ahead := Vector3.FORWARD.rotated(Vector3.UP,e.face)
-			_make_field(Rules.FIRE_WAVE,e.pos-ahead*Rules.WALL_BEHIND,1,e.face,rng.randf_range(0,Rules.WALL_STEP),5.0)
+			_make_field(Rules.FIRE_WAVE,e.pos-ahead*Rules.WALL_BEHIND,might(e),e.face,rng.randf_range(0,Rules.WALL_STEP),5.0)
 		Rules.SLAM,Rules.BITE:
 			var radius = Rules.reach(e.type,e.action)
 			for id in game.players:
@@ -1026,7 +1052,7 @@ func _fly(s,dt:float):
 			diff.y *= 0.7
 			if diff.length() < (1.12 if s.type==Rules.PAN else 0.84):
 				menace = {"type":Rules.COOK if s.type==Rules.PAN else Rules.SPITTER,"action":Rules.FAN if s.type==Rules.PAN else Rules.SPIT}
-				var hit:bool = game.hurt(id,Rules.DAMAGE[Rules.COOK if s.type==Rules.PAN else Rules.SPITTER],s.vel.normalized()*6)
+				var hit:bool = game.hurt(id,Rules.DAMAGE[Rules.COOK if s.type==Rules.PAN else Rules.SPITTER]*s.power,s.vel.normalized()*6)
 				if hit and s.type==Rules.GLOB: self.ground.afflict(id,"toxic",1.3)
 				impact = true
 				break
@@ -1370,7 +1396,7 @@ func _field_step(f,dt:float):
 			var along := delta.dot(across)
 			if f.hit.has(id) or absf(delta.dot(ahead))>1.0 or absf(along)>Rules.WALL or _clearance(id)>1.4: continue
 			if Rules.gap(along,f.radius): continue
-			var amount:float = Rules.SPECIAL[Rules.BILL]*(1.25 if game.players[id].get("hero")==4 else 1.0)
+			var amount:float = Rules.SPECIAL[Rules.BILL]*f.power*(1.25 if game.players[id].get("hero")==4 else 1.0)
 			if game.players[id].get("ranks"):
 				amount *= maxf(0,1-0.005*game.players[id].ranks[Progress.MITTS]-game.players[id].build.stats.get("FireResistance",0)*0.01)
 			menace = {"type":Rules.BILL,"action":Rules.WAVE}

@@ -131,7 +131,6 @@ func about(event:String,id:int,data:={}):
 	note(event,{"who":game.slot(id)}.merged(data))
 
 func spawned(e):
-	e.born = game.elapsed
 	_add(world.spawned,Rules.ENEMIES[e.type],1)
 
 func dealt(id:int,source:String,lost:float,spare:float,e):

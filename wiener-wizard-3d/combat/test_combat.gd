@@ -315,6 +315,34 @@ func _stages():
 	Director.SQUAD_SPAWNS = rates[0]
 	Director.BOSS_CROWD = rates[1]
 	combat.enemies.clear()
+	# Damage grows with the run, an early Cook hits like a late one, and a slow fight gets angrier.
+	rates = [Director.DAMAGE_GROWTH,Director.COOK_STAGE,Director.FURY,elapsed]
+	Director.DAMAGE_GROWTH = 0.05
+	Director.COOK_STAGE = 400.0
+	Director.FURY = 0.015
+	elapsed = 120.0
+	var cook = combat._spawn(R.COOK,Vector3.ZERO)
+	var grunt = combat._spawn(R.GRUNT,Vector3.ZERO)
+	_check(is_equal_approx(combat.threat(),1.1) and combat.might(grunt)==1.0,"enemies hit harder as the run goes on")
+	_check(is_equal_approx(combat.threat()*combat.might(cook),1.55),"The Cook hits as hard at minute two as at minute eleven")
+	combat.stage = 2
+	_check(combat._spawn(R.COOK,Vector3.ZERO).full>cook.full*2,"later Cooks start from a later clock")
+	combat.stage = 1
+	elapsed += Director.FURY_AFTER
+	_check(combat.fury(cook)==1.0 and combat.fury(grunt)==1.0,"a quick fight never angers a boss")
+	elapsed += 100.0
+	_check(is_equal_approx(combat.fury(cook),2.5) and combat.fury(grunt)==1.0,"a slow one does")
+	cook.title = "The Cook"
+	combat.boss_id = cook.id
+	combat.tick(1.0/60,{})
+	_check(combat.boss_name=="Furious Cook","and the health bar says so")
+	Director.DAMAGE_GROWTH = rates[0]
+	Director.COOK_STAGE = rates[1]
+	Director.FURY = rates[2]
+	elapsed = rates[3]
+	combat.enemies.clear()
+	combat.boss_id = -1
+	combat.boss_name = ""
 	combat.spice = 2
 	_check(is_equal_approx(combat._spawn(R.GRUNT,Vector3.ZERO).full,base*1.16) and is_equal_approx(combat.threat(),1.08),"peppers toughen the crowd")
 	combat.spice = 0

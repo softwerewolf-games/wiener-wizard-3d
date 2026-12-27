@@ -33,6 +33,7 @@ Every line has `e` (what it is), `t` (run clock in seconds, which stops in menus
 | `station` | A chest, bell, press or other station used, its `cost` and `tickets` left |
 | `item` | What came out, and `from` where |
 | `boss`, `boss_down` | A boss arrived with this much `hp`, or fell after `seconds` |
+| `furious` | A boss had lived long enough to turn furious |
 | `cleared`, `stage` | The last boss of a stage fell. The next stage began |
 | `join`, `leave` | Co-op wizards |
 | `debug` | The debug loadout changed the build, so the run is no use for balance |
