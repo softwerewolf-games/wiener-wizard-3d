@@ -17,8 +17,8 @@ const BOOKS = [
 	["Thick Bun", "MaxHealth", 12, "max_health", "Gain max health and heal that much."],
 	["Extra Staff", "ExtraStaff", 1, "extra_staff", "More allies and devices. They share your cast speed."],
 	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Hits fill a card. A full one casts another of your spells."],
-	["Leftovers", "Leftovers", 20, "leftovers", "The dying pass burns and poison on. Status kills are yours."],
-	["The Works", "TheWorks", 6, "the_works", "Every different status on an enemy adds to your damage."],
+	["Leftovers", "Leftovers", 20, "leftovers", "Enemies that die spread their burn and poison to others nearby."],
+	["The Works", "TheWorks", 6, "the_works", "Deal more damage for each status on an enemy, like burn or chill."],
 ]
 const INSTANT = [
 	["Damage", 6, "+6% spell power"], ["MaxHealth", 9, "+9 max health"],
@@ -144,11 +144,7 @@ func _hint(id:int,kit,rank:int) -> String:
 	if id==STAFF:
 		for slot in kit.held:
 			if slot.x in ENGINES[STAFF]: return "%s gets a coworker. They share your cast speed."%B.SPELLS[slot.x].title
-	if id==LEFTOVERS:
-		return "The dying pass burns and poison to %d others.%s"%[heirs(rank)," Status kills splash." if ranks.has(CHAIN) else ""]
-	if id==WORKS:
-		var mine := inflicts(kit)
-		if mine.size()>=2: return "Stack different statuses. You already have %s and %s."%[mine[0],mine[1]]
+	if id==LEFTOVERS: return "Enemies that die spread their burn and poison to %d others nearby."%heirs(rank)
 	if id!=CHAIN and id!=SIZE: return BOOKS[id][4]
 	if id==SIZE and ranks.has(CHAIN):
 		return "Wider hits. Chain Reaction now jumps %.1f m."%reach(ranks[CHAIN],1.0+0.08*rank)
