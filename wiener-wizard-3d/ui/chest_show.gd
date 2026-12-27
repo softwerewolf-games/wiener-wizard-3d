@@ -6,6 +6,7 @@ extends Control
 const Paint = preload("res://arena/paint.gd")
 const Props = preload("res://arena/props.gd")
 const Tiles = preload("res://arena/tiles.gd")
+const PrizeStage = preload("res://ui/prize_stage.gd")
 # Standard, Deluxe, Premium, Signature. Every tier keeps what the last one had.
 const TIERS := [
 	{"rise":0.45,"rays":0,"reach":0.0,"coins":0,"scraps":16,"sparks":10,"motes":0,"shake":0.0,"flash":0.0},
@@ -21,6 +22,7 @@ const LID_OPEN := -1.95
 const FOV := 30.0
 const HEIGHT := 810.0 # Board height at which the camera sees exactly FOV.
 const PULL := 9.0
+const PRIZE := 215.0 # Board size the turning prize is drawn sharp enough for.
 const PLUME := 0.95 # height of the fog above the lip
 const FIREWORK := 0.8 # seconds between rockets
 const PLUM := Color("210f26")
@@ -29,6 +31,7 @@ var no_uv := PackedVector2Array()
 var colors := []
 var stage := SubViewport.new()
 var picture := TextureRect.new()
+var prize := PrizeStage.new() # The board draws its picture on the card.
 var back := Control.new() # light, added to what is behind it
 var front := Control.new()
 var camera := Camera3D.new()
@@ -78,6 +81,8 @@ func _ready():
 	add_child(picture)
 	add_child(front)
 	front.draw.connect(_draw_front)
+	add_child(prize)
+	prize.warm_up()
 	# One small frame now, so the first chest does not wait for shaders.
 	stage.size = Vector2i(64,64)
 	stage.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -195,8 +200,9 @@ func _batch(mesh:Mesh,most:int) -> MultiMeshInstance3D:
 	return item
 
 # Get ready for one reward. The same reward always puts on the same show.
-func arm(rarity:int,gold:bool):
+func arm(rarity:int,gold:bool,item:=""):
 	tier = rarity
+	prize.arm(item)
 	var pair:Array = meshes[1 if gold else 0]
 	base_mesh.mesh = pair[0]
 	lid_mesh.mesh = pair[1]
@@ -221,6 +227,7 @@ func arm(rarity:int,gold:bool):
 
 func stop():
 	hide()
+	prize.stop()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func play(at:float):
@@ -233,6 +240,7 @@ func play(at:float):
 	if stage.size!=pixels: stage.size = pixels
 	# The chest keeps its size on screen when the board grows taller.
 	camera.fov = rad_to_deg(2*atan(tan(deg_to_rad(FOV/2))*size.y/HEIGHT))
+	prize.play(maxf(0,_since_open()),ceili(PRIZE*zoom.y))
 	_pose()
 	_throw()
 	position = shake()
