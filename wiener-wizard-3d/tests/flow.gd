@@ -1,6 +1,7 @@
 extends SceneTree
 # Finds the routes a sliding wizard can string together, and rides one.
-# Run with --script res://tests/flow.gd, optionally -- --out=<folder>.
+# Run with --script res://tests/flow.gd, optionally -- --out=<folder> --seed=<n> --quick.
+# --quick skips the search for one long ride.
 #
 # Riders use the production controller with slide held. They never jump or
 # dash, so a player always has more in hand. From every place and speed that a
@@ -44,6 +45,8 @@ func _initialize(): _run.call_deferred()
 func _run():
 	var began := Time.get_ticks_msec()
 	root.add_child(scene)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="): scene.rebuild(int(arg.trim_prefix("--seed=")))
 	for i in 3: await physics_frame
 	_collect()
 	for i in RIDERS:
@@ -65,7 +68,7 @@ func _run():
 	print("Explored %d states in %.1f s" % [states.size(),(Time.get_ticks_msec()-began)/1000.0])
 	var loop := _endless()
 	_report(loop)
-	var tour := await _tour(loop)
+	var tour := {"trail":[],"names":[]} if "--quick" in OS.get_cmdline_user_args() else await _tour(loop)
 	_draw(loop,tour)
 	print("Flow errors ",errors)
 	quit(1 if errors else 0)
@@ -351,6 +354,7 @@ func _tour(loop:Dictionary) -> Dictionary:
 			most = count
 			best = stack.slice(1)
 			if count==goal.size(): break
+	print("Longest ride found: %d of %d runs in %.0f s. Riding it again in one go." % [most,goal.size(),best[-1].time if best else 0.0])
 	_place(rider,from.at,from.velocity)
 	var slow := 0
 	var total := 0.0

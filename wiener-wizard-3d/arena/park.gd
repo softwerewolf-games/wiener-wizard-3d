@@ -50,7 +50,8 @@ func _ready():
 	_ink()
 	rebuild(0)
 
-func rebuild(seed_value: int):
+# Joined players pass the host's plan. Everyone else draws one from the seed.
+func rebuild(seed_value: int, plan := {}):
 	if current_seed == seed_value and is_instance_valid(layout_root):
 		return
 	current_seed = seed_value
@@ -61,7 +62,7 @@ func rebuild(seed_value: int):
 	layout_root.name = "Layout"
 	add_child(layout_root)
 
-	grounds = Grounds.new(seed_value)
+	grounds = Grounds.new(seed_value,plan)
 	jump_frames = grounds.jump_frames
 	strikers = grounds.strikers
 	pads = grounds.pads.duplicate()
@@ -192,6 +193,10 @@ func _land():
 		var stand:Dictionary = grounds.stands[i]
 		spots.append(Vector4(stand.at.x,stand.at.z,stand.spread,0))
 		grass.append(stand.grass)
+	# The shader reads six. A park may have fewer hills, so push the rest out of sight.
+	for i in range(spots.size(),6):
+		spots.append(Vector4(9999,9999,1,0))
+		grass.append(Color.BLACK)
 	paths.clear()
 	# Trodden paths: plaza to the four stands, then out to the ring road.
 	for i in 4: paths.append(Vector4(0,0,spots[i].x,spots[i].y))

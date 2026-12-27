@@ -1,12 +1,14 @@
 extends SceneTree
 # Run with --script res://arena/check.gd, optionally with -- --photos.
+# Another set of layouts: -- --seeds=1,2,3. The first is also ridden.
 # Drives production wizards down every route and launcher at once.
 const Park = preload("res://arena/park.gd")
 const Player = preload("res://actors/player.gd")
 const Grounds = Park.Grounds
-const TICKS := 900
+const TICKS := 1200 # the longest links take 15 s on foot up the far side
 var scene := Park.new()
 var errors := 0
+var seeds := [101,202,303,404]
 
 # The parts of a session that player.gd reads.
 var colors := [Color.WHITE]
@@ -25,6 +27,8 @@ func _test(ok:bool, label:String):
 		errors += 1
 
 func _run():
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seeds="): seeds = Array(arg.trim_prefix("--seeds=").split(",")).map(func(s): return int(s))
 	var start := Time.get_ticks_msec()
 	root.add_child(scene)
 	print("Arena load time (ms) ",Time.get_ticks_msec()-start)
@@ -45,8 +49,9 @@ func _surface():
 	var face := 90.0
 	for piece in scene.grounds.pieces:
 		if piece.kind==Grounds.RIDGE:
-			var gone:float = piece.start+6
-			if gone>Grounds.FADE and piece.whole-gone>Grounds.FADE: face = minf(face,rad_to_deg(piece.normal(piece.half.x-2,-piece.half.y+6).angle_to(Vector3.UP)))
+			for z in piece.stations():
+				var gone:float = piece.start+z+piece.half.y
+				if gone>Grounds.FADE and piece.whole-gone>Grounds.FADE: face = minf(face,rad_to_deg(piece.normal(piece.half.x-2,z*0.99).angle_to(Vector3.UP)))
 			continue
 		var across := [0.0,Grounds.CHUTE_FLOOR] if piece.kind==Grounds.CHUTE else [0.0]
 		for z in piece.stations():
@@ -75,11 +80,14 @@ func _surface():
 			raised += int(hit.position.y>1)
 			# Either height is right for a ray that lands exactly on an edge.
 			var miss := INF
-			for nudge in [Vector3.ZERO,Vector3(0.02,0,0.01),Vector3(-0.02,0,-0.01),Vector3(0.01,0,-0.02),Vector3(-0.01,0,0.02)]:
+			# Collision is flat between cuts, so the outside of a bend falls up to
+			# 2.5 cm short of the true curve.
+			for i in 9:
+				var nudge:Vector3 = scene._rad(TAU*i/8)*0.04 if i<8 else Vector3.ZERO
 				miss = minf(miss,absf(hit.position.y-scene.ground_height(p+nudge)))
-			if miss>0.05: print("Height mismatch ",miss," at ",hit.position)
+			if miss>0.08: print("Height mismatch ",miss," at ",hit.position)
 			error = maxf(error,miss)
-	_test(error<0.05 and raised>2000,"sampled heights match collision, worst %.3f m of %d, %d raised" % [error,hits,raised])
+	_test(error<0.08 and raised>2000,"sampled heights match collision, worst %.3f m of %d, %d raised" % [error,hits,raised])
 	# The jump ramps, run-outs and stands must not run into one another. Those on
 	# the ring road stand back to back.
 	for i in scene.jump_frames.size():
@@ -201,9 +209,9 @@ func _drive():
 	var bounced := []
 	for pad in scene.pads: bounced.append(_wizard(pad))
 	var spawn := _wizard(Vector3(0,0,6))
-	# Between two ring ramps.
+	# Between two ring ramps, beyond the road, where no layout puts anything.
 	var outside := scene._rad(scene.grounds.kicker_start+TAU*2.35/Grounds.KICKERS)
-	var outward := _wizard(outside*200,outside*40)
+	var outward := _wizard(outside*234,outside*40)
 	var edge := 0.0
 	var began := Time.get_ticks_msec()
 	for tick in TICKS:
@@ -247,19 +255,44 @@ func _drive():
 		entry.p.queue_free()
 
 func _procedural_seeds():
-	var first_big_top:Vector3 = scene.grounds.stands[Grounds.BIG_TOP].at
-	var varied := false
-	for seed_val in [101, 202, 303, 404]:
+	var shapes := [_shape(scene.grounds)]
+	for seed_val in seeds:
 		scene.rebuild(seed_val)
 		for i in 3: await physics_frame
 		var report:Dictionary = scene.grounds.validate()
 		_test(report.ok,"procedural seed %d flow valid (%s)" % [seed_val, ", ".join(report.issues) if not report.ok else "ok"])
-		if scene.grounds.stands[Grounds.BIG_TOP].at.distance_to(first_big_top) > 20.0:
-			varied = true
+		shapes.append(_shape(scene.grounds))
+		_surface()
 		_placement()
-		if seed_val == 101:
+		_same_plan()
+		if seed_val == seeds[0]:
 			await _drive()
-	_test(varied,"procedural seeds vary stand layout")
+	# Turning a park round does not make it a new one, so compare distances
+	# between landmarks, which a turn leaves alone.
+	var alike := 0
+	for i in shapes.size():
+		for k in i:
+			var most := 0.0
+			for n in shapes[i].size(): most = maxf(most,absf(shapes[i][n]-shapes[k][n]))
+			alike += int(most<8)
+	_test(alike==0,"every seed lays out a different park, not the same one turned (%d alike)" % alike)
+
+func _shape(grounds) -> Array:
+	var out := []
+	for i in 4:
+		out.append(grounds.stands[i].at.length())
+		for k in i: out.append(grounds.stands[i].at.distance_to(grounds.stands[k].at))
+	return out
+
+# A joined player builds from the plan as it arrives over the network.
+func _same_plan():
+	var plan:Dictionary = bytes_to_var(var_to_bytes(scene.grounds.plan()))
+	var copy = Grounds.new(scene.current_seed,plan)
+	var same:bool = copy.pieces.size()==scene.grounds.pieces.size() and copy.stations==scene.grounds.stations and copy.pads==scene.grounds.pads and copy.strikers==scene.grounds.strikers and copy.path_angles==scene.grounds.path_angles
+	for x in range(-240,241,7):
+		for z in range(-240,241,7):
+			same = same and copy.height(Vector3(x,0,z))==scene.grounds.height(Vector3(x,0,z))
+	_test(same,"a joined player builds the same park from the plan (%d bytes)" % var_to_bytes(plan).size())
 
 func _move(one:Dictionary, wish:Vector3, slide:bool):
 	var p = one.p
@@ -289,10 +322,15 @@ func _ride(r:Dictionary, tick:int):
 
 # Drop onto a surf face with and without slide, then ride up a chute's wall.
 func _tricks():
+	scene.rebuild(0) # whose ridge and chute have bends to try
+	for i in 3: await physics_frame
 	var ridge:Grounds.Piece
 	var chute:Grounds.Piece
 	for piece in scene.grounds.pieces:
 		if piece.bend==0: continue
+		# Sample where the cross-section is fully formed.
+		if minf(piece.start+piece.half.y,piece.whole-piece.start-piece.half.y)<Grounds.FADE+8: continue
+		if absf(piece.start+piece.half.y-piece.dip)<Grounds.FADE+Grounds.DIP and piece.dip>0: continue
 		if piece.kind==Grounds.RIDGE and not ridge: ridge = piece
 		if piece.kind==Grounds.CHUTE and not chute: chute = piece
 	var drops := []

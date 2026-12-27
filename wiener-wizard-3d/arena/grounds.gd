@@ -10,6 +10,7 @@ extends RefCounted
 # arrives lined up with the next. tests/flow.gd rides the result and reports
 # where the flow breaks. Run it after moving anything.
 const Route = preload("res://arena/route.gd")
+const Planner = preload("res://arena/planner.gd")
 # The fence's inner face is the reference for movement, combat and scenery.
 const RADIUS := 250.0
 const RIM := RADIUS-0.5
@@ -53,6 +54,8 @@ const FADE := 18.0 # metres over which a run takes and loses its cross-section
 const TOPS := [24.0,20.0,15.0,15.0]
 const CELL := 5.0
 const SPAN := 104
+const LINKED := 0.93 # share of runs a new layout must join in one endless loop
+const RETURNS := 4 # climbs it must offer from the ring road back to the stands
 const SEAM := 0.01 # closes hairline cracks where pieces meet
 
 enum {FLAT, RAMP, KICKER, CHUTE, RIDGE}
@@ -174,27 +177,63 @@ var pads:Array[Vector3] = []
 var stations:Array[Dictionary] = [] # {id, kind, pos, yaw, meta}
 var path_angles:Array[float] = []
 var kicker_start := KICKER_START
-var rotation_angle := 0.0
+var circuit:Array = [BIG_TOP,BIG_WHEEL,COASTER,HELTER] # stands in the order the links visit them
+var runs:Array = [] # every link and spoke: [kind, stand, next stand or -1, pose at the top, legs]
+var track_flipped := false
 
 func stand_transform(index:int) -> Transform3D:
 	return stand_frames[index]
 
-func _init(seed_value:int = 0):
-	generate(seed_value)
+func _init(seed_value:int = 0, plan := {}):
+	if plan.is_empty(): generate(seed_value)
+	else: _follow(seed_value,plan)
 
+# Seed 0 is the classic park, for bots and benchmarks. Any other draws a new one.
 func generate(seed_value:int = 0) -> Dictionary:
 	map_seed = seed_value
-	var last_report := {"ok":false,"issues":[]}
-	for attempt in 16:
-		_build_candidate(seed_value, attempt)
-		last_report = validate()
-		if last_report.ok:
-			return last_report
-	# Deterministic fallback to seed 0 classic layout if an extreme seed fails all retries.
-	_build_candidate(0, 0)
+	if seed_value==0:
+		_classic()
+		return validate()
+	var rng := RandomNumberGenerator.new()
+	for attempt in 12:
+		rng.seed = int(seed_value)*2654435761+attempt*1013904223+17
+		var planner := Planner.new(self,rng)
+		if not planner.draw(): continue
+		var hand_offs := planner.hand_offs()
+		if hand_offs.share<LINKED or hand_offs.returns<RETURNS: continue
+		_furnish(true,rng,planner)
+		var report := validate()
+		if report.ok: return report
+	push_warning("Seed %d never made a park that flows. Using the classic one." % seed_value)
+	_classic()
 	return validate()
 
-func _reset():
+# Everything the seed decided, small enough to send. Other players build from
+# this instead of the seed: machines can round differently, and one placement
+# judged the other way would leave them in a different park.
+func plan() -> Dictionary:
+	if map_seed==0: return {}
+	return {"stands":stand_frames,"circuit":circuit,"flipped":track_flipped,"kickers":kicker_start,"runs":runs,
+		"jumps":jump_frames.slice(KICKERS*2),"strikers":strikers,"pads":pads,"stations":stations}
+
+func _follow(seed_value:int, plan:Dictionary):
+	map_seed = seed_value
+	reset()
+	stand_frames.assign(plan.stands.slice(0,4))
+	circuit = plan.circuit
+	track_flipped = plan.flipped
+	kicker_start = plan.kickers
+	lay_stands()
+	lay_ring()
+	for run in plan.runs: lay_run(run)
+	for i in range(4,plan.stands.size()): lay_block(i,plan.stands[i])
+	for frame in plan.jumps: lay_jump(frame)
+	_paths()
+	strikers.assign(plan.strikers)
+	pads.assign(plan.pads)
+	stations.assign(plan.stations)
+
+func reset():
 	stands.clear()
 	stand_frames.clear()
 	pieces.clear()
@@ -206,50 +245,56 @@ func _reset():
 	pads.clear()
 	stations.clear()
 	path_angles.clear()
+	runs.clear()
 	_cells.clear()
 	_cells.resize(SPAN*SPAN)
 
-func _build_candidate(seed_value:int, attempt:int):
-	_reset()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(seed_value) * 2654435761 + attempt * 1013904223 + 17
-	var procedural := seed_value != 0
-
-	# Rotate linked stands, spokes and ring jumps together to preserve hand-offs.
-	rotation_angle = rng.randf_range(0.0, TAU) if procedural else 0.0
-	var rotation := Transform3D(Basis(Vector3.UP, rotation_angle), Vector3.ZERO)
-	for i in STANDS.size():
-		stand_frames.append(rotation * stand(i))
-		stands.append(STANDS[i].duplicate())
-		stands[i].at = stand_frames[i].origin
-	kicker_start = KICKER_START + rotation_angle
-	for angle in [2.75, 1.05, -0.45, -1.75]:
-		path_angles.append(angle + rotation_angle)
-
-	_big_top()
-	_big_wheel()
-	_coaster()
-	_helter()
-	_circuit()
+func _classic():
+	reset()
+	circuit = [BIG_TOP,BIG_WHEEL,COASTER,HELTER]
+	track_flipped = false
+	kicker_start = KICKER_START
+	for i in 4: stand_frames.append(stand(i))
+	# In this order, because scenery picks pieces by number.
+	_name_stands()
+	_lay_stand(BIG_TOP)
+	_spoke(CHUTE,BIG_TOP,Vector2(-8,-30),2,TAU*0.73,1,28)
+	_spoke(RIDGE,BIG_TOP,Vector2(30,-20),1,TAU*0.455,-1,60)
+	_lay_stand(BIG_WHEEL)
+	_spoke(CHUTE,BIG_WHEEL,Vector2(-30,-15),3,TAU*0.405,1,34)
+	_spoke(RIDGE,BIG_WHEEL,Vector2(0,-26),2,TAU*0.215,-1,40)
+	_lay_stand(COASTER)
+	_spoke(CHUTE,COASTER,Vector2(-20,-20),2,TAU*0.11,1,40)
+	_spoke(CHUTE,COASTER,Vector2(35,-20),2,TAU*0.925,-1,32)
+	_lay_stand(HELTER)
+	_spoke(CHUTE,HELTER,Vector2(12,-30),2,TAU*0.885,1,26)
+	_link(BIG_TOP,Vector2(30,10),1,BIG_WHEEL,Vector2(-30,12),3,45)
+	_link(BIG_WHEEL,Vector2(30,-12),1,COASTER,Vector2(-62,0),3,42)
+	_link(COASTER,Vector2(62,0),1,HELTER,Vector2(-30,-14),3,30)
+	_link(HELTER,Vector2(30,-14),1,BIG_TOP,Vector2(-30,-10),3,40)
 	_rollers()
-	for i in [BLOCK_EAST,BLOCK_SOUTH]:
-		# A hill to ride over, in line with the ring road.
-		_flat(i,0,0,9,9,6)
-		for turn in [1,3]: _ramp(i,Vector2(sin(turn*PI/2)*9,0),turn,9,6,0,22)
-	for base in kicker_frames():
-		var frame := rotation * base
-		jump_frames.append(frame)
-		var piece_frame:Transform3D = frame*Transform3D(Basis.IDENTITY,Vector3(0,0,-KICK_LENGTH/2))
-		_add(KICKER,piece_frame,Vector2(KICK_HALF,KICK_LENGTH/2),KICK_HEIGHT,0,Color("1c8fb8"))
+	for i in [BLOCK_EAST,BLOCK_SOUTH]: lay_block(i,stand(i))
+	_ring_jumps()
+	for spot in MEADOW_KICKERS: lay_jump(Transform3D(Basis(Vector3.UP,spot[1]+PI),spot[0]))
+	_furnish(false,RandomNumberGenerator.new())
 
-	# 5. High strikers aimed at the 4 major stands.
+func _furnish(procedural:bool, rng:RandomNumberGenerator, planner=null):
+	if not procedural: rng.seed = 17
+	_paths()
 	_place_strikers(procedural)
+	_place_pads(procedural,rng,planner)
+	_place_stations(procedural,rng)
 
-	# 6. Star pads on validated open floor.
-	_place_pads(procedural, rng)
-
-	# 7. Stations & POIs (Relics, Prize Chests, High-Striker Shrines, Rush Bells, Sizzle Presses, Last Call Bell).
-	_place_stations(procedural, rng)
+# Trodden ways out to the ring road, between the stands.
+func _paths():
+	if map_seed==0:
+		path_angles.assign([2.75,1.05,-0.45,-1.75])
+		return
+	for i in 4:
+		var a:Vector3 = stand_frames[circuit[i]].origin
+		var b:Vector3 = stand_frames[circuit[(i+1)%4]].origin
+		var from := atan2(a.x,a.z)
+		path_angles.append(from-fposmod(from-atan2(b.x,b.z),TAU)/2)
 
 func _place_strikers(procedural:bool):
 	if not procedural:
@@ -303,7 +348,7 @@ func _striker_spot_clear(p:Vector3) -> bool:
 			return false
 	return true
 
-func _place_pads(procedural:bool, rng:RandomNumberGenerator):
+func _place_pads(procedural:bool, rng:RandomNumberGenerator, planner=null):
 	if not procedural:
 		for i in 4:
 			pads.append(Vector3(sin(PI/4+TAU*i/4+0.62)*20, 0, cos(PI/4+TAU*i/4+0.62)*20))
@@ -317,11 +362,18 @@ func _place_pads(procedural:bool, rng:RandomNumberGenerator):
 			pads[i].y = height(pads[i])
 		return
 
-	# 4 plaza pads.
+	# 4 plaza pads, each in the quietest spot of its quarter, if it has one.
 	for i in 4:
-		var a := PI/4 + TAU*i/4 + rng.randf_range(-0.15, 0.15)
-		var p := Vector3(sin(a)*20.0, 0, cos(a)*20.0)
-		if _pad_clear(p): pads.append(p)
+		var best := Vector3.INF
+		var least := 5
+		for _try in 40:
+			var a := PI/4 + TAU*i/4 + rng.randf_range(-0.6, 0.6)
+			var p := Vector3(sin(a), 0, cos(a))*rng.randf_range(16.0, 30.0)
+			var passing:int = planner.traffic(p)
+			if passing < least and _pad_clear(p):
+				best = p
+				least = passing
+		if best != Vector3.INF: pads.append(best)
 	# 7 outer ring pads between kickers.
 	for i in KICKERS:
 		var a := kicker_start + TAU*(i+0.55)/KICKERS
@@ -329,12 +381,12 @@ func _place_pads(procedural:bool, rng:RandomNumberGenerator):
 		if _pad_clear(p): pads.append(p)
 	# 10 meadow / stand-flank pads.
 	var added := 0
-	for _try in 160:
+	for _try in 400:
 		if added >= 10: break
 		var a := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(58.0, 205.0)
 		var p := Vector3(sin(a)*r, 0, cos(a)*r)
-		if _pad_clear(p):
+		if planner.traffic(p)<=2 and _pad_clear(p):
 			pads.append(p)
 			added += 1
 
@@ -420,13 +472,17 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	_scatter_ground_stations(STATION_PEPPER, 4, 46.0, 205.0, rng, 0, under)
 	_scatter_ground_stations(STATION_ORDER, 2, 60.0, 200.0, rng, 0, under)
 
-# The roller coaster's rail. It follows its stand round when the park turns.
-func track() -> Curve3D:
-	var turn:Transform3D = stand_transform(COASTER)*stand(COASTER).affine_inverse()
+func track_points() -> Array:
 	var points := []
 	for pt in TRACK:
-		var at:Vector3 = turn*Vector3(pt.x,0,pt.z)
-		points.append(Vector3(at.x,pt.y,at.z))
+		var at:Vector3 = stand(COASTER).affine_inverse()*pt
+		if track_flipped: at.x = -at.x
+		points.append(stand_transform(COASTER)*at)
+	return points
+
+# The roller coaster's rail. It follows its stand.
+func track() -> Curve3D:
+	var points := track_points()
 	var out := Curve3D.new()
 	var count := points.size()
 	for i in count+1:
@@ -603,48 +659,49 @@ func validate() -> Dictionary:
 
 	return {"ok": issues.is_empty(), "issues": issues}
 
+# The four landmarks and their ramps down to the plaza.
+func lay_stands():
+	_name_stands()
+	for i in 4: _lay_stand(i)
+
+func _name_stands():
+	for i in 4:
+		stands.append(STANDS[i].duplicate())
+		stands[i].at = stand_frames[i].origin
+
+func _lay_stand(index:int):
+	var half:Vector2 = [Vector2(30,30),Vector2(30,26),Vector2(62,20),Vector2(30,30)][index]
+	_flat(index,0,0,half.x,half.y,TOPS[index])
+	match index:
+		BIG_TOP: _ramp(index,Vector2(0,30),0,12,TOPS[index],0,84)
+		BIG_WHEEL: _ramp(index,Vector2(0,26),0,11,TOPS[index],0,62)
+		COASTER:
+			for side in [-1,1]: _ramp(index,Vector2(side*40,20),0,11,TOPS[index],0,42)
+		HELTER: _ramp(index,Vector2(0,30),0,11,TOPS[index],0,42)
+
+# A hill to ride over.
+func lay_block(index:int, frame:Transform3D):
+	stand_frames.append(frame)
+	stands.append(STANDS[index].duplicate())
+	stands[index].at = frame.origin
+	_flat(index,0,0,9,9,6)
+	for turn in [1,3]: _ramp(index,Vector2(sin(turn*PI/2)*9,0),turn,9,6,0,22)
+
 # Origin at the foot of each jump ramp, facing the lip along -z.
-static func kicker_frames() -> Array[Transform3D]:
-	var out:Array[Transform3D] = []
+func lay_jump(frame:Transform3D):
+	jump_frames.append(frame)
+	_add(KICKER,frame*Transform3D(Basis.IDENTITY,Vector3(0,0,-KICK_LENGTH/2)),Vector2(KICK_HALF,KICK_LENGTH/2),KICK_HEIGHT,0,Color("1c8fb8"))
+
+func lay_ring():
+	_ring_jumps()
+	_rollers()
+
+func _ring_jumps():
 	for i in KICKERS:
-		var angle := KICKER_START+TAU*i/KICKERS
-		out.append(Transform3D(Basis(Vector3.UP,angle-PI/2),Vector3(sin(angle),0,cos(angle))*RING))
+		var angle := kicker_start+TAU*i/KICKERS
+		lay_jump(Transform3D(Basis(Vector3.UP,angle-PI/2),Vector3(sin(angle),0,cos(angle))*RING))
 		# Back to back, so the road can be ridden both ways.
-		out.append(out[-1]*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,-KICK_LENGTH*2)))
-	for spot in MEADOW_KICKERS: out.append(Transform3D(Basis(Vector3.UP,spot[1]+PI),spot[0]))
-	return out
-
-# One long ramp to the plaza. The back has a chute to the ring road and the
-# skyline, a winding surf ridge.
-func _big_top():
-	_flat(BIG_TOP,0,0,30,30,TOPS[BIG_TOP])
-	_ramp(BIG_TOP,Vector2(0,30),0,12,TOPS[BIG_TOP],0,84)
-	_spoke(CHUTE,BIG_TOP,Vector2(-8,-30),2,TAU*0.73,1,28)
-	_spoke(RIDGE,BIG_TOP,Vector2(30,-20),1,TAU*0.455,-1,60)
-
-func _big_wheel():
-	_flat(BIG_WHEEL,0,0,30,26,TOPS[BIG_WHEEL])
-	_ramp(BIG_WHEEL,Vector2(0,26),0,11,TOPS[BIG_WHEEL],0,62)
-	_spoke(CHUTE,BIG_WHEEL,Vector2(-30,-15),3,TAU*0.405,1,34)
-	_spoke(RIDGE,BIG_WHEEL,Vector2(0,-26),2,TAU*0.215,-1,40)
-
-func _coaster():
-	_flat(COASTER,0,0,62,20,TOPS[COASTER])
-	for side in [-1,1]: _ramp(COASTER,Vector2(side*40,20),0,11,TOPS[COASTER],0,42)
-	_spoke(CHUTE,COASTER,Vector2(-20,-20),2,TAU*0.11,1,40)
-	_spoke(CHUTE,COASTER,Vector2(35,-20),2,TAU*0.925,-1,32)
-
-func _helter():
-	_flat(HELTER,0,0,30,30,TOPS[HELTER])
-	_ramp(HELTER,Vector2(0,30),0,11,TOPS[HELTER],0,42)
-	_spoke(CHUTE,HELTER,Vector2(12,-30),2,TAU*0.885,1,26)
-
-# The grand circuit: every stand to the next, down to the ground and up again.
-func _circuit():
-	_link(BIG_TOP,Vector2(30,10),1,BIG_WHEEL,Vector2(-30,12),3,45)
-	_link(BIG_WHEEL,Vector2(30,-12),1,COASTER,Vector2(-62,0),3,42)
-	_link(COASTER,Vector2(62,0),1,HELTER,Vector2(-30,-14),3,30)
-	_link(HELTER,Vector2(30,-14),1,BIG_TOP,Vector2(-30,-10),3,40)
+		lay_jump(jump_frames[-1]*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,-KICK_LENGTH*2)))
 
 # Low hills between the jumps on the ring road, for either direction.
 func _rollers():
@@ -678,17 +735,20 @@ func edge(owner_stand:int, at:Vector2, turn:int) -> Vector3:
 # From a stand to the ring road, joining it at an angle round the park.
 # way: 1 to join anticlockwise, -1 clockwise.
 func _spoke(kind:int, owner_stand:int, at:Vector2, turn:int, angle:float, way:int, radius:float):
-	angle += rotation_angle
 	var foot := Vector3(sin(angle),cos(angle),0)*(RING-RING_HALF-10)
 	foot.z = angle+way*(PI/2-0.3)
 	var from := edge(owner_stand,at,turn)
-	_run(kind,from,_smooth(from,foot,radius),9.0 if kind==RIDGE else 8.5,TOPS[owner_stand],0,STANDS[owner_stand].hue)
+	lay_run([kind,owner_stand,-1,from,_smooth(from,foot,radius)])
 
 func _link(a:int, at_a:Vector2, turn_a:int, b:int, at_b:Vector2, turn_b:int, radius:float):
 	var from := edge(a,at_a,turn_a)
 	var to := edge(b,at_b,turn_b)
 	to.z += PI
-	_run(CHUTE,from,_smooth(from,to,radius),8.5,TOPS[a],TOPS[b],STANDS[a].hue)
+	lay_run([CHUTE,a,b,from,_smooth(from,to,radius)])
+
+func lay_run(run:Array):
+	runs.append(run)
+	_run(run[0],run[3],run[4],9.0 if run[0]==RIDGE else 8.5,TOPS[run[1]],TOPS[run[2]] if run[2]>=0 else 0.0,STANDS[run[1]].hue)
 
 # Turn, straight, turn, with room at each end to take shape.
 static func _smooth(from:Vector3, to:Vector3, radius:float) -> Array:
@@ -768,7 +828,7 @@ func courses() -> Array:
 func _place(at:Vector3) -> String:
 	const NAMES := ["Big Top","Big Wheel","Coaster","Helter Skelter","East Block","South Block"]
 	if at.y>4:
-		for i in STANDS.size():
+		for i in stands.size():
 			if at.distance_to(stands[i].at+Vector3.UP*at.y)<75: return NAMES[i]
 	return "%d,%d" % [roundi(at.x),roundi(at.z)]
 

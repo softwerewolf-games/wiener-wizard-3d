@@ -36,6 +36,7 @@ class Session extends "res://main.gd":
 		return cmd
 
 	func prepare(scenario:String):
+		fixed_seed = 0 # the classic park, or every trial would measure a different one
 		start_run("solo")
 		test_flags = PackedStringArray(["--bot"])
 		combat.wave = 0
