@@ -113,9 +113,9 @@ def zap(m, a, b, wide, color="#ffd428", thick=.09):
     m.plate([(x * wide, y * long) for x, y in shape], thick, r, lambda p: place((p[0], p[1], p[2] - thick / 2)), INK * .9)
 
 
-def glint(m, x, y, z, size):
+def glint(m, x, y, z, size, color="#fff8e8"):
     shape = [(sin(pi * i / 4) * size * (.28 if i % 2 else 1), cos(pi * i / 4) * size * (.28 if i % 2 else 1)) for i in range(8)]
-    m.on("hat").plate(shape, .04, "#fff8e8", turned(at=(x, y, z)), INK * .6)
+    m.on("hat").plate(shape, .04, color, turned(at=(x, y, z)), INK * .6)
     m.on("body")
 
 
@@ -274,7 +274,7 @@ def acid_spray():
 
 # --- Blades -----------------------------------------------------------------
 
-def cleaver(m, sheet):
+def cleaver(m, sheet, shine="#fff8e8"):
     """Handle down to the left, edge down to the right. The other cleaves put their element in the corner below it."""
     lean = turned(0, 0, 38, at=(-.04, .02, 0))
     r = sheet.region(100, 116, "#aeb5c6").blotches(4, 8, "#c0c7d6", 5)
@@ -287,7 +287,7 @@ def cleaver(m, sheet):
     grip = skin(sheet, WOOD, (40, 48), marks=5)
     m.tube([(-.10, .06, 0, .085), (-.24, .05, 0, .095), (-.52, .02, 0, .10), (-.74, -.03, 0, .12), (-.80, -.05, 0, .09)], grip, 8, move=lean, squash=.8)
     for x in (-.24, -.62): m.lathe([(.035, -.115), (.035, .115)], "#d8dce6", 7, INK * .6, paired(lean, turned(90, 0, 0, at=(x, .02, 0))))
-    glint(m, .10, .20, .3, .13)
+    glint(m, .10, .20, .3, .13, shine)
 
 
 @spell
@@ -302,7 +302,7 @@ def cleave():
 def flame_sweep():
     """Flame Cleave."""
     m, sheet = kit()
-    cleaver(m, sheet)
+    cleaver(m, sheet, "#ff8c1e")
     r = fire(sheet)
     for dx, z, tall, wide, bend in ((0, 0, .62, .17, .06), (.15, .04, .40, .11, .10), (-.15, .04, .42, .11, -.10)): tongue(m, r, (.48 + dx, -.70, z), tall, wide, (bend, 0))
     return m
@@ -312,7 +312,7 @@ def flame_sweep():
 def frost_sweep():
     """Chill Cleave."""
     m, sheet = kit()
-    cleaver(m, sheet)
+    cleaver(m, sheet, "#4cbcf4")
     r = sheet.region(96, 32, "#8fd8f4").blotches(4, 7, "#d8f3fc", 5).creases(3, 5, 8, 1.8)
     shade(r, 32, 64, .24), light(r, 64, 96, .55), light(r, 4, 8, .8, y0=5, y1=24)
     block(m, (.40, .40, .40), r, (32, 32, 32), .94, turned(12, 66, 0, at=(.48, -.44, 0)))
@@ -323,7 +323,7 @@ def frost_sweep():
 def gristle_sweep():
     """Blood Cleave."""
     m, sheet = kit()
-    cleaver(m, sheet)
+    cleaver(m, sheet, "#e0242a")
     r = sheet.region(64, 48, "#c01c22").blotches(3, 7, "#d63a3c", 4)
     light(r, 38, 43, .8, y0=20, y1=38), shade(r, 0, 20, .3)
     m.lathe([(0, -.27), (.13, -.235), (.205, -.12), (.19, .0), (.11, .16), (0, .38)], r, 10, move=turned(at=(.48, -.46, 0)))
