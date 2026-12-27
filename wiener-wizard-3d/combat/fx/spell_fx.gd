@@ -80,6 +80,7 @@ var bolts:Batch
 var coronas:Batch
 var warm_discharge := true
 var accents:Batch
+var slashes:Batch
 var brush := Brush.new()
 var plates := Plates.new()
 var props := Props.new()
@@ -109,6 +110,9 @@ func setup(shot_limit:int, field_limit:int):
 	impact.set_shader_parameter("contact",true)
 	coronas = Batch.new(Discharge.new(true),impact,MAX_BURSTS)
 	accents = Batch.new(QuadMesh.new(),kit.material(preload("accent.gdshader")),1024)
+	var wake := kit.material(preload("slash.gdshader"))
+	wake.set_shader_parameter("heel",Plates.HEEL)
+	slashes = Batch.new(preload("slash.gd").new(),wake,MAX_BURSTS)
 	brush.batch = Batch.new(QuadMesh.new(),kit.material(preload("stamp.gdshader")),1536)
 	brush.fragments = Batch.new(preload("fragments.gd").new(),kit.material(preload("fragments.gdshader")),MAX_BURSTS*4)
 	brush.fragments.material_override.render_priority = 4
@@ -116,7 +120,8 @@ func setup(shot_limit:int, field_limit:int):
 	brush.hearth = hearth
 	plates.brush = brush
 	plates.props = props
-	for node in [props,gore,grounds,hearth,heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: add_child(node)
+	plates.slashes = slashes
+	for node in [props,gore,grounds,hearth,heads,strips,bolts,coronas,accents,slashes,brush.batch,brush.fragments]: add_child(node)
 	grounds.setup(kit,field_limit)
 	hearth.setup(kit)
 	gore.setup(kit,grounds.material_override)
@@ -152,6 +157,11 @@ func burst(kind:String, pos:Vector3, type:int, radius:float, target:=Vector3.ZER
 	b.target = target
 	b.life = ARC_LIFE if kind=="arc" else brush.lifetime(b)
 	bursts.append(b)
+
+# No blood follows the party to the next stage.
+func mop():
+	gore.reset()
+	pulls.clear()
 
 # Blood runs in from every pool a sausage drinks.
 func drink(at:Vector3):
@@ -270,7 +280,7 @@ func draw_frame(director, dt:float):
 		warm_discharge = false
 		if bolts.count==0:
 			bolts.put(eye-view.z,view.scaled(Vector3.ONE*0.01),Color(R.SHOCK,1,1,0))
-	for batch in [heads,strips,bolts,coronas,accents,brush.batch,brush.fragments]: batch.finish(clock)
+	for batch in [heads,strips,bolts,coronas,accents,slashes,brush.batch,brush.fragments]: batch.finish(clock)
 	props.finish()
 	_finish_post()
 
@@ -462,7 +472,7 @@ func _arc(b:Burst):
 		accents.put(point,basis,Color(b.type,Kit.DROP,t))
 
 func _impact(b:Burst):
-	if b.kind in ["ray","sweep","pour"]:
+	if b.kind in ["ray","sweep","spin","pour"]:
 		var fade := b.age/b.life
 		if fade<1.0:
 			var core := plates.line(b,fade)

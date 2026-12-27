@@ -77,6 +77,10 @@ func drink(pos:Vector3,reach:float,amount:float) -> int:
 func standing(pos:Vector3) -> bool:
 	return around(pos,-0.2).any(func(f): return f.type==R.WATER and absf(f.pos.y-pos.y)<1.0)
 
+# Blood from a spell or a fresh kill, at a point on the ground.
+func bloody(pos:Vector3) -> bool:
+	return around(pos,-0.2).any(func(f): return f.type==R.BLOOD and absf(f.pos.y-pos.y)<1.0)
+
 # Blood for a sausage lies in the pools kills leave and in what spells pour.
 # The puddle under a kill is the same blood as its pool, so it counts once.
 func blood(pos:Vector3) -> float:

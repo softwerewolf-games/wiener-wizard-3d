@@ -9,6 +9,7 @@ the middle at 0,0 and y down. Rerun it only when a drawing changes. The game nev
 
 The meshes replaced the drawings in wiener-wizard-3d/ui/mobile. Git still has them, at commit 8254feb.
 The folder keeps their layout: spells/, items/, perks/, prizes/, badges/, ui/ and characters/ticket.png.
+Badges went back to their drawings. Only the three with parts used elsewhere are kept here.
 """
 
 import json

@@ -84,9 +84,18 @@ const STANDS = {
 	B.SENTRY: ["cart",1.8,1.15], B.FLAME_DEPLOYABLE: ["pot",1.7,0.86], B.FROST_DEPLOYABLE: ["cooler",1.7,0.58],
 }
 const SWORDS = {B.CLEAVE:"cleaver", B.FLAME_SWEEP:"cleaver_hot", B.FROST_SWEEP:"cleaver_ice", B.GRISTLE_SWEEP:"cleaver_blood"}
+# One swing. The blade, its wake and everything it sheds share these numbers.
+const SWING := 0.2 # seconds from flank to flank
+const SWING_ARC := 1.1 # either side of forward, the cone arsenal.gd damages
+const SPIN_TIME := 0.32 # a top Cleave takes longer to go all the way round
+const WAKE := 0.17 # seconds of the swing that hang behind the blade
+const BLADE := 0.46 # cleaver length as a share of the reach
+const HEEL := 1-BLADE*0.58 # where the steel meets the handle, as a share of the tip's reach
+const RISE := 0.35 # the tip is held above the hand, so the flat faces the camera
 
 var brush
 var props
+var slashes
 
 # Point a prop's +X along an axis.
 func _along(axis:Vector3, roll:=0.0) -> Basis:
@@ -578,8 +587,8 @@ func line(b, t:float) -> bool:
 	var fade := 1.0-t*t
 	var axis := delta.normalized()
 	var view:Basis = brush.view
-	if b.kind=="sweep":
-		_swing(b,t,axis)
+	if b.kind in ["sweep","spin"]:
+		_swing(b,axis)
 		return false
 	if b.kind=="pour":
 		_pour(b,t)
@@ -650,28 +659,49 @@ func line(b, t:float) -> bool:
 			return true
 	return false
 
-func _swing(b, t:float, axis:Vector3) -> void:
-	var fade := 1.0-t*t
-	var u := 1-pow(1-minf(1,t*2.4),2)
+# Where the blade points this long after the cast. Right to left, slowing at the end.
+static func swing_angle(age:float, arc:=SWING_ARC, span:=SWING) -> float:
+	return arc*(1-2*pow(1-clampf(age/span,0,1),2))
+
+# When the blade passes an angle. The inverse of the above.
+static func swing_time(angle:float, arc:=SWING_ARC, span:=SWING) -> float:
+	return span*(1-sqrt((1-angle/arc)*0.5))
+
+func _swing(b, axis:Vector3) -> void:
+	var age:float = b.age
 	var forward := Vector3(axis.x,0,axis.z).normalized()
 	if forward==Vector3.ZERO: forward = Vector3.FORWARD
-	var angle := lerpf(-1.25,1.25,u)
+	var spin:bool = b.kind=="spin"
+	# Left to left by way of the back, so it slows down in view and not at the camera.
+	if spin: forward = forward.rotated(Vector3.UP,-PI/2)
+	var arc := PI if spin else SWING_ARC
+	var span := SPIN_TIME if spin else SWING
+	var angle := swing_angle(age,arc,span)
 	var radial := forward.rotated(Vector3.UP,angle)
 	var ahead := Vector3.UP.cross(radial)
-	var size:float = 0.36*b.radius*(1-pow(minf(1,t/0.6),6))
-	var centre:Vector3 = b.pos+Vector3.UP*0.1
-	# The cutting edge is the prop's underside. Lead with it, tipped to the eye.
-	var pose := Basis(radial,-ahead,radial.cross(-ahead))*Basis(Vector3.RIGHT,0.95)
-	if t<0.6: _prop(SWORDS.get(b.spell,"cleaver"),centre+radial*(0.9+size*0.62),pose,size)
-	var facing := Basis(forward.cross(Vector3.UP),Vector3.UP,-forward)
-	var swing := facing*Basis(Vector3.UP,angle*0.55)*Brush.FLAT
-	brush._floor(Brush.SWIPE,b.hue,centre,2.1*b.radius,0,0.85*fade,swing,1.1,t*t)
+	var out := radial*cos(RISE)+Vector3.UP*sin(RISE)
+	var centre:Vector3 = b.pos+Vector3.DOWN*0.3
+	var rest := clampf((age-span)/0.12,0,1)
+	# The back half passes close to the player's own camera. Keep it from filling the view.
+	var room := clampf(brush.eye.distance_to(centre+out*b.radius*0.75)/6.0,0.5,1.0)
+	var blade := BLADE*room
+	var size:float = blade*b.radius*(1-rest*rest)
+	# The cutting edge is the prop's underside. It leads and the spine follows.
+	if rest<1: _prop(SWORDS.get(b.spell,"cleaver"),centre+out*b.radius*(1-blade*0.5),Basis(out,-ahead,out.cross(-ahead)),size)
+	var tail := swing_angle(age-WAKE,arc,span)
+	if angle-tail>0.01:
+		var facing := Basis(forward.cross(Vector3.UP),Vector3.UP,-forward)
+		slashes.put(centre,facing.scaled_local(Vector3(cos(RISE),sin(RISE),cos(RISE))*b.radius),Color(b.hue,tail,angle,room*(1-0.5*rest)))
 	# Whatever the blade is made of stays hanging in the air behind it.
-	for i in 7:
-		var past := lerpf(-1.25,1.25,i/6.0)
-		if past>angle: continue
+	var pieces := 14 if spin else 7
+	for i in pieces:
+		var past := lerpf(-arc,arc,(i+0.5)/pieces)
+		# Each piece starts its own clock as the blade goes by.
+		var t:float = (age-swing_time(past,arc,span))/(b.life-span)
+		if t<0 or t>=1: continue
+		var fade := 1.0-t*t
 		var way := forward.rotated(Vector3.UP,past)
-		var at:Vector3 = centre+way*b.radius*0.82
+		var at:Vector3 = centre+(way*cos(RISE)+Vector3.UP*sin(RISE))*b.radius*0.82
 		match b.spell:
 			B.FLAME_SWEEP:
 				brush._stamp(Brush.FLAME,R.FIRE,at+Vector3.UP*(0.2+0.6*t),1.3*fade,2.0*fade,fposmod(t*1.7+i*0.23,1.0),1,1,0,t*t)
@@ -720,6 +750,55 @@ func _heading(f) -> Vector3:
 	if step.length_squared()>0.00001: f.way = step.normalized().lerp(f.get("way",step.normalized()),0.8).normalized()
 	var way:Vector3 = f.get("way",Vector3.FORWARD)
 	return way if way!=Vector3.ZERO else Vector3.FORWARD
+
+# Count strides from ground covered, so feet keep time with any speed. gait is
+# the step in radians and pace runs from 0 standing to 1 at a summon's top speed.
+func _march(f, stride:float) -> Vector3:
+	var gone:Vector3 = f.pos-f.get("was",f.pos)
+	gone.y = 0
+	var dt:float = clampf(brush.clock-f.get("seen",brush.clock),0,0.1)
+	f.seen = brush.clock
+	f.gait = fposmod(f.get("gait",f.id*1.3)+gone.length()*PI/stride,TAU)
+	if dt>0: f.pace = lerpf(f.get("pace",0.0),minf(gone.length()/dt/6,1),1-exp(-10*dt))
+	f.way = _heading(f)
+	return f.way
+
+func _limb(kind:String, body:Transform3D, joint:Vector3, turn:Basis) -> void:
+	props.put(kind,body*joint,body.basis*turn)
+
+# Joints below match the bodies in tools/build_props.py, in metres before scaling.
+# Both stand a little high, clear of the splats drawn under them.
+# He lumbers after them, then stands and pounds with the big fist.
+func _beefcake(f, clock:float) -> void:
+	var way := _march(f,1.5)
+	var pace:float = f.get("pace",0.0)
+	var step := sin(f.gait)
+	var pound := pow(maxf(0,sin(clock*TAU)),2)*(1-pace)
+	var sway := Basis(Vector3.UP,0.16*step*pace)*Basis(Vector3.BACK,0.1*step*pace)*Basis(Vector3.RIGHT,0.1*pace+0.16*pound)
+	var root := Transform3D(Basis(Vector3.UP,atan2(way.x,way.z)).scaled_local(Vector3.ONE*2.1),f.pos+Vector3.UP*0.1)
+	var body := root*Transform3D(sway,Vector3.UP*(0.05*absf(cos(f.gait))*pace+0.012*sin(clock*5)))
+	props.put("beefcake",body.origin,body.basis)
+	_limb("beef_fist",body,Vector3(-0.39,0.7,0),Basis(Vector3.RIGHT,-0.5*step*pace-1.9*pound))
+	_limb("beef_coil",body,Vector3(0.38,0.69,0),Basis(Vector3.RIGHT,0.3*step*pace-0.25*pound))
+	for side in [-1,1]:
+		var lift := maxf(0,cos(f.gait)*side)*0.09*pace
+		_limb("beef_leg",root,Vector3(0.155*side,0.293+lift,0),Basis(Vector3.RIGHT,-0.6*step*side*pace))
+
+# It scuttles upright, claws out, head lolling.
+func _sausage(f, clock:float, grow:float) -> void:
+	var way := _march(f,0.8*grow)
+	var pace:float = f.get("pace",0.0)
+	var step := sin(f.gait)
+	var twitch := sin(clock*23)*maxf(0,sin(clock*3.1))
+	var sway := Basis(Vector3.BACK,0.12*step*pace+0.08*sin(clock*2.3))*Basis(Vector3.RIGHT,0.08+0.2*pace+0.03*twitch)
+	var root := Transform3D(Basis(Vector3.UP,atan2(way.x,way.z)).scaled_local(Vector3.ONE*1.45*grow),f.pos+Vector3.UP*0.16)
+	var body := root*Transform3D(sway,Vector3.UP*0.05*absf(cos(f.gait))*pace)
+	props.put("sausage",body.origin,body.basis)
+	for side in [-1,1]:
+		var grab := 1.35+0.22*sin(clock*7+side*1.3)+0.12*twitch
+		_limb("sausage_arm",body,Vector3(0.145*side,0.66,0.03),Basis(Vector3.UP,0.28*side)*Basis(Vector3.RIGHT,-grab))
+		var lift := maxf(0,cos(f.gait)*side)*0.12*pace
+		_limb("sausage_leg",root,Vector3(0.075*side,0.367+lift,-0.04),Basis(Vector3.RIGHT,-0.75*step*side*pace))
 
 func construct(f, spell:int) -> void:
 	var pos:Vector3 = f.pos+Vector3.UP*0.16
@@ -779,20 +858,13 @@ func construct(f, spell:int) -> void:
 				brush._stamp(Brush.SMOKE,R.GAS,at+Vector3.UP*(0.4+u)*f.radius+brush.view.x*sin(i*2.4)*f.radius*0.6,f.radius,f.radius,u,0.75)
 		B.TORNADO: _grinder(f,pos,clock,phase,grow,close)
 		B.GRISTLE_TANK:
-			var way := _heading(f)
-			var stomp := absf(sin(clock*6))
-			var pose := Basis(Vector3.UP,atan2(way.x,way.z))*Basis(Vector3.BACK,0.16*sin(clock*6))
-			_prop("steak",f.pos+Vector3.UP*(1.2+0.25*stomp),pose,2.1)
+			_beefcake(f,clock)
 			if close: brush._floor(Brush.BURST,Kit.GRISTLE,pos,6.6,1.0-phase,0.74)
 		B.NECROMANCY:
-			# An inchworm with teeth.
-			var way := _heading(f)
-			var arch := sin(clock*12)
-			var pose := _along(way)*Basis(Vector3.BACK,0.3*arch)
-			props.put("sausage",f.pos+Vector3.UP*(0.5+0.25*absf(arch))*grow,pose.scaled_local(Vector3(1-0.14*arch,1+0.14*arch,1)*1.6*grow))
+			_sausage(f,clock,grow)
 			if not close: return
 			brush._floor(Brush.SPLAT,Kit.BLOOD,pos,1.7*grow,0,0.8,Brush.FLAT,0.9)
-			brush._stamp(Brush.DROP,Kit.GRISTLE,pos+way*0.8+Vector3.UP*0.5*(1-phase),0.2,0.34,0,1-phase)
+			brush._stamp(Brush.DROP,Kit.GRISTLE,pos+f.way*0.55*grow+Vector3.UP*(0.15+0.5*(1-phase))*grow,0.2,0.34,0,1-phase)
 		_:
 			if not close or not spell in Familiars.SCENES: return
 			var hue:int = Kit.ramp(spell)

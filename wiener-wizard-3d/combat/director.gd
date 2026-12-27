@@ -278,6 +278,7 @@ func enter_stage(number:int,time:float):
 	stage_start = time
 	for group in [enemies,shots,fields,drops,cells]: group.clear()
 	ground.reset()
+	parade.spell_fx.mop()
 	fusion.reactions.clear()
 	boss_id = -1
 	boss_name = ""

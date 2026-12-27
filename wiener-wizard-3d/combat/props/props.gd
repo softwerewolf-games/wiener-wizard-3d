@@ -7,6 +7,7 @@ const SCENE = preload("props.glb")
 const CAP := 128
 # Small pieces fly from every hit, so they need more room.
 const BITS = {"crumb":640,"flake":384,"bean":384,"chip":640,"shred":384,"droplet":512,"fry":256,"star":384,"nacho":256,
+	"beef_leg":192,"sausage_arm":192,"sausage_leg":192, # Two for every field the director allows.
 	"skull":384} # One for every enemy the director allows.
 
 var batches := {}

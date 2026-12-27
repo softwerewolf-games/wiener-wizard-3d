@@ -87,3 +87,7 @@ Run the combat test for every entry and snapshot path, then the network suite fo
 ## Familiar models
 
 The Chill, Shock, Fire and Rot Familiars are a popsicle, a mustard jar, a chili and a fish skeleton. `tools/build_familiars.py` generates their `.glb` files in `combat/familiars/`. Edit the shapes there, run it, then reimport. `familiars.gd` draws and animates them on every peer. `tests/familiar_preview.gd` renders each one from five angles to `artifacts/familiars.png`.
+
+## Walking summons
+
+Beefcake follows his spell icon: one wide eye, one tooth, a boulder of a fist and a coiled sausage for a shield. Blood Sausage walks upright with its claws out. `tools/build_props.py` builds each as a body and separate limbs in `combat/props/props.glb`. `_beefcake` and `_sausage` in `combat/fx/plates.gd` hold the joints and swing them from the ground covered, on every peer. Run `tests/reactions.gd` with `-- <folder> summons` to see both from five sides, standing and walking.

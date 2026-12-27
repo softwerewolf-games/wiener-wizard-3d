@@ -539,36 +539,139 @@ def droplet():
     return m
 
 
-def steak():
-    """Beefcake: a T-bone with a flexing pair of arms and a scowl."""
+# The two walking summons are built standing on y = 0 and facing the viewer. Their limbs hang
+# from a joint at the origin. plates.gd holds the joint positions and swings them.
+
+FLESH, GASH, COIL = (188, 80, 80), (152, 34, 40), (204, 78, 34)
+CASING, CLOT, JAUNDICE = (136, 30, 44), (80, 12, 34), (238, 214, 130)
+
+
+def dome(at, size):
+    """The front of an ellipsoid, to lay a face on."""
+    return lambda x, y: at[2] + size[2] * max(0, 1 - ((x - at[0]) / size[0]) ** 2 - ((y - at[1]) / size[1]) ** 2) ** 0.5
+
+
+def frill(m, x, y, z, reach, drop, paint, back=0, count=5):
+    """The pinched, flared end of a casing. drop is negative to stand up."""
+    for i in range(count):
+        a = tau * i / count + 0.3
+        tip = (x + reach * cos(a), y + drop, z + back + reach * sin(a))
+        m.tube([(x, y, z, 8), ((x + tip[0]) / 2, y + drop * 0.55, (z + tip[2]) / 2, 13), (*tip, 4)], paint, level=True, columns=4, line=6)
+
+
+def beefcake():
+    """The hulk from the spell icon: a boulder of beef with a low head, one wide eye and one tooth."""
     m = Model()
-    outline = [(-96, -112), (-10, -128), (84, -116), (122, -50), (96, 40), (30, 118), (-40, 118), (-108, 40), (-126, -40)]
-    m.slab(outline, 0, 36, FAT, line=12)
-    m.slab([(x * 0.84, y * 0.84) for x, y in outline], 0, 42, MEAT, line=0)
-    for z in (1, -1):
-        m.tube([(-50, -70, 42 * z, 8), (0, -56, 44 * z, 13), (50, -70, 42 * z, 8)], CREAM, columns=4, line=5)
-        m.tube([(0, -56, 44 * z, 12), (0, 60, 42 * z, 8)], CREAM, columns=4, line=5)
-        for s in (-1, 1):
-            m.ball((42 * s, -18, 46 * z), (22, 16, 10), WHITE, line=6, rows=4, columns=6)
-            m.ball((38 * s, -14, 56 * z), (8, 9, 5), BLACK, line=0, rows=3, columns=5)
-            m.stroke([(16 * s, -28, 56 * z), (42 * s, -42, 54 * z), (72 * s, -46, 48 * z)], 9)
-    for s in (-1, 1):
-        m.tube([(104 * s, -20, 0, 30), (176 * s, 10, 0, 40), (206 * s, -40, 0, 42), (180 * s, -100, 0, 34)], MEAT, columns=6, line=10)
-        m.ball((172 * s, -118, 0), (32, 32, 32), FAT, rows=4, columns=6, line=9)
-        m.tube([(44 * s, 96, 0, 26), (52 * s, 150, 0, 28)], MEAT, columns=6, line=9)
+    m.tube([(0, -64, 0, 40), (0, -76, 0, 62), (0, -108, 2, 70), (0, -150, 6, 84), (0, -196, 6, 100), (0, -232, 0, 90), (0, -252, -6, 48)],
+           lambda p: GASH if p[1] > -88 else FLESH, depth=0.72, level=True, columns=10, line=10)
+    for x, y, r in ((-98, -214, 58), (98, -212, 48)): m.ball((x, y, 0), (r, r * 0.92, r * 0.94), FLESH, line=10)
+    m.ball((0, -122, 30), (58, 34, 38), FLESH, line=0)
+    m.ball((6, -194, 58), (46, 27, 28), (166, 58, 60), line=0, rows=6, columns=10)
+    for s in (-1, 1): m.ball((44 * s, -172, 42), (44, 30, 32), FLESH, line=0)
+    at, size = (6, -244, 44), (58, 56, 54)
+    m.ball(at, size, FLESH, line=10, rows=7, columns=10)
+    m.ball((6, -218, 56), (50, 30, 50), FLESH, line=0)
+    face = dome(at, size)
+    m.ball((-20, -262, face(-20, -262) - 2), (24, 24, 11), BLACK, line=0, rows=5, columns=8)
+    m.ball((-20, -262, face(-20, -262) + 3), (19, 19, 13), WHITE, line=0, rows=5, columns=8)
+    m.ball((-15, -261, face(-20, -262) + 15), (6, 6, 4), BLACK, line=0, rows=3, columns=5)
+    m.ball((36, -254, face(36, -254) - 2), (16, 13, 12), BLACK, line=0, rows=4, columns=7)
+    m.ball((36, -252, face(36, -254) + 4), (11, 7, 9), WHITE, line=0, rows=4, columns=7)
+    m.ball((36, -252, face(36, -254) + 13), (4, 4, 3), BLACK, line=0, rows=3, columns=4)
+    m.stroke([(18, -268, face(18, -268) + 6), (36, -270, face(36, -270) + 9), (52, -260, face(52, -260) + 8)], 6)
+    m.stroke([(-28, -209, 99), (-6, -217, 107), (20, -217, 107), (46, -207, 96)], 7)
+    m.tube([(-14, -213, 105, 9), (-13, -226, 108, 7), (-12, -235, 107, 1)], WHITE, level=True, columns=5, line=5)
+    # The scar on his shoulder.
+    skin = dome((-98, -214, 0), (58, 53, 55))
+    for line in ([(-106, -238), (-98, -220), (-90, -200)], [(-114, -214), (-98, -219), (-84, -224)]):
+        m.stroke([(x, y, skin(x, y) + 4) for x, y in line], 5)
+    return m
+
+
+def beef_fist():
+    """The big arm, all forearm and knuckle."""
+    m = Model()
+    m.tube([(6, -30, 0, 26), (0, 0, 0, 48), (-14, 40, 0, 50), (-20, 74, 4, 42), (-20, 92, 6, 40)], FLESH, columns=8, line=10)
+    m.ball((-18, 116, 10), (58, 52, 52), lambda p: GASH if p[1] > 140 else FLESH, line=10, rows=6, columns=9)
+    for i in range(4): m.ball((-52 + 23 * i, 140 - 3 * (i in (1, 2)), 42), (15, 20, 18), FLESH, line=6, rows=4, columns=6)
+    m.ball((26, 112, 42), (15, 24, 18), FLESH, tilt=20, line=6, rows=4, columns=6)
+    return m
+
+
+def beef_coil():
+    """The other arm, with a coiled sausage strapped on for a shield."""
+    m = Model()
+    m.tube([(-4, -26, 0, 22), (0, 0, 0, 40), (10, 38, 0, 38), (14, 76, 6, 30), (14, 100, 12, 30)], FLESH, columns=8, line=10)
+    turns, rows = 2.25, []
+    for i in range(27):
+        k = i / 26
+        a = -0.75 - tau * turns * (1 - k)
+        r = 7 + 49 * k
+        rows.append((14 + r * cos(a), 100 + r * sin(a), 46, 6 if i == 0 else 13))
+    m.tube(rows, COIL, columns=6, depth=1.5, line=5)
+    x, y = rows[-1][:2]
+    for a in (-1.35, -0.75, -0.15): m.tube([(x, y, 46, 9), (x + 16 * cos(a), y + 16 * sin(a), 46, 11), (x + 32 * cos(a), y + 32 * sin(a), 46, 4)], COIL, columns=5, line=6)
+    return m
+
+
+def beef_leg():
+    m = Model()
+    m.tube([(0, -22, 0, 26), (0, 0, 0, 40), (0, 32, 0, 38), (0, 62, 0, 32), (0, 76, 2, 34)], lambda p: GASH if p[1] < 8 else FLESH, level=True, columns=8, line=9)
+    m.ball((0, 72, 16), (40, 17, 38), FLESH, line=9, rows=5, columns=8)
+    for x in (-15, 15): m.stroke([(x, 66, 48), (x * 1.05, 76, 54), (x * 1.1, 84, 46)], 5)
     return m
 
 
 def sausage():
-    """A knotted blood sausage that bites."""
+    """Blood sausage up on its hind legs: a bent link with mismatched eyes and far too much grin."""
     m = Model()
-    m.tube([(-150, -30, 0, 8), (-134, -20, 0, 34), (-60, 8, 0, 52), (30, 4, 0, 56), (96, -20, 0, 58), (128, -30, 0, 44), (140, -32, 0, 14)],
-           lambda p: (150, 22, 48) if p[1] < -16 else (84, 10, 34), columns=8, line=11)
-    m.tube([(-146, -30, 0, 8), (-176, -44, 0, 20), (-184, -36, 0, 5)], (84, 10, 34), columns=5, line=7)
-    for s in (1, -1):
-        m.ball((96, -50, 38 * s), (17, 22, 14), WHITE, line=7, rows=4, columns=6)
-        m.ball((104, -50, 50 * s), (7, 11, 6), BLACK, line=0, rows=3, columns=5)
-        for x in (70, 94, 116): m.tube([(x, 0, 48 * s, 11), (x + 2, 28, 44 * s, 2)], WHITE, columns=4, line=5)
+    rows = [(0, -84, -38, 12), (0, -92, -34, 32), (0, -120, -18, 43), (0, -160, -2, 46), (0, -205, 4, 47), (0, -248, 12, 48),
+            (0, -284, 22, 42), (0, -304, 28, 26), (0, -311, 30, 10)]
+    m.tube(rows, lambda p: CLOT if p[2] < -14 or p[1] > -100 else CASING, level=True, columns=10, line=10)
+    m.tube([(0, -304, 30, 13), (0, -316, 30, 13)], CLOT, level=True, columns=6, line=6)
+    frill(m, 0, -314, 30, 25, -32, CASING)
+    frill(m, 0, -90, -46, 17, 22, CASING, back=-26)
+
+    def face(x, y):
+        for (_, y0, z0, r0), (_, y1, z1, r1) in zip(rows, rows[1:]):
+            if y >= y1:
+                t = (y - y0) / (y1 - y0)
+                r = r0 + (r1 - r0) * t
+                return z0 + (z1 - z0) * t + max(0, r * r - x * x) ** 0.5
+        return 0
+
+    for x, y, wide, tall, pupil in ((-18, -268, 17, 22, 6), (20, -258, 12, 12, 3)):
+        z = face(x, y)
+        m.ball((x, y, z - 3), (wide + 6, tall + 6, 12), BLACK, line=0, rows=5, columns=8)
+        m.ball((x, y, z + 2), (wide, tall, 12), JAUNDICE, line=0, rows=5, columns=8)
+        m.ball((x + 3, y + tall * 0.25, z + 13), (pupil, pupil * 1.5, 4), BLACK, line=0, rows=3, columns=5)
+    # The grin runs most of the way round.
+    grin = [(-37, -238), (-18, -229), (4, -226), (24, -229), (38, -240), (32, -214), (16, -199), (-6, -196), (-26, -208)]
+    m.slab(grin, 0, 5, BLACK, line=0, bend=face)
+    m.slab([(-16, -208), (-2, -213), (14, -210), (10, -203), (-6, -201)], 0, 8, RED, line=0, bend=face)
+    for x, y, drop in ((-28, -233, 15), (-13, -228, 19), (2, -226, 13), (16, -227, 21), (29, -232, 13)):
+        m.tube([(x, y, face(x, y) + 4, 6.5), (x + 1, y + drop, face(x, y + drop) + 6, 1)], JAUNDICE, level=True, columns=4, line=0)
+    for x, y in ((-19, -204), (8, -199), (23, -206)):
+        m.tube([(x, y, face(x, y) + 4, 5.5), (x, y - 11, face(x, y - 11) + 6, 1)], JAUNDICE, level=True, columns=4, line=0)
+    return m
+
+
+def sausage_arm():
+    """Too thin and too long. It hangs straight down so plates.gd can point it at something."""
+    m = Model()
+    m.tube([(0, -8, 0, 8), (0, 4, 0, 12), (0, 40, -7, 8), (0, 74, 0, 9), (0, 82, 0, 8)], CASING, level=True, columns=6, line=6)
+    m.ball((0, 86, 0), (16, 13, 11), CASING, line=6, rows=4, columns=6)
+    for s in (-1, 0, 1):
+        m.tube([(9 * s, 90, 0, 5), (18 * s, 108, 3, 6), (20 * s, 122, 12, 5), (18 * s, 136, 22, 1)],
+               lambda p: JAUNDICE if p[1] > 124 else CASING, level=True, columns=4, line=5)
+    return m
+
+
+def sausage_leg():
+    m = Model()
+    m.tube([(0, -10, 0, 9), (0, 6, 0, 14), (0, 46, 13, 10), (0, 58, 13, 10), (0, 92, -4, 8), (0, 104, -2, 9)], CASING, level=True, columns=6, line=6)
+    m.ball((0, 101, 12), (15, 9, 25), CASING, line=6, rows=4, columns=7)
+    for s in (-1, 0, 1): m.ball((10 * s, 105, 34 - 4 * abs(s)), (5, 5, 12), JAUNDICE, line=4, rows=3, columns=5)
     return m
 
 
@@ -692,8 +795,11 @@ def skull():
 
 PROPS = [bite, crumb, rod, knot, croissant, flake, chili, bean, scoop, can, popper, burner, pot, wing, cone, icicle, cube, chip,
          scoops, cooler, snowflake, spear, bottle, packet, star, cart, jug, fry, dog, grilled, pickle, keg, syrup, nacho, trap,
-         gumball, taffy, wad, kraut, shred, egg, jar, fishbone, meatball, heart, droplet, steak, sausage, kebab, cleaver,
-         cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion, skull]
+         gumball, taffy, wad, kraut, shred, egg, jar, fishbone, meatball, heart, droplet, beefcake, beef_fist, beef_coil,
+         beef_leg, sausage, sausage_arm, sausage_leg, kebab, cleaver, cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion, skull]
+
+# These keep their own origin, at the feet or the joint. Everything else is centred.
+JOINTED = {beefcake, beef_fist, beef_coil, beef_leg, sausage, sausage_arm, sausage_leg}
 
 
 def main():
@@ -701,7 +807,8 @@ def main():
     for make in PROPS:
         mesh, name = make().mesh, make.__name__
         low, high = ([f(c) for c in zip(*mesh.pos)] for f in (min, max))
-        rows = [tuple((v - (a + b) / 2) * SCALE for v, a, b in zip(p, low, high)) for p in mesh.pos]
+        middle = (0, 0, 0) if make in JOINTED else [(a + b) / 2 for a, b in zip(low, high)]
+        rows = [tuple((v - c) * SCALE for v, c in zip(p, middle)) for p in mesh.pos]
         attributes = {"POSITION": out.rows(rows, 5126, "VEC3", 34962),
                       "COLOR_0": out.rows(mesh.color, 5121, "VEC4", 34962, normalized=True)}
         meshes.append({"name": name, "primitives": [{"attributes": attributes, "indices": out.rows(mesh.index, 5123, "SCALAR", 34963), "material": 0}]})

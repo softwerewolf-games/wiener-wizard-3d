@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render every spell, item, perk, prize, badge and menu icon from 3D meshes. Standard library only.
+"""Render every spell, item, perk, prize and menu icon from 3D meshes. Standard library only.
 
 Most icons inflate the shapes that icon_trace.py read out of the original drawing. Where a drawing did
 not say what the thing does, a function below stages a new picture, mostly out of parts of other
@@ -13,15 +13,19 @@ drawings so the set stays in one hand. icon_kit.py has the meshes and the render
 
 import argparse
 import json
-from math import cos, pi, sin, tau
+from math import cos, hypot, pi, sin, tau
 from multiprocessing import Pool
 from pathlib import Path
 import sys
 
+from build_props import beef_coil, beef_fist, beef_leg, beefcake
+from build_wizards import add, cross, sub, unit
 from icon_kit import INK, Art, png, render
+from solid_kit import ball, cone, cut, join, mesh, moved, rod, undo
 
 ROOT = Path(__file__).resolve().parents[1] / "wiener-wizard-3d" / "ui" / "mobile"
 TRACES = json.loads(Path(__file__).with_name("icon_traces.json").read_text())
+ICONS = [n for n in TRACES if not n.startswith("badges/")]  # A few parts come from badges, which keep their drawings.
 STAGED = {}  # Icons with a function of their own.
 STEEL, WHITE, BLOOD, SWEAT = (176, 180, 192), (252, 250, 244), (196, 14, 20), (70, 190, 246)
 
@@ -85,31 +89,6 @@ def traced(name, pick=None, drop=(), tint=lambda c: c, ink=INK, over=None, marke
     return m
 
 
-def backing(name):
-    """The round background of a badge as a true circle, whatever is drawn over it: outline, colour and highlight."""
-    shapes = TRACES[name]
-    edges = [box(pairs(s["rings"][0])) for s in shapes]
-    whole = min(e[0] for e in edges), max(e[1] for e in edges), min(e[2] for e in edges), max(e[3] for e in edges)
-    r = (whole[1] - whole[0] + whole[3] - whole[2]) / 4
-    rim = next(i for i, e in enumerate(edges) if min(abs(e[k] - whole[k]) for k in range(4)) < 4)
-    glint = [m for m in shapes[rim]["marks"] if box(pairs(m["rings"][0]))[3] < -60 and min(m["color"]) > min(shapes[rim]["color"])]
-    m = Art()
-    m.cushion([oval((whole[0] + whole[1]) / 2, (whole[2] + whole[3]) / 2, r, r, 96)], 0, 60,
-              painter({**shapes[rim], "marks": glint}, lambda c: c, None, None, lambda c: True), 10, soft=38)
-    return m
-
-
-def badge(name, **options):
-    """A drawing on a disc. The disc often comes out of the tracer in pieces, so put a whole one behind."""
-    m, pieces = backing(name), traced(name, **options)
-    if TRACES[name][0]["size"] > 60000:  # The disc is in one piece, with marks of its own.
-        full = traced(name, (0,), **options).parts[-1]
-        m.parts[-1] = (*m.parts[-1][:3], full[3], *m.parts[-1][4:])
-        pieces = traced(name, drop=(0,), **options)
-    m.parts += [([(x, y, z + 80) for x, y, z in points], *rest) for points, *rest in pieces.parts]
-    return m
-
-
 def stage(*rows):
     """Stack models from the back forward. Each row is a model, x, y, size, then roll and flip if needed."""
     m = Art()
@@ -137,29 +116,51 @@ def curve(points, steps=6):
     return out
 
 
-def oval(x, y, wide, high, count=48): return [(x + wide * cos(tau * i / count), y + high * sin(tau * i / count)) for i in range(count)]
-
-
-def tone(low, high):
-    """Recolour by brightness, from low to high."""
-    def tint(c):
-        k = min(1, (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 190)
-        return tuple(a + (b - a) * k for a, b in zip(low, high))
-    return tint
-
-
 # --- Spells -----------------------------------------------------------------
+
+def turned(point, at, turn):
+    """Where moved() puts a point: the other way through undo()."""
+    away = undo((0, 0, 0), turn)
+    axes = [away(*[float(i == n) for n in range(3)]) for i in range(3)]
+    return tuple(sum(axis[n] * point[n] for n in range(3)) + at[i] for i, axis in enumerate(axes))
+
 
 @icon("spells/backsplash")
 def backsplash():
-    """Hits on you spit hot fat back: a dented skillet instead of a knight's shield."""
-    iron, dark = (92, 98, 116), (52, 54, 68)
-    pan = shape((curve([(-62, 82), (-30, 112), (-128, 216), (-158, 236), (-186, 226), (-190, 200), (-168, 172)]), (178, 92, 44), 0, 20),
-                (oval(20, 0, 146, 146), iron, 40, 16),
-                (oval(20, 0, 112, 112), dark, 90, 10))
-    dent = shape(([(0, -40), (9, -9), (40, 0), (9, 9), (0, 40), (-9, 9), (-40, 0), (-9, -9)], WHITE, 0, 10))
-    fat = traced("spells/sticky_control", tint=tone((226, 104, 0), (255, 206, 60)), drop=(1, 6))
-    return stage((pan, -46, 50, 392), (fat, 74, -70, 300, 20), (dent, -106, 66, 60, 15))
+    """Hits on you spit hot fat back: a skillet tipped until the grease slides over its lip."""
+    at, turn = (-20, 40, 0), (38, 0, -30)
+    place = lambda *p: turned(p, at, turn)
+    steel, iron, wood = (112, 118, 136), (50, 52, 66), (190, 84, 40)
+    grease, crisp = (255, 190, 34), (240, 140, 14)
+    m = Art()
+
+    def add(shape, low, high, paint, step=4.0, gloss=0.35):
+        m.gloss = gloss
+        m.solid(mesh(shape, low, high, step, paint if callable(paint) else lambda x, y, z: paint))
+
+    back = undo(at, turn)
+    pan = cut(cone(0, 92, 46, 118, 6), cone(10, 84, 60, 112, 5))
+    def metal(x, y, z):
+        x, y, z = back(x, y, z)
+        return iron if hypot(x, z) < 109 and y > 6 and y < 43 else steel
+    add(moved(pan, at, turn), (-190, -110, -150), (150, 190, 150), metal, 4.5, 0.2)
+    grip = [place(-112, 38, 0), place(-150, 52, 0), place(-262, 74, 0)]
+    add(rod([(*grip[0], 13), (*grip[1], 13)]), *around(grip[:2], 20), steel, 4, 0.2)
+    add(rod([(*grip[1], 17), (*grip[2], 22)]), *around(grip[1:], 30), wood, 4)
+    # The grease: a pool against the low side, one thick tongue over the lip, and what has already gone.
+    lip = place(112, 50, 8)
+    pool = moved(ball((38, 20, 6), (70, 17, 74)), at, turn)
+    tongue = rod([(*place(50, 24, 6), 30), (*place(88, 40, 8), 30), (*lip, 29), (lip[0] + 24, lip[1] - 30, lip[2] + 8, 25), (lip[0] + 30, lip[1] - 84, lip[2] + 10, 19), (lip[0] + 30, lip[1] - 122, lip[2] + 10, 23)], 10)
+    side = rod([(*place(70, 28, 50), 20), (*place(94, 50, 62), 18), (*(v + d for v, d in zip(place(94, 50, 62), (8, -34, 14))), 13), (*(v + d for v, d in zip(place(94, 50, 62), (10, -58, 16))), 16)], 8)
+    far = rod([(*place(70, 28, -44), 19), (*place(98, 52, -52), 17), (*(v + d for v, d in zip(place(98, 52, -52), (22, -14, 0))), 12), (*(v + d for v, d in zip(place(98, 52, -52), (32, -44, 0))), 15)], 8)
+    flow = join(pool, tongue, side, far, blend=20)
+    add(flow, (-110, -190, -120), (190, 150, 170), grease, 4, 0.5)
+    for x, y, size in ((lip[0] + 4, lip[1] - 178, 15), (lip[0] + 66, lip[1] - 150, 12), (lip[0] + 74, lip[1] - 52, 10)):
+        add(rod([(x, y, 60, size), (x - 2, y + size * 2.1, 60, 2)], 4), (x - 20, y - 20, 40), (x + 20, y + 40, 80), grease, 3, 0.5)
+    return m
+
+
+def around(points, room): return [min(c) - room for c in zip(*points)], [max(c) + room for c in zip(*points)]
 
 
 @icon("spells/flame_bomb")
@@ -176,13 +177,6 @@ def frost_control():
                  (traced("spells/frost_on_hit", (1, 2, 3, 4, 5, 6)), 0, 6, 470))
 
 
-@icon("spells/frost_on_hit")
-def frost_on_hit():
-    """Blood Burst's sausage, frozen solid before it went off."""
-    link = traced("spells/gristle_on_hit", (1, 2, 3, 4, 8, 9, 15, 16), tint=tone((44, 120, 206), (255, 255, 255)))
-    return stage((traced("spells/frost_on_hit"), 0, 0, 440, 20), (link, 0, 0, 420))
-
-
 @icon("spells/frost_pierce")
 def frost_pierce():
     """An icicle that has been used."""
@@ -193,14 +187,13 @@ def frost_pierce():
 
 @icon("spells/snowball")
 def snowball():
-    """Close the burst behind the cone, and pour syrup on it."""
+    """Close the burst behind the cone."""
     rows = []
     for i in range(24):
         r = (232, 150, 206, 146)[i % 4]
         rows.append((r * sin(pi * i / 12), -r * cos(pi * i / 12)))
-    def syrup(x, y): return (236, 34, 58) if y < 6 + 0.3 * x + 12 * sin(x / 10) else None
-    cone = traced("spells/snowball", (2, 3), tint=lambda c: (244, 190, 112) if min(c) > 150 else c)
-    ice = traced("spells/snowball", (1,), tint=lambda c: tuple(min(255, v * 1.14) for v in c), over=syrup)
+    cone = traced("spells/snowball", (2, 3))
+    ice = traced("spells/snowball", (1,), tint=lambda c: tuple(min(255, v * 1.14) for v in c))
     # Keep the two as they were drawn, scoop over cone.
     cone.parts += [([(x, y, z + 90) for x, y, z in points], *rest) for points, *rest in ice.parts]
     return stage((shape((rows, (128, 206, 250), 0, 16)), 0, 0, 456), (cone, -14, 18, 340))
@@ -216,30 +209,42 @@ def fryer(): return traced("spells/fryer", ink=(112, 60, 12))
 
 @icon("spells/gristle_aura")
 def gristle_aura():
-    """Meat Sweats: sweat, not blood, and the steak is not enjoying it."""
-    eyes = traced("spells/frost_ranged", (1, 2))
+    """Meat Sweats: sweat, not blood."""
     drops = traced("spells/gristle_aura", (1, 2, 3), tint=lambda c: SWEAT)
-    return stage((traced("spells/gristle_aura", (0,)), 0, 20, 400), (eyes, -30, -20, 128), (drops, 150, -140, 130),
+    return stage((traced("spells/gristle_aura", (0,)), 0, 20, 400), (drops, 150, -140, 130),
                  (traced("prizes/towel_off", (1, 2)), -160, -130, 120, 20))
 
 
 @icon("spells/gristle_tank")
 def gristle_tank():
-    """Beefcake, literally: the T-bone from All Beef with somebody's arms."""
-    arm = traced("badges/gristle_tank_key", (1, 3))
-    def glare(x, y):
-        """Pupils looking ahead, under one heavy pair of brows."""
-        near = abs(x)
-        return INK if y < -34 + 0.55 * (46 - near) or (near - 38) ** 2 + (y - 14) ** 2 < 170 else WHITE
-    face = shape((oval(-46, 0, 40, 44), lambda p: glare(p[0], p[1]), 0, 24), (oval(46, 0, 40, 44), lambda p: glare(p[0], p[1]), 0, 24),
-                 ([(-52, 66), (52, 66), (46, 104), (-46, 104)], lambda p: INK if abs((p[0] + 78) % 26 - 13) < 3 or abs(p[1] - 85) < 3 else WHITE, 0, 12))
-    return stage((arm, 146, -62, 262), (arm, -146, -62, 262, 0, True), (traced("items/vitality"), 0, 50, 330), (face, -4, 50, 170))
+    """Beefcake himself, from the model he walks on in the game. The joints match combat/fx/plates.gd."""
+    m, view = Art(0.12), (12, -14, 0)
+    legs = [(beef_leg, (-52, 88, 0), (-4, 0, -7)), (beef_leg, (52, 88, 0), (4, 0, 7))]
+    for make, joint, turn in [(beefcake, (0, 0, 0), (0, 0, 0)), (beef_fist, (-117, 210, 0), (-10, 0, -14)), (beef_coil, (114, 207, 0), (-14, 0, 12)), *legs]:
+        m.solid(smooth(make().mesh, lambda p: turned(turned(p, joint, turn), (0, 0, 0), view)), 0)
+    return m
+
+
+def smooth(mesh, place):
+    """The triangles of a game model with rounded normals. Its ink is in the mesh, facing away."""
+    spots, normals, out = [place(p) for p in mesh.pos], {}, []
+    key = lambda n: (tuple(round(v) for v in mesh.pos[n]), mesh.color[n][:3])
+    for i in range(0, len(mesh.index), 3):
+        tri = mesh.index[i:i + 3]
+        a, b, c = (spots[n] for n in tri)
+        flat = cross(sub(b, a), sub(c, a))
+        for n in tri: normals[key(n)] = add(normals.get(key(n), (0, 0, 0)), flat)
+        out.append(tri)
+    corner = lambda n, color: (spots[n], unit(normals[key(n)]) if any(normals[key(n)]) else (0, 0, 1), color)
+    # Ink that faces the viewer hides nothing, as it is drawn behind the part it belongs to.
+    paint = lambda color: (0, 0, 0) if max(color) < 40 else color
+    return [[corner(n, paint(mesh.color[tri[0]][:3])) for n in tri] for tri in out]
 
 
 @icon("spells/storm_pierce")
 def storm_pierce():
     """It shared Shock Mustard's bottle. Its badge has an actual spear."""
-    spear = traced("badges/storm_pierce_key", drop=(0, key_of("badges/storm_pierce_key")))
+    spear = traced("badges/storm_pierce_key", drop=(0, 2))
     spark = traced("spells/storm_strike", (1,))
     return stage((spear, 0, 0, 420), (spark, -92, -84, 160, -20), (spark, 104, 92, 150, 160), (spark, 26, -170, 84, 40))
 
@@ -248,144 +253,13 @@ def storm_pierce():
 
 @icon("items/grounding_rod")
 def grounding_rod():
-    """Static Cling: the one sock that never comes off."""
+    """Static Cling: a sock stuck to the mustard."""
     def knit(x, y): return (232, 48, 60) if -96 < y < -66 or -40 < y < -10 else (60, 132, 226) if x < -52 and y > 46 or x > 52 and 50 < y else None
     sock = shape((curve([(-6, -70), (76, -70), (74, 10), (78, 66), (40, 112), (-50, 122), (-104, 108), (-108, 66), (-70, 42), (-16, 26), (-6, -20)]),
                   lambda p: knit(p[0], p[1]) or (250, 246, 236), 0, 34),
                  (curve([(-16, -112), (84, -112), (86, -68), (-16, -68)]), (232, 48, 60), 60, 20), gloss=0.1)
     spark = traced("spells/storm_strike", (1,))
-    return stage((traced("perks/dodge", (0,)), 0, 0, 430), (sock, 10, 22, 262, 12), (spark, -140, -92, 118, -30), (spark, 176, 104, 110, 150),
-                 (spark, -10, -176, 100, 30))
-
-
-@icon("items/iron_skin")
-def iron_skin():
-    """Stale Bun: hard enough to keep a tooth."""
-    tooth = shape((curve([(-34, -52), (0, -40), (34, -52), (46, -14), (36, 24), (24, 66), (10, 60), (0, 26), (-10, 60), (-24, 66), (-36, 24), (-46, -14)]),
-                   lambda p: (214, 30, 40) if p[1] > 34 + 5 * sin(p[0] / 4) else WHITE, 0, 24))
-    drip = traced("spells/gristle_on_hit", (5,))
-    return stage((traced("items/iron_skin"), 0, 0, 440), (tooth, 62, -34, 128, -150), (drip, 116, 58, 62, 180), (drip, 78, 92, 42, 185))
-
-
-@icon("items/kindling")
-def kindling():
-    """Lighter Fluid, lit."""
-    return stage((traced("items/kindling", drop=(6,)), 0, 0, 440), (traced("badges/pyromancer", (1,)), 172, -58, 170))
-
-
-# --- Badges -----------------------------------------------------------------
-
-def key_of(name):
-    """Which shape is the key: the golden one in the bottom right corner."""
-    for i, s in enumerate(TRACES[name]):
-        x0, x1, y0, y1 = box(pairs(s["rings"][0]))
-        if i and s["color"][0] > 200 and s["color"][2] < 60 and x0 > -20 and y0 > 0 and x1 > 120: return i
-
-
-def medal(name, subject):
-    """A new subject on the disc of a badge, with its key if it has one."""
-    key = key_of(name) if name.endswith("_key") else None
-    m = backing(name)
-    low = min(p[2] for part in subject.parts for p in part[0])
-    for points, *_ in subject.parts:
-        for i, (x, y, z) in enumerate(points): points[i] = (x, y, (z - low) * 0.2 + 60)
-    m.parts += subject.parts
-    if key: m.put(traced(name, (key,)), middle(name, key), span(name, key))
-    return m
-
-
-def middle(name, i):
-    x0, x1, y0, y1 = box(pairs(TRACES[name][i]["rings"][0]))
-    return (x0 + x1) / 2, (y0 + y1) / 2, 2000
-
-
-def span(name, i):
-    x0, x1, y0, y1 = box(pairs(TRACES[name][i]["rings"][0]))
-    return max(x1 - x0, y1 - y0)
-
-
-def same_as(spell, size=300):
-    """A spell whose icon was restaged keeps the same picture on its key."""
-    name = f"badges/{spell}_key"
-    STAGED[name] = lambda: medal(name, stage(((STAGED.get("spells/" + spell) or (lambda: traced("spells/" + spell)))(), -14, -14, size)))
-
-
-for _spell in ("frost_control", "frost_on_hit", "gristle_aura"): same_as(_spell)
-same_as("gristle_tank", 350)
-same_as("kinetic_pierce", 250)
-
-
-@icon("badges/first_blood")
-def first_blood():
-    """Amuse-Bouche, your first kill: speared, and dripping."""
-    drip = traced("spells/gristle_on_hit", (5,))
-    return medal("badges/first_blood", stage((traced("badges/first_blood", drop=(0,)), -8, 18, 340), (traced("perks/crit_chance", (1,)), 66, -76, 236),
-                                             (drip, 40, 118, 60, 180), (drip, 92, 92, 42, 170)))
-
-
-@icon("badges/boss_killer")
-def boss_killer():
-    """Whopper, for a dead boss: the crowned dog, with the cleaver left in."""
-    drip = traced("spells/gristle_on_hit", (5,))
-    return medal("badges/boss_killer", stage((traced("badges/boss_killer", drop=(0,)), -14, 0, 320), (traced("spells/cleave"), 84, -34, 230, 100),
-                                             (drip, 44, 96, 58, 180), (drip, 10, 92, 40, 185)))
-
-
-@icon("badges/wave_ten")
-def wave_ten():
-    """Half-Smoke. The old 10 counted waves, and it now takes four and a half minutes."""
-    half = traced("spells/gristle_on_hit", (1, 2, 3, 4, 8, 9, 15, 16), tint=tone((70, 10, 0), (255, 150, 70)))
-    smoke = traced("prizes/warm_bun", (3, 4, 5), tint=lambda c: (214, 216, 228))
-    return medal("badges/wave_ten", stage((smoke, 0, -96, 170), (half, 0, 44, 380)))
-
-
-@icon("badges/survivor")
-def survivor():
-    """Uneaten, for beating The Cook: what is left of The Cook."""
-    hat = shape((curve([(-86, 40), (-128, 6), (-122, -54), (-70, -74), (-30, -112), (36, -110), (72, -74), (124, -52), (128, 8), (86, 40)]), WHITE, 0, 40),
-                ([(-88, 22), (88, 22), (84, 82), (-84, 82)], (232, 232, 238), 60, 18), gloss=0.1)
-    return medal("badges/survivor", stage((traced("badges/survivor", (1,)), 0, 52, 262), (hat, 14, -112, 236, 8)))
-
-
-@icon("badges/pyromancer")
-def pyromancer():
-    """Flame Broiled needs something to broil."""
-    return medal("badges/pyromancer", stage((traced("badges/pyromancer", (1,)), 0, -20, 370), (traced("perks/dodge", (0,)), 0, 84, 280, 12)))
-
-
-@icon("badges/stormcaller")
-def stormcaller():
-    """Shock Value: the bolt, and who it hit."""
-    dog = traced("perks/dodge", (0,), tint=tone((60, 20, 16), (214, 92, 50)))
-    spark = traced("spells/storm_strike", (1,))
-    return medal("badges/stormcaller", stage((dog, 0, 28, 370), (traced("badges/stormcaller", (1,)), 6, -6, 330), (spark, -128, -84, 86, -20), (spark, 146, 80, 86, 160)))
-
-
-@icon("badges/alchemist")
-def alchemist():
-    """Health Code Violation: a sandwich, not a chemistry set."""
-    return medal("badges/alchemist", stage((traced("perks/virulence", (0, 1)), 6, -96, 200), (traced("items/virulence", drop=(2, 3, 6)), 0, 74, 264)))
-
-
-@icon("badges/butcher")
-def butcher():
-    """The Butcher soaks the ground in blood, so the cleavers should look busy."""
-    knife = traced("badges/gristle_sweep_key", (1, 3, 4, 5, 6))
-    return medal("badges/butcher", stage((knife, 36, 6, 320, -8), (knife, -36, 6, 320, 8, True)))
-
-
-@icon("badges/meat")
-def meat():
-    """Match the colour of the Blood Sausage it is for."""
-    return badge("badges/meat", tint=lambda c: (min(255, c[0] * 1.6), c[1] * 0.55, c[2] * 0.75) if max(c) < 170 else c)
-
-
-@icon("badges/the_deep_end")
-def the_deep_end():
-    """Somebody is in the deep end."""
-    hand = traced("prizes/regulars", (7,))
-    return medal("badges/the_deep_end", stage((traced("badges/the_deep_end", (0, 1)), 0, 0, 440), (traced("perks/dodge", (0,)), 104, 66, 170, -38),
-                                              (hand, 34, 10, 76, -50), (hand, 164, -6, 76)))
+    return stage((traced("items/grounding_rod", (0, 2)), -50, 0, 440), (sock, 62, 46, 250, 14), (spark, 150, -112, 104, 20), (spark, 22, -40, 104, 15), (spark, -44, 150, 92, 200))
 
 
 @icon("characters/ticket")
@@ -398,7 +272,6 @@ def path(name): return ROOT / ("" if name.startswith("characters/") else "icons"
 
 
 def side(name):
-    if name.startswith("badges/"): return 224
     if name == "characters/ticket": return 96
     if name == "ui/power-up-token": return 256
     return 192 if name.startswith("ui/home") else 128
@@ -406,7 +279,7 @@ def side(name):
 
 def model(name):
     if name in STAGED: return STAGED[name]()
-    return (badge if name.startswith("badges/") else traced)(name)
+    return traced(name)
 
 
 def build(name):
@@ -420,7 +293,7 @@ def main():
     args.add_argument("--out", type=Path, help="write to another folder")
     args.add_argument("--check", action="store_true", help="compare with the files on disk and write nothing")
     args = args.parse_args()
-    names = [n for n in TRACES if not args.names or n in args.names or n.split("/")[0] in args.names]
+    names = [n for n in ICONS if not args.names or n in args.names or n.split("/")[0] in args.names]
     if not names: sys.exit("No icon matches " + " ".join(args.names))
     stale = []
     with Pool() as pool:

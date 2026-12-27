@@ -64,7 +64,7 @@ func arc(b,t:float):
 func lifetime(b) -> float:
 	if b.kind=="ray" and B.SPELLS[b.spell].kind in ["Strike","Thrust"]: return 0.34
 	if b.kind=="ray": return 0.2
-	if b.kind=="shard" or b.radius<=1.2 or b.kind in ["sweep","pour"]: return 0.55
+	if b.kind=="shard" or b.radius<=1.2 or b.kind in ["sweep","spin","pour"]: return 0.55
 	if b.spell==B.BACKSPLASH: return 0.55
 	if B.SPELLS[b.spell].kind in ["Aura","Control","Deployable","Summon"]: return 0.55
 	if b.spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.KINETIC_STRIKE,B.KILL_STREAK]: return 0.8

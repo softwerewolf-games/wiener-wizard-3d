@@ -74,9 +74,11 @@ func _run():
 	_test_hearth()
 	_test_impact_layers()
 	_test_spell_looks()
+	_test_cleave_swing()
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
+	_test_trails()
 	_test_damage_numbers()
 	_test_chain()
 	_test_onion_rings()
@@ -1797,6 +1799,61 @@ func _test_impact_layers():
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
 	_reset()
 
+# Records what a swing draws, because a headless renderer keeps no transforms.
+class Swing:
+	var blades := []
+	var wakes := []
+	func put(at, a, b):
+		if a is Basis: wakes.append([at,a,b])
+		elif String(at).begins_with("cleaver"): blades.append([a,b])
+
+# The blade cuts edge first across the damage cone and its wake stays behind it.
+func _test_cleave_swing():
+	const Plates = preload("fx/plates.gd")
+	_check(absf(cos(Plates.SWING_ARC)-0.45)<0.01,"the swing covers the cone that takes damage")
+	for angle in [-1.0,-0.3,0.4,1.0]:
+		_check(is_equal_approx(Plates.swing_angle(Plates.swing_time(angle)),angle),"pieces drop as the blade passes")
+	var plates := Plates.new()
+	plates.brush = preload("fx/brush.gd").new()
+	plates.brush.batch = Swing.new()
+	plates.brush.eye = Vector3.UP*50
+	for spell in Plates.SWORDS:
+		for forward in [Vector3.FORWARD,Vector3.RIGHT]:
+			var seen := Swing.new()
+			plates.props = seen
+			plates.slashes = seen
+			var cast := {"kind":"sweep","spell":spell,"hue":0,"pos":Vector3.UP,"target":Vector3.UP+forward*5.5,"radius":5.5,"age":0.0,"life":0.55}
+			for frame in 13:
+				cast.age = frame/60.0
+				plates.line(cast,cast.age/cast.life)
+			_check(seen.blades.size()==13 and seen.wakes.size()==12,"blade and wake for spell %d" % spell)
+			var clean := true
+			for i in range(1,12):
+				var step:Vector3 = seen.blades[i+1][0]-seen.blades[i][0]
+				# The cutting edge is the underside of the prop.
+				if i<11: clean = clean and step.normalized().dot(-seen.blades[i][1].y.normalized())>0.9
+				var wake = seen.wakes[i-1]
+				var lead:Vector3 = wake[1]*Vector3(-sin(wake[2].b),1,-cos(wake[2].b))
+				clean = clean and wake[2].g<wake[2].b and lead.normalized().dot(seen.blades[i][1].x.normalized())>0.999
+			_check(clean,"spell %d leads with its edge and trails its wake" % spell)
+	# Every direction that takes damage gets a swing.
+	for row in [[Book.CLEAVE,1,["sweep"]],[Book.CLEAVE,2,["sweep","sweep"]],[Book.CLEAVE,5,["spin"]],[Book.FROST_SWEEP,5,["sweep","sweep"]]]:
+		_reset()
+		combat.arsenal.tier = row[1]
+		combat.arsenal._line(combat,1,row[0],Vector3.UP,Vector3.FORWARD,1.0)
+		var swings = combat.events.filter(func(event): return event[0] in ["sweep","spin"])
+		_check(swings.map(func(event): return event[0])==row[2],"swings for spell %d tier %d" % [row[0],row[1]])
+		if swings.size()==2: _check((swings[0][4]-swings[0][1]).is_equal_approx(swings[1][1]-swings[1][4]),"the second swing covers the back")
+		combat.effect(combat.events)
+		combat.events.clear()
+		combat.parade.draw_frame(0.06)
+		combat.parade.draw_frame(0.06)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==swings.size(),"a wake for each swing")
+		combat.parade.draw_frame(1.0)
+		combat.parade.draw_frame(0.016)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==0,"swings end")
+	_reset()
+
 # Two spells must never share a missile, and every prop they name must exist.
 func _test_spell_looks():
 	const Plates = preload("fx/plates.gd")
@@ -1935,7 +1992,7 @@ func _test_gore():
 		_check(pools.size()<20 and area>120,"kills merge into wide pools "+str([pools.size(),area]))
 	var before = combat.fields.size()
 	for i in 1600: gore.spill(Vector3(i%40*6-120,0,i/40*6-120),1.0,combat._height,combat.ground.standing)
-	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS)*2,"the coat is bounded and leaves the ground budget alone")
+	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS+gore.STREAKS)*2,"the coat is bounded and leaves the ground budget alone")
 	combat.parade.draw_frame(gore.LIFE+1.0)
 	_check(wet.call(gore).is_empty(),"blood dries up in the end")
 	# Never hang over a ledge.
@@ -1982,6 +2039,21 @@ func _test_blood():
 	_check(not replica.parade.spell_fx.pulls.is_empty(),"blood runs into the sausage")
 	replica.parade.draw_frame(0.3)
 	_check(not raise.call(),"the pool cannot be spent twice")
+	# Both walking summons arrive whole on every screen, and their legs swing as they go.
+	combat._make_field(Director.Arsenal.OBJECT+Book.GRISTLE_TANK,Vector3(0,0,8),1,0,4.0,9)
+	share.call()
+	for screen in [combat,replica]:
+		var props = screen.parade.spell_fx.props
+		screen.parade.draw_frame(1.0/60)
+		var parts = ["beefcake","beef_fist","beef_coil","beef_leg","sausage","sausage_arm","sausage_leg"].map(func(kind): return props.drawn(kind))
+		_check(parts==[1,1,1,2,1,2,2],"summons have all their limbs %s" % [parts])
+	var tank = combat.fields.values().filter(func(f): return f.type==Director.Arsenal.OBJECT+Book.GRISTLE_TANK)[0]
+	var before:float = tank.gait
+	for i in 5:
+		tank.pos.x += 0.1
+		combat.parade.draw_frame(1.0/60)
+	_check(is_equal_approx(tank.gait,fposmod(before+0.5*PI/1.5,TAU)) and tank.pace>0.4 and tank.way.x>0.5,"Beefcake walks where he is going")
+	combat.fields.erase(tank.id)
 	# What a sausage kills leaves nothing on any screen.
 	kill.call(Vector3(0,0,20),Book.SPELLS[Book.NECROMANCY].id)
 	_check(gore.pooled(Vector3(0,0,20))==0 and copy.pooled(Vector3(0,0,20))==0,"sausages eat what they kill")
@@ -2002,6 +2074,69 @@ func _test_blood():
 	for i in gore.BLOTS: combat.parade.draw_frame(0.016)
 	_check(gore.blots.is_empty(),"the water clears")
 	replica.free()
+	_reset()
+
+# Sliding through blood drags a trail, and a new stage starts clean.
+func _test_trails():
+	_reset()
+	var gore = combat.parade.spell_fx.gore
+	var first:int = gore.POOLS+gore.DROPS
+	var trail = func(): return gore.spots.slice(first).filter(func(s): return gore.wet(s))
+	var glide = func(from:Vector3,to:Vector3,sliding:bool,speed:=20.0):
+		var ticks := ceili(from.distance_to(to)/speed*60)
+		for i in ticks+1:
+			players[1].position = from.lerp(to,float(i)/ticks)
+			players[1].sliding = sliding
+			combat.parade.draw_frame(1.0/60)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(trail.call().is_empty(),"a slide over clean ground leaves nothing")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	combat.fields.clear() # Only the lasting coat is left.
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),false)
+	_check(trail.call().is_empty(),"walking through blood leaves no trail")
+	var body:float = gore.pooled(Vector3.ZERO)
+	for speed in [6.0,20.0,60.0]:
+		glide.call(Vector3(-5,0,0),Vector3(30,0,0),true,speed)
+		var row:Array = trail.call()
+		row.sort_custom(func(a,b): return a.pos.x<b.pos.x)
+		_check(row.size()>5 and row[0].pos.x-row[0].half>0 and row[0].pos.x-row[0].half<1.9,"the trail starts at the pool, at %d m/s"%speed)
+		var linked := true
+		for i in range(1,row.size()):
+			var a = row[i-1]
+			var b = row[i]
+			linked = linked and absf(a.pos.x+a.half-b.pos.x+b.half)<0.06 and is_equal_approx(a.tip,b.radius) and b.tip<b.radius
+		_check(linked,"the trail is unbroken and thins out, at %d m/s"%speed)
+		var tail:float = row[-1].pos.x+row[-1].half
+		_check(tail>gore.TRAIL-1 and tail<gore.TRAIL+4,"the blood runs out, at %d m/s"%speed)
+		for i in range(first,gore.spots.size()):
+			gore.spots[i] = gore.Spot.new()
+			gore._write(i)
+		players[1].sliding = false
+		combat.parade.draw_frame(2.0)
+	_check(gore.pooled(Vector3.ZERO)==body and gore.pooled(Vector3(8,0,0))==0,"a trail is paint and feeds nobody")
+	# Water rinses it off.
+	combat.ground.pour(R.WATER,Vector3(6,0,0),1.5,1,9)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(not trail.call().is_empty() and trail.call().all(func(s): return s.pos.x<6),"water rinses a wizard")
+	# A teleport draws no line across the park.
+	combat.fields.clear()
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(3,0,0),true)
+	players[1].position = Vector3(60,0,0)
+	combat.parade.draw_frame(1.0/60)
+	_check(trail.call().all(func(s): return s.half<2),"a teleport breaks the trail")
+	# Enough sliding to wrap the ring.
+	for i in 40: glide.call(Vector3(-3,0,0),Vector3(20,0,0),true,40.0)
+	_check(trail.call().size()<=gore.STREAKS and gore.spots.size()==first+gore.STREAKS,"trails are bounded")
+	gore._blot(Vector3.ZERO,1)
+	combat.parade.spell_fx.drink(Vector3(40,0,0))
+	combat.enter_stage(2,elapsed)
+	_check(gore.spots.all(func(s): return not gore.wet(s)) and gore.blots.is_empty() and gore.pooled(Vector3.ZERO)==0,"no blood follows you to a new stage")
+	glide.call(Vector3(-5,0,0),Vector3(5,0,0),true)
+	_check(trail.call().is_empty(),"nor does it stay on the wizard")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	_check(gore.pooled(Vector3.ZERO)==1,"the new stage can be bloodied")
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

@@ -88,6 +88,27 @@ class Art:
         return self
 
 
+    def solid(self, triangles, line=5.0):
+        """Add a closed mesh: triangles of (position, normal, colour) corners, turned the way it should be seen.
+
+        The ink is the same mesh a little larger, with only the far side kept.
+        """
+        rows, faces, shell = {}, {}, []
+        for tri in triangles:
+            index = [rows.setdefault((p, n), len(rows)) for p, n, _ in tri]
+            (faces.setdefault(tri[0][2], []) if facing(tri) > 0 else shell).append(index)
+        points, normals = [p for p, _ in rows], [n for _, n in rows]
+        for color, kept in faces.items(): self.parts.append((points, kept, points, color, self.gloss, normals))
+        if line: self.parts.append(([tuple(a + b * line for a, b in zip(p, n)) for p, n in rows], shell, points, (0, 0, 0), 0, normals))
+        return self
+
+
+def facing(tri):
+    """Positive when the front of a triangle can be seen."""
+    (ax, ay, _), (bx, by, _), (cx, cy, _) = (corner[0] for corner in tri)
+    return (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+
+
 def bounds(clouds):
     points = [p for cloud in clouds for p in cloud]
     return [min(c) for c in zip(*points)], [max(c) for c in zip(*points)]
