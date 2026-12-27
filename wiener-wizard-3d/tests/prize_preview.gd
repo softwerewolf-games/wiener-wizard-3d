@@ -5,10 +5,17 @@ extends SceneTree
 # --script tests/prize_preview.gd -- <output.png>
 # With --icons in place of the output it redraws ui/mobile/icons/items from the models. Do that after
 # tools/build_items.py, reimporting before and after. --spells does the same for the spells, straight from
-# where tools/build_spells.py leaves them.
+# where tools/build_spells.py leaves them, and --perks for the power-ups, prizes and menu icons of
+# tools/build_perks.py.
 const Stage = preload("res://ui/prize_stage.gd")
 const Book = preload("res://combat/spellbook.gd")
 const CELL := 240
+# The menu icons that are not named after their model, with their sizes.
+const MENU := {
+	"ui/heat_pepper": ["icons/ui/heat-pepper-m1",128],
+	"ui/token": ["icons/ui/power-up-token",256],
+	"ui/admission": ["characters/ticket",96],
+}
 
 func _initialize():
 	_capture.call_deferred()
@@ -17,8 +24,14 @@ func _capture():
 	var stage := Stage.new()
 	root.add_child(stage)
 	match OS.get_cmdline_user_args()[0]:
-		"--icons": return await _icons(stage,Stage.MODELS.keys(),"items")
-		"--spells": return await _icons(stage,Book.SPELLS.map(func(entry): return entry.id),"spells")
+		"--icons": return await _icons(stage,Stage.MODELS.keys().map(func(id): return "items/"+id))
+		"--spells": return await _icons(stage,Book.SPELLS.map(func(entry): return "spells/"+entry.id))
+		"--perks":
+			var ids := MENU.keys()
+			for folder in ["perks","prizes"]:
+				for file in DirAccess.get_files_at("res://ui/mobile/icons/"+folder):
+					if file.ends_with(".png"): ids.append(folder+"/"+file.get_basename())
+			return await _icons(stage,ids)
 	var sheet := Image.create(CELL*8,CELL*Stage.MODELS.size(),false,Image.FORMAT_RGBA8)
 	sheet.fill(Color("4a3a5c"))
 	var row := 0
@@ -38,16 +51,17 @@ func _capture():
 	print("PASS drew %d prizes" % row)
 	quit()
 
-# One picture each, as the item first faces you, cropped to fill the square.
-func _icons(stage,ids:Array,folder:String):
-	const SIDE := 128
+# One picture each, as the item first faces you, cropped to fill the square. Ids are folder/name.
+func _icons(stage,ids:Array):
 	const EDGE := 4
 	for id in ids:
-		if folder=="items": stage.arm(id)
+		var entry:Array = MENU.get(id,["icons/"+id,128])
+		var full:int = entry[1]
+		if id.begins_with("items/"): stage.arm(id.trim_prefix("items/"))
 		else:
 			var file := GLTFDocument.new()
 			var state := GLTFState.new()
-			assert(file.append_from_file(ProjectSettings.globalize_path("res://../artifacts/spells/%s.glb" % id),state)==OK)
+			assert(file.append_from_file(ProjectSettings.globalize_path("res://../artifacts/%s.glb" % id),state)==OK)
 			stage.shown = id
 			stage.put(file.generate_scene(state))
 		stage.play(0,1024)
@@ -61,9 +75,9 @@ func _icons(stage,ids:Array,folder:String):
 		var side := maxi(used.size.x,used.size.y)
 		var square := Image.create(side,side,false,Image.FORMAT_RGBA8)
 		square.blit_rect(shot,used,(Vector2i(side,side)-used.size)/2)
-		square.resize(SIDE-EDGE*2,SIDE-EDGE*2,Image.INTERPOLATE_LANCZOS)
-		var icon := Image.create(SIDE,SIDE,false,Image.FORMAT_RGBA8)
-		icon.blit_rect(square,Rect2i(0,0,SIDE,SIDE),Vector2i(EDGE,EDGE))
-		icon.save_png("res://ui/mobile/icons/%s/%s.png" % [folder,id])
+		square.resize(full-EDGE*2,full-EDGE*2,Image.INTERPOLATE_LANCZOS)
+		var icon := Image.create(full,full,false,Image.FORMAT_RGBA8)
+		icon.blit_rect(square,Rect2i(0,0,full,full),Vector2i(EDGE,EDGE))
+		icon.save_png("res://ui/mobile/%s.png" % entry[0])
 	print("PASS drew %d icons" % ids.size())
 	quit()

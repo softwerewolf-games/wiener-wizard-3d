@@ -324,12 +324,12 @@ def block(m, size, r, tiles, taper=1.0, move=None, **more):
     m.part(points, st, faces, r, move=move, **more)
 
 
-def ticket(m, place, size=.2):
-    """An admission ticket with bitten corners."""
-    w, h, n = size, size * .56, size * .16
-    r = m.atlas.region(36, 22, "#f2bd35")
-    r.line([(5, 4), (31, 4), (31, 18), (5, 18), (5, 4)], 1.6, "#a8650f", smooth=1)
-    r.poly([(18 + sin(pi * i / 5) * (2.4 if i % 2 else 6), 11 - cos(pi * i / 5) * (2.4 if i % 2 else 6)) for i in range(10)], "#a8650f")
+def ticket(m, place, size=.2, fine=1):
+    """An admission ticket with bitten corners. fine sharpens the print on a big one."""
+    w, h, n, k = size, size * .56, size * .16, fine
+    r = m.atlas.region(36 * k, 22 * k, "#f2bd35")
+    r.line([(x * k, y * k) for x, y in ((5, 4), (31, 4), (31, 18), (5, 18), (5, 4))], 1.6 * k, "#a8650f", smooth=1)
+    r.poly([((18 + sin(pi * i / 5) * (2.4 if i % 2 else 6)) * k, (11 - cos(pi * i / 5) * (2.4 if i % 2 else 6)) * k) for i in range(10)], "#a8650f")
     m.plate([(-w, -h + n), (-w + n, -h), (w - n, -h), (w, -h + n), (w - n * .7, 0), (w, h - n), (w - n, h), (-w + n, h), (-w, h - n), (-w + n * .7, 0)],
             .035, r, place, INK * .7)
 
