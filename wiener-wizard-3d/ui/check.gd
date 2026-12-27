@@ -148,6 +148,26 @@ func _check_audio():
 	ui._activate("music")
 	assert(a.music==1.0)
 
+func _check_number_scale():
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.position = Vector3(3,2,5)
+	cam.rotation = Vector3(-0.2,0.7,0)
+	var height := 810.0
+	for fov in [68.0,84.0]:
+		cam.fov = fov
+		var ahead := func(depth): return cam.to_global(Vector3(depth*0.3,0,-depth))
+		var near:float = UI.Board.number_zoom(cam,ahead.call(10),height)
+		var far:float = UI.Board.number_zoom(cam,ahead.call(40),height)
+		assert(is_equal_approx(near,far*4),"numbers shrink in step with distance")
+		# The text covers the same pixels as an object of its height at the enemy.
+		var foot:Vector3 = ahead.call(20)
+		var tall := cam.unproject_position(foot).distance_to(cam.unproject_position(foot+cam.global_basis.y*UI.Board.NUMBER_SIZE))
+		tall *= height/root.get_visible_rect().size.y
+		assert(absf(UI.Board.number_zoom(cam,foot,height)*UI.Board.NUMBER_POINT-tall)<0.01)
+		assert(UI.Board.number_zoom(cam,ahead.call(0.5),height)==UI.Board.NUMBER_MAX_ZOOM)
+	cam.free()
+
 func _check_display():
 	var D = UI.Display
 	assert(D.scale_for(D.NATIVE,2160)==1.0)
@@ -229,6 +249,7 @@ func _exercise():
 	ui._activate("settings")
 	await _frame("settings",8)
 	_check_display()
+	_check_number_scale()
 	_check_audio()
 	ui._activate("roster")
 	await _frame("roster",12)
