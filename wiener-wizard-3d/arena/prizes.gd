@@ -317,7 +317,8 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 		elif not pressed:
 			_chest_hold.erase(id)
 		if pressed:
-			interact_station(id, near_idx)
+			var wallet:int = game.tickets_of(id)
+			if interact_station(id, near_idx) and game.run_log: game.run_log.station(id,st.kind,wallet-game.tickets_of(id))
 
 	_refresh_visibility()
 
@@ -416,6 +417,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 func _complete_shrine(idx:int, chargers:Array):
 	_mark_used(idx)
 	var st:Dictionary = game.park.grounds.stations[idx]
+	if game.run_log: for id in chargers: game.run_log.station(id,st.kind,0)
 	game.offer_shrine_boon(chargers, is_golden(st))
 	game.fx([["blast", st.pos + Vector3.UP * 1.5, 1, 5.5]])
 	_refresh_visibility()
@@ -446,6 +448,7 @@ func _grant_personal_chest(peer_id:int,st:Dictionary):
 	var chance:int = p.ranks[Progress.SCRAPS]*Progress.SCRAPS_CHANCE
 	if chance>0 and p.build.rng.randi_range(1,100)<=chance:
 		reward.bonus = _chest_item(p,false,first_item)
+	if game.run_log: game.run_log.about("item",peer_id,{"from":"gold_chest" if gold else "chest","got":[reward.title]+([reward.bonus.title] if reward.has("bonus") else [])})
 	game.open_chest_reveal(peer_id,reward,st.kind)
 	game.fx([["blast",st.pos+Vector3.UP,st.meta%3 if new_power else 2,4.0 if new_power else 4.5]])
 
@@ -474,6 +477,7 @@ func _grant_shared_items(pos:Vector3, rare_only:bool):
 		var p = game.players[id]
 		var code:int = p.build.roll_item(p, rare_only)
 		var label:String = p.build.receive(p, code)
+		if game.run_log: game.run_log.about("item",id,{"from":"squad reward","got":[p.build.ITEMS[code][0]]})
 		game._notify_peer(id, ("Rare Item: " if rare_only else "Prize Chest: ") + label)
 	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
 
@@ -481,6 +485,7 @@ func _apply_sizzle_press(pos:Vector3):
 	for id in game.order:
 		var p = game.players[id]
 		var msg:String = p.build.upgrade_best_spell(p)
+		if game.run_log: game.run_log.about("item",id,{"from":"sizzle_press","got":[msg]})
 		game._notify_peer(id, "Sizzle Press: " + msg)
 	game.fx([["blast", pos + Vector3.UP * 1.2, 0, 5.0]])
 

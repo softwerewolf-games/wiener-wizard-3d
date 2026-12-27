@@ -37,6 +37,10 @@ At each stage every build has the same number of upgrades. The targets are first
 
 **What it cannot tell you.** The wizard is a simple bot. It runs laps, chases what is out of reach and circles the boss. It does not dodge, slide, aim or use the terrain, so real wizards take less damage. Drive-Thru is given a steady 26 m/s, which is generous in a boss fight. The same numbers always give the same report. With other random seeds, results usually move by about 5% and sometimes by 20%.
 
+## Compare with a real run
+
+Playtest builds record every run. `python3 tools/ww.py runs` reports on the latest one. See [run recordings](../RUN_LOG.md).
+
 ## Checks
 
 `tests/balance.gd` finds missing, mistyped, duplicate and unused rows. `python3 tools/ww.py check` runs it with everything else. The other checks test how the game works, so they use the fixed numbers in `tests/sample_balance` and tuning never breaks them. Leave that folder alone unless a rule itself changes.

@@ -39,6 +39,9 @@ var twin := false
 
 const Progress = preload("res://progression.gd")
 var damage_dealt := 0.0
+var run_log = null # Set while the run is being recorded.
+var menace := {} # The enemy or status about to hurt a wizard, for the recording.
+var blame := "" # Names damage from something other than the spell that carries it.
 var deeds := {}
 
 const SNAP := 4.0 # Longer steps are teleports, not movement.
@@ -394,6 +397,7 @@ func _spawn_boss(type:int,pos:Vector3,final:=type==Rules.COOK):
 	boss_id = boss.id
 	_lead_boss()
 	events.append(["boss",boss.title+"!"])
+	if run_log: run_log.note("boss",{"name":boss.title,"hp":roundi(boss.full),"final":final})
 	round_number += 1
 
 func _direct():
@@ -418,6 +422,7 @@ func _direct():
 		if e.type>=Rules.BILL or e.burn>0 or e.toxic>0 or e.has("trial"): continue
 		var nearest = _nearest(e.pos)
 		if nearest>=0 and game.players[nearest].position.distance_squared_to(e.pos)>STRAGGLER_RANGE*STRAGGLER_RANGE:
+			if run_log: run_log.world.fled += 1
 			enemies.erase(e.id)
 	var stage = clampi(wave,1,24)
 	var pack := _pack()
@@ -488,6 +493,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
 		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1,"pending_damage":0.0,"show_at":0}
 	enemies[e.id] = e
+	if run_log: run_log.spawned(e)
 	return e
 
 func _cell(pos:Vector3) -> Vector2i:
@@ -675,6 +681,7 @@ func _steer(e,dt:float,targets=null):
 			if e.hit.has(peer) or reach >= (2.5 if boss else 1.15): continue
 			if not _across_wall(e.pos,game.players[peer].position,reach) and _clearance(peer)<(3.2 if boss else 1.65):
 				e.hit[peer] = true
+				menace = e
 				game.hurt(peer,Rules.DAMAGE[e.type],dir*15+Vector3.UP*7)
 		e.dash -= dt
 		if e.dash<=0: e.action = Rules.WALK
@@ -750,6 +757,7 @@ func _leap(e,dt:float):
 			_vfx("blast",e.pos,Book.SPELLS[Book.STONE_SHOT].style,Rules.LEAP_BLAST,Vector3.ZERO,Book.STONE_SHOT)
 			for id in game.players:
 				var diff:Vector3 = game.players[id].position-e.pos
+				menace = {"type":e.type,"action":Rules.LEAP}
 				if _flat(diff).length()<=Rules.LEAP_BLAST and _clearance(id)<1.25: game.hurt(id,Rules.SPECIAL[Rules.COOK],_flat(diff).normalized()*9+Vector3.UP*6)
 			fields.erase(e.mark)
 			e.mark = -1
@@ -781,6 +789,7 @@ func _attack(e):
 				if dist>radius or _across_wall(e.pos,game.players[id].position,dist): continue
 				if _clearance(id)<(1.25 if e.action==Rules.SLAM else 1.7):
 					var away = _flat(diff).normalized()
+					menace = e
 					if e.action==Rules.BITE:
 						# Keep rapid bites from juggling a trapped wizard above the crowd.
 						game.hurt(id,Rules.DAMAGE[e.type],away*4+Vector3.UP*2,Rules.BITE_GRACE)
@@ -810,9 +819,12 @@ func heft(p) -> float:
 	return 1.0+HEALTH_POWER*maxf(0.0,p.max_hp-p.base_hp) if p.build.tomes.ranks.has(Build.Tomes.HEALTH) else 1.0
 
 # Every heal a wizard earns comes through here. Revives and new health do not.
-func heal(id:int,amount:float,fills:=true):
+func heal(id:int,amount:float,fills:=true,source:=""):
 	var p = game.players.get(id)
 	if not p or p.hp<=0: return
+	if run_log:
+		var gained := minf(amount,p.max_hp-p.hp)
+		run_log.healed(id,source,gained,amount-gained)
 	p.hp = minf(p.max_hp,p.hp+amount)
 	if fills: gravy.fill(id,p,amount)
 
@@ -1013,6 +1025,7 @@ func _fly(s,dt:float):
 			var diff = center-Geometry3D.get_closest_point_to_segment(center,start,s.pos)
 			diff.y *= 0.7
 			if diff.length() < (1.12 if s.type==Rules.PAN else 0.84):
+				menace = {"type":Rules.COOK if s.type==Rules.PAN else Rules.SPITTER,"action":Rules.FAN if s.type==Rules.PAN else Rules.SPIT}
 				var hit:bool = game.hurt(id,Rules.DAMAGE[Rules.COOK if s.type==Rules.PAN else Rules.SPITTER],s.vel.normalized()*6)
 				if hit and s.type==Rules.GLOB: self.ground.afflict(id,"toxic",1.3)
 				impact = true
@@ -1198,12 +1211,13 @@ func _shatter(pos:Vector3,power:float,solid:bool,extent:=1.0):
 # Statuses and ground wear a boss down by at most a small share of its health a second.
 static var BOSS_SAP := Rules.Balance.rule("boss_status_cap")
 const BOSS_HOLD = 0.4
-func _drain(e,amount:float,source:String,kind:=""):
+func _drain(e,amount:float,source:String,kind:="",by:=-1):
 	if e.hp<=0: return
 	if e.type>=Rules.BILL:
 		amount = minf(amount,e.sap)
 		e.sap -= amount
-	_lose_hp(e,amount,false)
+	var lost := _lose_hp(e,amount,false)
+	if run_log and lost>0: run_log.dealt(by,"shock" if kind else {"fire":"burn"}.get(source,source),lost,amount-lost,e)
 	if e.hp<=0:
 		e.source = source
 		if kind: e.kind = kind
@@ -1225,16 +1239,17 @@ func amps(stats,power:float) -> float:
 
 # Group continuous damage over a quarter second. A direct hit or death
 # releases the total immediately, including any earlier hits this tick.
-func _lose_hp(e,amount:float,direct:bool):
+func _lose_hp(e,amount:float,direct:bool) -> float:
 	var lost := maxf(0,minf(amount,e.hp))
 	e.hp -= amount
-	if lost<=0: return
+	if lost<=0: return 0.0
 	if direct:
 		damage_dealt += lost
 		e.show_at = step
 	elif roundi(e.pending_damage)==0 and step>e.show_at:
 		e.show_at = step+14
 	e.pending_damage += lost
+	return lost
 
 # Only primary hits carry an owner. The previous hit can be a teammate's,
 # but the finishing wizard supplies the bonus. Status ticks never count.
@@ -1252,7 +1267,8 @@ func _damage(e,amount:float,from:Vector3,spell:=-1,owner_id:=-1):
 	if e.hp>0 and amount>=e.hp and spell>=0:
 		e.source = Book.SPELLS[spell].id
 		e.kind = Book.SPELLS[spell].kind
-	_lose_hp(e,amount,true)
+	var lost := _lose_hp(e,amount,true)
+	if run_log and lost>0: run_log.dealt(owner_id if owner_id>=0 else culprit,blame if blame else (Book.SPELLS[spell].title if spell>=0 else "ice shards"),lost,amount-lost,e)
 	e.flash = 0.1
 	if e.type<Rules.BILL and e.wind<=0 and e.cube<=0:
 		e.push = _flat(e.pos-from).normalized()*4/Rules.SIZE[e.type]
@@ -1357,12 +1373,14 @@ func _field_step(f,dt:float):
 			var amount:float = Rules.SPECIAL[Rules.BILL]*(1.25 if game.players[id].get("hero")==4 else 1.0)
 			if game.players[id].get("ranks"):
 				amount *= maxf(0,1-0.005*game.players[id].ranks[Progress.MITTS]-game.players[id].build.stats.get("FireResistance",0)*0.01)
+			menace = {"type":Rules.BILL,"action":Rules.WAVE}
 			if game.hurt(id,amount,ahead*10+Vector3.UP*5): ground.afflict(id,"burn",3.0)
 			f.hit[id] = true
 		return
 	ground.step(f,dt)
 
 func _die(e):
+	if run_log: run_log.killed(e)
 	enemies.erase(e.id)
 	kills += 1
 	record("kills")
@@ -1406,7 +1424,7 @@ func _die(e):
 	for id in game.players:
 		var actor = game.players[id]
 		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
-			heal(id,1,not e.has("gravied"))
+			heal(id,1,not e.has("gravied"),"Bite Back item")
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
 	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
@@ -1449,7 +1467,7 @@ func _collect(item,dt:float):
 	if distance<reach or item.age>8: item.pos = item.pos.move_toward(target,dt*24)
 	if distance<1.15:
 		if item.type==Rules.XP: game.award(item.amount)
-		else: heal(id,20)
+		else: heal(id,20,true,"heart")
 		drops.erase(item.id)
 		_vfx("pickup",target,item.type,0.45)
 

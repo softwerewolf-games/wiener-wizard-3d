@@ -81,6 +81,8 @@ var peak_height := 0.0
 
 const Progress = preload("res://progression.gd")
 var profile = Progress.new()
+const RunLog = preload("res://run_log.gd")
+var run_log:RunLog # Host only, while a run is being recorded.
 var started := false
 var debug_run := false
 var heat := 0
@@ -113,10 +115,25 @@ func _warm_up():
 	add_child(warmup) # Stays, because it keeps the compiled shaders alive.
 	warmup.run()
 
-func _process(_dt):
+func _process(dt):
 	steam.update()
+	if run_log and mode=="playing" and not is_frozen(): run_log.frame(dt)
+
+# Only the host sees everything, so only the host records.
+func _record():
+	var folder := RunLog.folder()
+	if not host or run_log or not folder: return
+	run_log = RunLog.new(self,folder)
+	combat.run_log = run_log
+
+func _stop_recording(result:String):
+	if not run_log: return
+	run_log.finish(result)
+	run_log = null
+	if is_instance_valid(combat): combat.run_log = null
 
 func _exit_tree():
+	_stop_recording("closed")
 	profile.save()
 	if steam.active:
 		if steam.peer: steam.peer.close()
@@ -239,6 +256,7 @@ func _failed():
 
 func leave():
 	if host and started and mode=="playing": _credit()
+	_stop_recording("quit")
 	_end_run()
 	mode = "menu"
 	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
@@ -318,6 +336,7 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 			p.level = squad_level
 			p.xp = squad_xp
 			p.power += maxf(0, squad_level - 2) * 0.1
+	if run_log: run_log.about("join",id,run_log._wizard(id))
 	_refresh_mouse()
 
 func _member(index:int,label:String,hero:int,badges:int,disabled:int,ranks:PackedByteArray) -> Dictionary:
@@ -440,6 +459,7 @@ func _peer_left(id):
 		party.erase(id)
 		_share_party()
 	if not players.has(id): return
+	if run_log: run_log.about("leave",id)
 	combat.chains.forget(id)
 	players[id].queue_free()
 	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
@@ -523,6 +543,7 @@ func debug_loadout(item:bool,code:int,delta:int,tome:=false) -> bool:
 	if not can_debug_loadout() or delta not in [-1,1]: return false
 	var p = players[me]
 	var previous_hp:float = p.hp
+	if run_log: run_log.about("debug",me,{"item":item,"tome":tome,"code":code,"change":delta})
 	if tome:
 		if not p.build.tomes.change(p,code,delta,true): return false
 		combat.chains.forget(me)
@@ -585,6 +606,7 @@ func _physics_process(dt):
 	if not started:
 		started = true
 		_progress({"runs":1,"wave":1})
+		_record()
 	frame += 1
 	var p = players[me]
 	var cmd = p.read_input(dt)
@@ -616,7 +638,7 @@ func _physics_process(dt):
 		if actor.hp>0:
 			var r = actor.ranks
 			var regen = 0.4*r[Progress.COOKER]+actor.build.stats.get("Regen",0)*0.1
-			if regen: combat.heal(id,dt*regen)
+			if regen: combat.heal(id,dt*regen,true,"regeneration")
 			var moved = Vector2(actor.position.x-previous.x,actor.position.z-previous.z).length()
 			actor.deeds.distance = actor.deeds.get("distance",0.0)+moved
 			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
@@ -631,9 +653,9 @@ func _physics_process(dt):
 		for id in players:
 			var bite:float = 0.005*players[id].ranks[Progress.BITE]
 			if not bite: continue
-			combat.heal(id,(combat.damage_dealt-spilled)*bite)
+			combat.heal(id,(combat.damage_dealt-spilled)*bite,true,"Bite Back prize")
 			# A gravy blast still feeds its wizard, but not the boat.
-			if spilled: combat.heal(id,spilled*bite,false)
+			if spilled: combat.heal(id,spilled*bite,false,"Bite Back prize")
 		combat.gravy.spilled = 0.0
 		combat.damage_dealt = 0.0
 	for c in inputs.values():
@@ -641,6 +663,7 @@ func _physics_process(dt):
 		c.dash = false
 		c.cast = 0
 		c.interact = false
+	if run_log: run_log.tick(dt)
 	if mode=="playing": _revives(dt)
 	if frame%60==0 or mode!="playing": _credit()
 	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
@@ -790,13 +813,17 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO,grace:float=0.45) -> 
 	var p = players[id]
 	if p.hp <= 0: return false
 	var dodge = 0.005*p.ranks[Progress.APRON]+0.01*p.build.stats.get("Dodge",0)
-	if dodge and combat.rng.randf()<minf(0.8,dodge): return false
+	if dodge and combat.rng.randf()<minf(0.8,dodge):
+		if run_log: run_log._tally(id).dodged += 1
+		return false
 	amount = maxf(0,(amount+(2 if heat>=1 else 0))*combat.threat()-0.2*p.ranks[Progress.CRUST]-p.build.stats.get("Armour",0))
 	p.deeds.hits = p.deeds.get("hits",0)+1
+	var before:float = p.hp
 	p.hp = maxf(0,p.hp-amount)
 	if p.hp<=0 and not p.saved_once and p.ranks[Progress.WIND]:
 		p.saved_once = true
 		p.hp = p.ranks[Progress.WIND]
+	if run_log: run_log.struck(id,before-p.hp,combat.menace)
 	combat.arsenal.on_hurt(combat,id,p)
 	invulnerable[id] = elapsed + grace+p.ranks[Progress.FEET]/60.0
 	if impulse: boost(id,impulse)
@@ -812,7 +839,9 @@ func scald(id:int,amount:float):
 	if not host or not players.has(id) or busy.has(id) or elapsed < invulnerable.get(id,0.0): return
 	var p = players[id]
 	if p.hp<=0: return
+	var before:float = p.hp
 	p.hp = maxf(0,p.hp-amount*(1-minf(0.85,0.5+0.01*p.build.stats.get("FireResistance",0))))
+	if run_log: run_log.struck(id,before-p.hp,combat.menace,false)
 	if p.hp>0: return
 	if id==me: sound("down")
 	_refresh_mouse()
@@ -831,6 +860,7 @@ func _revives(dt):
 			p.revive = 0
 			p.hp = p.max_hp*0.55
 			invulnerable[players.find_key(p)] = elapsed+3
+			if run_log: run_log.about("revived",players.find_key(p))
 			_announce("Back on the bun!")
 			sound("revive")
 			_refresh_mouse()
@@ -892,7 +922,7 @@ func award(amount:int):
 		p.xp = squad_xp
 		# Count earned levels once, even if the player rerolls or times out.
 		if leveled>0 and p.hp>0 and p.ranks[Progress.BUN]:
-			combat.heal(id,p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled)
+			combat.heal(id,p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled,true,"Warm Bun")
 	if leveled > 0:
 		pending_levels += leveled
 		if not level_pause: _next_offer()
@@ -1069,6 +1099,7 @@ func _reroll(id:int):
 		_notify_peer(id,"No other choices available")
 		return
 	if not spend_tickets(id,cost): return
+	if run_log: run_log.about("reroll",id,{"why":reason,"offer":offers[id].map(RunLog.card),"cost":cost})
 	kit.level_rerolls += 1
 	offers[id] = next
 	if is_personal:
@@ -1142,6 +1173,7 @@ func _timeout_pick(id:int):
 		# No safe selection in this hand. Only the host timeout can do this.
 		offers[id] = [Build.Tomes.instant(0)]
 		pick = 0
+	if run_log: run_log.late = true
 	_act(id,"pick",pick,revisions.get(id,0))
 
 func _act(id,action:String,index:int,version:int):
@@ -1158,6 +1190,9 @@ func _act(id,action:String,index:int,version:int):
 		if action!="pick" or index<0 or index>=offers[id].size(): return
 		var item = offers[id][index]
 		p.build.apply_choice(p, item)
+		if run_log:
+			var shrine:bool = busy.get(id,{}).get("kind","")=="shrine"
+			run_log.picked(id,offers[id],index,("golden" if busy[id].golden else "boon") if shrine else offer_kind)
 		offers.erase(id)
 		if busy.get(id, {}).get("kind", "") == "shrine":
 			busy.erase(id)
@@ -1177,6 +1212,7 @@ func _finish(result):
 	if not debug_run and not endless and mode=="playing":
 		profile.finish(mini(20,combat.wave),heat,result=="victory",combat.stage-1)
 		if result=="defeat": profile.record_character({"deaths":1})
+	_stop_recording(result)
 	mode = result
 	team_paused = false
 	paused = false
@@ -1199,6 +1235,7 @@ func win():
 		for id in order: add_tickets(id, bonus)
 		_rally()
 		prizes.open_gate()
+		if run_log: run_log.note("cleared",{"stage":combat.stage})
 		_announce("Stage %d cleared! +%d Tickets. Loot up, then take the gate!" % [combat.stage,bonus])
 		return
 	combat.record("wins")
@@ -1232,11 +1269,13 @@ func next_stage():
 @rpc("authority","reliable")
 func _enter_stage(stage:int,layout:int,time:float,tick:int):
 	if mode!="playing": return
+	if run_log: run_log.sample() # Keep the last stage out of the next one.
 	map_seed = layout
 	park.rebuild(map_seed)
 	park.set_mood(stage)
 	combat.enter_stage(stage,time)
 	prizes.enter_stage()
+	if run_log: run_log.note("stage",{"stage":stage,"park":layout})
 	predictions.clear()
 	fragments.clear()
 	if not host: last_frame = maxi(last_frame,tick)
@@ -1284,6 +1323,7 @@ func continue_endless():
 			p.revive = 0
 		for id in party: # Anyone who joined during the results.
 			if not players.has(id): _join_run(id)
+		_record()
 		_announce("Overtime! Keep zooming — ring the Last Call Bell again anytime.")
 		_refresh_mouse()
 

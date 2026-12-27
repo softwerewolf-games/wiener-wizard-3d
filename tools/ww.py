@@ -13,6 +13,8 @@ import statistics
 import subprocess
 import sys
 
+import runs
+
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "wiener-wizard-3d"
 POLICY = json.loads((ROOT / "benchmarks/policy.json").read_text())
@@ -28,6 +30,7 @@ CHECKS = {
     "tests/tomes": "TOME_TEST PASS",
     "tests/balance": "BALANCE_TEST PASS",
     "tests/steam": "STEAM_TEST PASS",
+    "tests/recording": "RECORDING_TEST PASS",
 }
 MASSIVE = 384
 SCHEMA = 1
@@ -447,9 +450,15 @@ def main():
     compare.add_argument("candidate", type=Path)
     table = commands.add_parser("matrix", help="tabulate reports from different devices and profiles")
     table.add_argument("reports", type=Path, nargs="+")
+    played = commands.add_parser("runs", help="report on a recorded run, by default the latest one in Dropbox")
+    played.add_argument("paths", type=Path, nargs="*", help="recordings or folders of them")
+    played.add_argument("--all", action="store_true", help="list every recording instead")
     for cmd in (check, bench, tune):
         cmd.add_argument("--out", type=Path, help="new directory for logs and results")
     args = parser.parse_args()
+    if args.action == "runs":
+        runs.show(args.paths, args.all)
+        return 0
     if args.action == "matrix":
         matrix(args.reports)
         return 0

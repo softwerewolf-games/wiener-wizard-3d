@@ -43,12 +43,12 @@ func works(e,percent:float,direct:=false) -> float:
 func hurt(e,by:int,amount:float,strength:float,spell:int,source:String,kind:=""):
 	var book = books.get(by) if by>=0 and books else null
 	if book==null:
-		d._drain(e,amount,source,kind)
+		d._drain(e,amount,source,kind,by)
 		return
 	var gain:float = 1.0+0.01*book[0]
 	if book[1]: gain *= works(e,book[1])
 	var alive:bool = e.hp>0
-	d._drain(e,amount*gain,source,kind)
+	d._drain(e,amount*gain,source,kind,by)
 	if alive and e.hp<=0 and book[0]: d.chains.start(by,d.chains.SPLASH,spell,e.pos,strength*WORTH*gain)
 
 func _rank(id:int) -> int:
