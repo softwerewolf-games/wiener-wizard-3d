@@ -276,22 +276,20 @@ def acid_spray():
 
 # --- Blades -----------------------------------------------------------------
 
-def cleaver(m, sheet, coat=None):
-    """Handle down to the left, edge down to the right. Returns where its parts go."""
+def cleaver(m, sheet):
+    """Handle down to the left, edge down to the right. The other cleaves put their element in the corner below it."""
     lean = turned(0, 0, 38, at=(-.04, .02, 0))
     r = sheet.region(100, 116, "#aeb5c6").blotches(4, 8, "#c0c7d6", 5)
     at = lambda x, y: ((x / .46 + 1) / 2 * 100, (1 - y / .46) / 2 * 100)
     edge = [(-.40, .24), (.36, .28), (.46, .18), (.44, -.28), (-.32, -.24), (-.40, -.02)]
     r.poly([at(-.46, -.12), at(.46, -.14), at(.46, -.46), at(-.46, -.46)], "#dfe4ee").line([at(-.46, -.12), at(.46, -.14)], 1.8, "#6a7186", smooth=1)
-    if coat == "blood":
-        r.poly([at(-.46, .46), at(.46, .46), at(.46, -.02), at(.38, -.18), at(.30, .0), at(.20, -.08), at(.12, -.24), at(.03, -.04), at(-.08, -.02), at(-.16, -.16), at(-.24, 0), at(-.46, .02)], BLOOD, 2).blotches(3, 7, "#cc2c30", 4, box=(10, 22, 88, 44))
     r.creases(7, 7, 9, 2.2, box=(10, 28, 90, 76)).oval(*at(.32, .16), 5, 5, BLACK)
     r.fill("#7c8398", 0, 100, 100, 116)
     slab(m, edge, .05, r, 100 / 116, .02, move=paired(lean, turned(at=(.28, .02, 0))))
     grip = skin(sheet, WOOD, (40, 48), marks=5)
     m.tube([(-.10, .06, 0, .085), (-.24, .05, 0, .095), (-.52, .02, 0, .10), (-.74, -.03, 0, .12), (-.80, -.05, 0, .09)], grip, 8, move=lean, squash=.8)
     for x in (-.24, -.62): m.lathe([(.035, -.115), (.035, .115)], "#d8dce6", 7, INK * .6, paired(lean, turned(90, 0, 0, at=(x, .02, 0))))
-    return lean
+    glint(m, .10, .20, .3, .13)
 
 
 @spell
@@ -299,7 +297,6 @@ def cleave():
     """Cleave."""
     m, sheet = kit()
     cleaver(m, sheet)
-    glint(m, .10, .20, .3, .13)
     return m
 
 
@@ -307,13 +304,9 @@ def cleave():
 def flame_sweep():
     """Flame Cleave."""
     m, sheet = kit()
-    lean = cleaver(m, sheet)
+    cleaver(m, sheet)
     r = fire(sheet)
-    for x, y, tall, wide, bend in ((-.16, .16, .44, .10, -.10), (.02, .22, .58, .13, .10), (.24, .22, .66, .14, -.08), (.48, .22, .56, .12, .12), (.70, .16, .40, .09, .08)):
-        tongue(m, r, lean((x, y, -.02)), tall, wide, (bend, 0))
-    for x, tall, wide in ((.02, .34, .09), (.24, .42, .11), (.48, .36, .10)):
-        tongue(m, r, lean((x, -.36, .07)), tall * .72, wide, (-.10, .0))
-        tongue(m, r, lean((x + .1, -.34, -.10)), tall, wide, (.10, .0))
+    for dx, z, tall, wide, bend in ((0, 0, .62, .17, .06), (.15, .04, .40, .11, .10), (-.15, .04, .42, .11, -.10)): tongue(m, r, (.48 + dx, -.70, z), tall, wide, (bend, 0))
     return m
 
 
@@ -321,12 +314,10 @@ def flame_sweep():
 def frost_sweep():
     """Chill Cleave."""
     m, sheet = kit()
-    lean = cleaver(m, sheet)
-    r = icy(sheet)
-    for x, dx, dy, wide in ((-.08, -.10, .22, .10), (.08, -.04, .30, .12), (.26, .0, .26, .12), (.44, .06, .32, .12), (.62, .10, .22, .10)):
-        a = lean((x, .20, 0)); shard(m, r, a, add(a, turned(0, 0, 38)((dx, dy, .04))), wide)
-    for x, drop_, wide, z in ((-.02, .34, .09, .04), (.14, .50, .11, .05), (.32, .38, .10, -.04), (.48, .52, .11, .05), (.64, .30, .09, 0)):
-        a = lean((x, -.20, z)); shard(m, r, a, add(a, (0, -drop_, 0)), wide, blunt=.8)
+    cleaver(m, sheet)
+    r = sheet.region(96, 32, "#8fd8f4").blotches(4, 7, "#d8f3fc", 5).creases(3, 5, 8, 1.8)
+    shade(r, 32, 64, .24), light(r, 64, 96, .55), light(r, 4, 8, .8, y0=5, y1=24)
+    block(m, (.40, .40, .40), r, (32, 32, 32), .94, turned(12, 66, 0, at=(.48, -.44, 0)))
     return m
 
 
@@ -334,10 +325,10 @@ def frost_sweep():
 def gristle_sweep():
     """Blood Cleave."""
     m, sheet = kit()
-    lean = cleaver(m, sheet, "blood")
-    for x, z, low in ((.12, .07, .20), (.40, .07, .30), (.60, .06, .16), (.26, -.07, .26), (.52, -.07, .18)):
-        x0, y0, z0 = lean((x, -.10, z)); drip(m, [(x0, y0, z0, .05), (x0, y0 - low * .5, z0, .045), (x0, y0 - low, z0, .06)], BLOOD, line=INK * .8)
-    drop(m, (.42, -.52, .05), .085, BLOOD), drop(m, (.18, -.62, 0), .05, BLOOD)
+    cleaver(m, sheet)
+    r = sheet.region(64, 48, "#c01c22").blotches(3, 7, "#d63a3c", 4)
+    light(r, 38, 43, .8, y0=20, y1=38), shade(r, 0, 20, .3)
+    m.lathe([(0, -.27), (.13, -.235), (.205, -.12), (.19, .0), (.11, .16), (0, .38)], r, 10, move=turned(at=(.48, -.46, 0)))
     return m
 
 
