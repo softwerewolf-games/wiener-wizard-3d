@@ -28,7 +28,7 @@ Each wizard chooses one of three cards on a level. The first two spell discoveri
 | Quick Service | +7% cast speed |
 | Extra Kick | +8% spell power |
 | Bullseye | +5 percentage points of critical chance, effective cap 100% |
-| Roller Skates | +5% move speed. +0.6% spell power for each m/s above 9, up to 42 m/s, held for 0.75 seconds. Cleaves and auras also hit bodies passed since the last cast for 60% damage |
+| Roller Skates | +5% move speed. +0.4% spell power for each m/s above 9, up to 42 m/s, held for 0.75 seconds. Cleaves and auras also hit bodies passed since the last cast for 60% damage |
 | Thick Bun | +12 max HP, restoring that amount while alive. Every point of max health above the hero's starting health, from any source, adds 0.5% spell power |
 | Extra Staff | 1, 1, 2, 2 or 3 more allies and devices for each ally spell. They share the wizard's cast speed and attack 15% faster per rank |
 | Loyalty Card | Direct hits punch a card. After 8, 6, 5, 4 or 3 punches, another equipped spell is cast where the hit landed |

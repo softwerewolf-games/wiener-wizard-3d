@@ -5,8 +5,8 @@ brine_bolt,Hotdog Water,12,,0.52,4.25,,,,
 arc_lightning,Shock Mustard,18,,0.52,8,,,,Reach is each jump. Later jumps weaken by chain_falloff in rules.csv
 snowball,Snow Cone,14,,0.52,3.15,,,,
 acid_spray,Expired Kraut,6,,0.52,3.9,,,,Each shot
-cleave,Cleave,29,,0.667,5.5,,,,
-flame_sweep,Flame Cleave,24,,0.733,5.5,,,,
+cleave,Cleave,20,,0.667,5.5,,,,
+flame_sweep,Flame Cleave,20,,0.733,5.5,,,,
 frost_sweep,Chill Cleave,16,,0.733,5.5,,,,
 gristle_sweep,Blood Cleave,32,,0.767,5.5,,,,
 skewer,Shish Kebab,29,,0.867,8,,,,
@@ -44,7 +44,7 @@ squeeze_bottle,Squeeze Bottle,,,0.233,,,,,Deals no damage
 nacho_pump,Nacho Pump,,,1.4,,,,,Damage comes from lava_damage and burn_damage in rules.csv
 busted_keg,Busted Keg,,,3.167,,,,,Deals no damage
 backsplash,Backsplash,7,,0.9,,,,,Each shot. Fires when you are hit
-roller,Roller Grill,17,,0.567,,,,,Damage grows with your speed
+roller,Roller Grill,8,,0.567,,,,,Damage grows with your speed
 fryer,The Vat,8,,0.4,4.6,,,,
 frost_aura,The Walk-In,8,11,0.4,4.6,,,,Tier 5: added against chilled enemies and doubled against frozen ones
 rot_aura,The Stink,8,,0.4,4.6,,,,
