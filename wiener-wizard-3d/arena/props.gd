@@ -360,10 +360,18 @@ static func striker(art, post:Vector3, hue:Color, reach:float):
 	art.use(Tiles.PAINTED)
 
 # Stations. Footprints match what the player learned from the plain versions.
+const PRIZE_CHEST := Color("167a8a")
+const GOLD_CHEST := Color("b64819")
+const CHEST_TRIM := Color("ffc243")
+
 static func chest(art, body:Color, trim:Color):
+	chest_base(art,body,trim)
+	chest_lid(art,body,trim)
+
+# The lid stays where it sits when closed. ui/chest_show.gd swings it open.
+static func chest_lid(art, body:Color, trim:Color):
+	# Rounded, in staves.
 	art.use(Tiles.GRAIN)
-	art.box(U*0.55,Vector3(1.86,0.9,1.3),body)
-	# Rounded lid in staves.
 	for i in 6:
 		var a := PI*i/6
 		var b := PI*(i+1)/6
@@ -376,6 +384,19 @@ static func chest(art, body:Color, trim:Color):
 			var out := Vector3(0,0.035,0)
 			art.quad(p*1.045-Vector3(0.11-x,0,0)-out,p*1.045+Vector3(0.11+x,0,0)-out,q*1.045+Vector3(0.11+x,0,0)-out,q*1.045-Vector3(0.11-x,0,0)-out,trim)
 		art.use(Tiles.GRAIN)
+	art.use(Tiles.METAL)
+	art.box(Vector3(0,1.08,0),Vector3(1.96,0.08,1.42),INK)
+	_chest_clasp(art,trim,1)
+	art.use(Tiles.PAINTED)
+
+static func _chest_clasp(art, trim:Color, z:int):
+	art.box(Vector3(0,0.92,z*0.70),Vector3(0.44,0.50,0.12),trim)
+	art.oval(Vector3(0,0.98,z*0.77),Vector3(0.08,0.08,0.04),INK,6,3)
+	art.box(Vector3(0,0.86,z*0.775),Vector3(0.06,0.18,0.03),INK)
+
+static func chest_base(art, body:Color, trim:Color):
+	art.use(Tiles.GRAIN)
+	art.box(U*0.55,Vector3(1.86,0.9,1.3),body)
 	art.use(Tiles.GLOW) # Light leaks from under the lid.
 	art.box(U*1.02,Vector3(1.8,0.07,1.32),Color("ffe48a"))
 	art.use(Tiles.METAL)
@@ -385,11 +406,7 @@ static func chest(art, body:Color, trim:Color):
 			art.box(Vector3(x*0.88,0.12,z*0.6),Vector3(0.28,0.28,0.28),trim.darkened(0.2))
 			art.oval(Vector3(x*0.72,0.75,z*0.71),Vector3.ONE*0.06,CREAM,5,3)
 		art.hoop(Vector3(x*0.99,0.62,0),0.17,0.045,INK,8,4,Basis(U,PI/2))
-	art.box(Vector3(0,1.08,0),Vector3(1.96,0.08,1.42),INK)
-	for z in [-1,1]:
-		art.box(Vector3(0,0.92,z*0.70),Vector3(0.44,0.50,0.12),trim)
-		art.oval(Vector3(0,0.98,z*0.77),Vector3(0.08,0.08,0.04),INK,6,3)
-		art.box(Vector3(0,0.86,z*0.775),Vector3(0.06,0.18,0.03),INK)
+	_chest_clasp(art,trim,-1)
 	art.use(Tiles.PAINTED)
 
 static func shrine(art, hue := TEAL):

@@ -106,7 +106,11 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 	var caster = d.game.players.get(id)
 	var source:Vector3 = caster.wand_tip() if caster is Node3D else origin
 	if kind=="Sweep":
-		d._vfx("sweep",origin,style,reach,end,spell)
+		# Show every direction the loop below hits.
+		if top and spell==B.CLEAVE: d._vfx("spin",origin,style,reach,end,spell)
+		else:
+			d._vfx("sweep",origin,style,reach,end,spell)
+			if tier>=2: d._vfx("sweep",origin,style,reach,origin-dir*reach,spell)
 	else:
 		d._vfx("ray",source,style,1.0,end,spell)
 	if kind=="Beam":
@@ -125,7 +129,7 @@ func _line(d,id:int,spell:int,origin:Vector3,dir:Vector3,power:float):
 		var center:Vector3 = d._center(e)
 		if kind=="Sweep":
 			var facing := dir.dot(origin.direction_to(center))
-			# From tier 2 the swing covers both flanks. A top Cleave goes all the way round.
+			# From tier 2 a second swing covers the back. A top Cleave goes all the way round.
 			if tier>=2: facing = absf(facing)
 			if center.distance_to(origin)>reach or (facing<0.45 and not (top and spell==B.CLEAVE)): continue
 		elif center.distance_to(Geometry3D.get_closest_point_to_segment(center,origin,end))>0.7+R.SIZE[e.type]*0.6:

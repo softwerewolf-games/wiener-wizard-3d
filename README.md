@@ -69,7 +69,9 @@ Progress saves locally in `user://progress.cfg`. Co-op shares kills, environment
 
 ### Debug loadout
 
-In the editor, a debug build or an export tagged `internal`, start a **solo** run and choose **Pause → Debug loadout**. Changes apply immediately to the paused wizard. The first edit stops further badge progress, records and payouts for that run. Starting a new run restores normal play.
+Start a **solo** run, press **Esc** or **Start** on a controller, then choose **Debug loadout**. The menu is available in Windows releases (including Dropbox builds), the editor, debug builds and exports tagged `internal`.
+
+Changes apply immediately to the paused wizard. The first edit stops further badge progress, records and payouts for that run. Starting a new run restores normal play.
 
 - **Spells** sets any spell to tier 1–5, including locked spells. Use 0 to remove it. You can exceed six spells. Cycle through the pages beside **Loadout** on the pause screen to assign aim buttons.
 - **Master spells** adds or removes each fusion at fixed power without needing or consuming its ingredients.

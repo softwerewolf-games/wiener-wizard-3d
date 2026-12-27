@@ -40,7 +40,7 @@ func _run():
 	cam.fov = 48
 	cam.make_current()
 	for i in 5: await process_frame
-	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","trail","sausage","pond","elites"]:
+	for scene in ["water_shock","grease_fire","cold","kraut","cheese","depth","fusion","bosses","status","massacre","trail","sausage","pond","elites","summons"]:
 		if args.size()>1 and args[1]!=scene: continue
 		d.fields.clear()
 		d.enemies.clear()
@@ -294,6 +294,31 @@ func _sausage():
 	wizard.position = Vector3(5,0,2)
 	d.arsenal.cast(d,1,wizard,Book.NECROMANCY,wizard.position+Vector3.UP,Vector3.FORWARD,null,1.0,wizard.position)
 	await _play("sausage-raise",1.4,[8,20,34,80])
+
+# Beefcake and Blood Sausage from every side, standing and then walking, beside a brute and a grunt.
+func _summons():
+	var cam = root.get_camera_3d()
+	var home:Transform3D = cam.transform
+	var fov:float = cam.fov
+	for kind in 2:
+		d.fields.clear()
+		d.enemies.clear()
+		var gap:float = [3.0,2.0][kind]
+		cam.position = Vector3(5,2.4,13)
+		cam.look_at(Vector3(5,1.1,0))
+		cam.fov = [36.0,25.0][kind]
+		for i in 5:
+			var f = d._make_field(d.Arsenal.OBJECT+[Book.GRISTLE_TANK,Book.NECROMANCY][kind],Vector3(5+(i-2)*gap,0,0),1,0,4.0,60)
+			f.way = Vector3.BACK.rotated(Vector3.UP,[0.0,0.7,1.57,PI,-0.7][i])
+		d._spawn([R.BRUTE,R.GRUNT][kind],Vector3(5+gap*1.5,0,-2.5)).wait = 99.0
+		var name:String = "summons-"+["beefcake","sausage"][kind]
+		for frame in 36:
+			if frame>=20:
+				for f in d.fields.values(): f.pos += f.way*6*DT
+			d.parade.draw_frame(DT)
+			if frame in [2,16,26,30,34]: await _shot("%s-%02d" % [name,frame])
+	cam.transform = home
+	cam.fov = fov
 
 # Bodies fall in and around standing water.
 func _pond():

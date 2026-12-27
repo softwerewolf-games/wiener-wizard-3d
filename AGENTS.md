@@ -39,6 +39,7 @@ Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal.
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
 | Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |
 | HUD, menus, generated sounds | ui/ | ui/check.gd |
+| Chest opening | ui/chest_show.gd, chest_base and chest_lid in arena/props.gd | ui/check.gd, tests/chest_preview.gd |
 | Workloads and gates | tests/benchmark.gd, tools/ww.py, benchmarks/policy.json | python3 -m unittest discover -s tools |
 
 The host owns damage, upgrades, pickups and enemy state. Keep solo on the host path. Preserve the 60 Hz gameplay tick and 15 Hz replication cadence unless explicitly redesigning them. Exercise both ends when changing packet layout. Keep benchmark drivers under tests/ and use production code for timed work. Keep Godot UID sidecars with scripts. Generated builds, .godot, .tools and raw artifacts stay out of Git.
