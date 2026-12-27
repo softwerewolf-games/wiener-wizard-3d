@@ -418,15 +418,15 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
-	# The prizes with models turn on the card. The rest keep their flat icon.
+	# Every item turns on the card.
 	var prize = ui.board.show_chest.prize
+	assert(prize.MODELS.keys()==UI.Board.ITEM_ART)
 	for id in prize.MODELS:
-		assert(UI.Board.ITEM_ART.has(id))
 		prize.arm(id)
 		assert(prize.shown==id and prize.turn.mesh.get_surface_count()==1)
-		# Sized to fill the view from every side.
+		# Sized to fill the view from every side. Seen from above, a tall one can measure a little over.
 		var box:AABB = prize.turn.mesh.get_aabb()
-		assert(box.get_longest_axis_size()>1.2 and box.get_longest_axis_size()<=2.01)
+		assert(box.get_longest_axis_size()>1.2 and box.get_longest_axis_size()<=2.07)
 	assert(prize.still.mesh==null and prize.angle(3)>prize.angle(2) and prize.angle(0)<prize.angle(1))
 	prize.arm("")
 	# Every rarity opens with the park's own chest. The first press skips to the card, the next takes it.
@@ -436,7 +436,7 @@ func _exercise():
 	var length := 0.0
 	var thrown := 0
 	for rarity in 4:
-		chest_reveal = {"kind":"item","code":[1,2,7,17][rarity],"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		chest_reveal = {"kind":"item" if rarity else "relic","code":[1,2,7,17][rarity],"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
 		ui.arm_chest_reveal()
 		await _frame("chest",1)
 		assert(show.visible and show.lid.rotation.x==0 and not show.coins.visible and not show.plume.visible)

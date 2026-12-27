@@ -1,11 +1,21 @@
 extends SubViewport
 
 # Turns one item in front of an open chest. The models come from tools/build_items.py.
-# An item without a model keeps its flat icon.
 const MODELS = {
-	"deep_reservoir": preload("prizes/deep_reservoir.glb"), "overload": preload("prizes/overload.glb"),
-	"vitality": preload("prizes/vitality.glb"), "leech_fang": preload("prizes/leech_fang.glb"),
-	"swift_boots": preload("prizes/swift_boots.glb"),
+	"kindling": preload("prizes/kindling.glb"), "ember_residue": preload("prizes/ember_residue.glb"),
+	"deep_reservoir": preload("prizes/deep_reservoir.glb"), "conductor": preload("prizes/conductor.glb"),
+	"solvent": preload("prizes/solvent.glb"), "coolant": preload("prizes/coolant.glb"),
+	"swift_boots": preload("prizes/swift_boots.glb"), "vitality": preload("prizes/vitality.glb"),
+	"focus": preload("prizes/focus.glb"), "blasting": preload("prizes/blasting.glb"),
+	"scavenger": preload("prizes/scavenger.glb"), "reclaimer": preload("prizes/reclaimer.glb"),
+	"whetstone": preload("prizes/whetstone.glb"), "keen_eye": preload("prizes/keen_eye.glb"),
+	"iron_skin": preload("prizes/iron_skin.glb"), "lucky_charm": preload("prizes/lucky_charm.glb"),
+	"troll_salve": preload("prizes/troll_salve.glb"), "leech_fang": preload("prizes/leech_fang.glb"),
+	"grounding_rod": preload("prizes/grounding_rod.glb"), "overload": preload("prizes/overload.glb"),
+	"permafrost": preload("prizes/permafrost.glb"), "shatterpoint": preload("prizes/shatterpoint.glb"),
+	"virulence": preload("prizes/virulence.glb"), "oil_sense": preload("prizes/oil_sense.glb"),
+	"storm_sense": preload("prizes/storm_sense.glb"), "volley": preload("prizes/volley.glb"),
+	"overtime": preload("prizes/overtime.glb"),
 }
 const START := -0.45 # Three quarters on, like the icons.
 const SPEED := 1.15 # Radians a second once it settles.

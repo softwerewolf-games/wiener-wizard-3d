@@ -987,8 +987,7 @@ func _reward(at:Vector2,extent:float):
 	var item := _chest_item()
 	if item.is_empty():
 		for ring in [[0.43,PLUM],[0.37,MUSTARD],[0.20,CREAM]]: _spark(at,extent*ring[0],ring[1])
-	elif show_chest.prize.shown==item: picture(show_chest.prize.get_texture(),at.x,at.y,extent*1.15)
-	else: picture(art("items/"+item),at.x,at.y,extent)
+	else: picture(show_chest.prize.get_texture(),at.x,at.y,extent*1.15)
 
 # The chest itself and its effects are in chest_show.gd, behind all this.
 func _chest_reveal():
