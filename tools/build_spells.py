@@ -80,6 +80,12 @@ def drop(m, at, size, color, turn=(0, 0, 0), line=INK * .8):
     m.lathe([(0, -size), (size * .75, -size * .72), (size, -size * .1), (size * .55, size * .7), (0, size * 1.7)], color, 7, line, turned(*turn, at=at))
 
 
+def fling(m, source, color, *drops, line=INK * .8):
+    """Drops of (x, y, z, size) flying away from a point, fat end first with the tail behind."""
+    for x, y, z, size in drops:
+        m.lathe([(0, -size * 1.1), (size * .75, -size * .75), (size, -size * .1), (size * .55, size * .8), (0, size * 1.9)], color, 7, line, aim((x, y, z), (*source, z)))
+
+
 def puddle(m, at, wide, deep, paint, seed=0, thick=.07):
     edge = [(1 + .16 * sin(3 * a + seed) + .10 * sin(5 * a + 2 * seed), a) for a in (2 * pi * i / 22 for i in range(22))]
     m.plate([(cos(a) * k * wide, sin(a) * k * deep) for k, a in edge], thick, paint, lambda p: (at[0] + p[0], at[1] + p[2], at[2] - p[1]))
@@ -145,12 +151,12 @@ def salt(m, places, size=.05):
     for i, at in enumerate(places): m.box(at, (size, size * .85, size), "#f6f1e4", (20 * i, 37 * i, 25 * i), INK * .6)
 
 
-def cast(m, model, place=None, yaw=0):
+def cast(m, model, place=None, turn=(0, 0, 0)):
     """Bring in a model from the game as it is. Its paint is in the vertices and its ink is already on."""
     mesh = model.mesh
-    if not place:  # The familiars are laid out in the pixels of a drawing, so centre them.
+    if not place:  # Many are laid out in the pixels of a drawing, so centre them.
         middle = [-(min(c) + max(c)) / 2 for c in zip(*mesh.pos)]
-        place = paired(turned(0, yaw, 0), turned(at=middle))
+        place = paired(turned(*turn), turned(at=middle))
     mesh.pos = [place(p) for p in mesh.pos]
     mesh.uv = [m.atlas.swatch("#ffffff")] * len(mesh.pos)
     m.layers[m.layer].merge_plain(mesh)
@@ -194,7 +200,7 @@ def oil_flask():
     r = skin(sheet, oil, (32, 32), marks=2)
     m.tube([(.22, .30, 0, .09), (.40, .32, 0, .10), (.50, .16, 0, .09), (.52, -.20, 0, .08), (.52, -.50, 0, .12)], r, 7, 2)
     puddle(m, (.46, -.60, 0), .42, .30, r, 1)
-    for x, y, z, s, roll in ((.76, -.12, .05, .06, -25), (.24, -.22, .1, .055, 20), (.82, -.34, -.05, .045, -40)): drop(m, (x, y, z), s, oil, (0, 0, roll))
+    fling(m, (.50, -.60), oil, (.76, -.12, .05, .06), (.24, -.22, .1, .055), (.82, -.34, -.05, .045))
     return m
 
 
@@ -217,7 +223,7 @@ def brine_bolt():
     link(m, [(.02, .44, .10, .085), (.22, .42, .12, .10), (.44, .30, .14, .085)], "#cf4f34", (40, 32), 7, False)
     link(m, [(.24, .18, .24, .085), (.44, .06, .28, .10), (.58, -.14, .28, .085)], "#cf4f34", (40, 32), 7, False)
     puddle(m, (.46, -.62, 0), .52, .38, r, 2.2)
-    for x, y, z, s, roll in ((.90, -.02, 0, .07, -30), (.12, -.30, .2, .05, 30), (.98, -.34, .1, .05, -40)): drop(m, (x, y, z), s, "#46aee8", (0, 0, roll))
+    fling(m, (.46, -.55), "#46aee8", (.9, -.02, 0, .07), (.12, -.3, .2, .05), (.98, -.34, .1, .05))
     return m
 
 
@@ -362,15 +368,9 @@ def sticky_thrust():
 
 @spell
 def stone_shot():
-    """Pretzel Bite."""
-    m, sheet = kit()
-    lean = turned(18, 0, 24)
-    crust = sheet.region(96, 56, CRUST).blotches(3, 14, "#c8742a", 6).creases(4, 6, 9, 2)
-    shade(crust, 0, 96, .3, y0=40), light(crust, 40, 46, .4, y0=18, y1=40)
-    boxy = lambda p: (abs(p[0]) ** 7 + abs(p[1]) ** 7 + abs(p[2]) ** 7) ** (-1 / 7)
-    for s in (-1, 1): m.ball(lean((.36 * s, 0, 0)), (.27, .30, .42), crust, 16, 10, turn=(18, 0, 24), lump=boxy)
-    m.ball(lean((0, .0, 0)), (.16, .255, .37), skin(sheet, "#f0d49a", (48, 40), marks=6), 16, 10, turn=(18, 0, 24), lump=boxy)
-    salt(m, [lean(p) for p in ((-.48, .30, .16), (-.24, .30, -.16), (-.30, .30, .30), (.28, .30, .10), (.48, .30, -.16), (.44, .30, .26), (-.44, .06, .42), (.34, .10, .42), (.50, -.12, .42), (.63, .08, .06))], .085)
+    """Pretzel Bite, as it is thrown."""
+    m, _ = kit()
+    cast(m, build_props.bite(), turn=(8, 8, 18))
     return m
 
 
@@ -471,7 +471,7 @@ def tide_bounce():
         a = 2 * pi * i / 11 + .2
         c, s, tall = cos(a), sin(a), .14 + .11 * (i * 2 % 3)
         m.tube([(c * .34, -.58, s * .34, .15), (c * .46, -.56 + tall * .5, s * .46, .11), (c * .62, -.54 + tall, s * .62, .055), (c * .76, -.52 + tall, s * .76, .02)], water, 6, 2)
-    for x, y, z, s, roll in ((-.52, .52, 0, .07, 35), (.50, .56, 0, .075, -35), (.66, .22, .1, .06, -60), (-.66, .18, .1, .055, 60)): drop(m, (x, y, z), s, "#46aee8", (0, 0, roll))
+    fling(m, (0, .05), "#46aee8", (-.52, .52, 0, .07), (.5, .56, 0, .075), (.66, .22, .1, .06), (-.66, .18, .1, .055))
     return m
 
 
@@ -626,94 +626,98 @@ def frost_on_hit():
 
 # --- Traps ------------------------------------------------------------------
 
-def trap(m, sheet, color, tooth):
-    tip = turned(16, 0, 0, at=(0, -.12, 0))
-    r = sheet.region(24, 128, color).blotches(3, 14, lighter(color, .16), 4).creases(5, 14, 8, 2)
-    shade(r, 0, 8, .3)
-    round_ = lambda a, k=1: (cos(a) * .64 * k, sin(a) * .54 * k)
-    ring = []
-    for i in range(20):
-        x, z = round_(pi / 2 + 2 * pi * i / 20)
-        ring.append((x, 0, z, .115))
-    m.tube(ring, r, 6, closed=True, move=tip, squash=.42)
-    for i in range(18):
-        a = 2 * pi * (i + .5) / 18
-        (x, z), (u, v) = round_(a), round_(a, .93)
-        m.lathe([(.105, 0), (0, .30)], tooth, 4, INK * .8, paired(tip, aim((x, .06, z), (u, .38, v))))
-    pan = metal(sheet, 48, 24, lighter(color, .12), 2)
-    m.lathe([(.20, -.02), (.24, .02), (.24, .07), (.19, .10)], pan, 8, move=tip)
-    m.tube([(*tip((.12, .0, .10)), .04), (*tip((.34, -.02, .36)), .04)], darker(color, .2), 5)
-    spring = paired(tip, aim((.16, -.02, .60), (.60, .02, .36)))
-    m.lathe([(.10, 0), (.10, .46)], pan, 8, move=spring)
-    for y in (0, .40): m.lathe([(.13, y), (.14, y + .02), (.14, y + .08), (.13, y + .10)], darker(color, .18), 8, move=spring)
-    return tip
+JAW = .62  # From the middle to a hinge.
+
+
+def jaw(back, k, reach=1):
+    """A spot on a jaw, from the left hinge at k = 0 to the right one at 1. The back jaw is up, the front one is down."""
+    a, lean = pi * k, 34 if back else 78
+    x, v = -cos(a) * JAW * reach, sin(a) * JAW * reach
+    c, s = cos(lean * pi / 180), sin(lean * pi / 180)
+    return x, -.26 + v * c, v * s * (-1 if back else 1)
+
+
+def bear_trap(m, sheet, color, tooth):
+    """Two jaws on hinges, saw teeth biting towards each other, a leaf spring at each end and a pan to step on."""
+    r = sheet.region(40, 96, color).blotches(3, 12, lighter(color, .18), 4).creases(5, 9, 8, 2)
+    shade(r, 0, 12, .3), light(r, 24, 29, .5)
+    edge = sheet.region(24, 24, tooth)
+    shade(edge, 0, 9, .25)
+    for back in (True, False):
+        m.tube([(*jaw(back, i / 14), .072) for i in range(15)], r, 6)
+        for i in range(8):
+            k = .10 + .80 * i / 7
+            at = jaw(back, k)
+            along = unit(sub(jaw(back, k + .02), jaw(back, k - .02)))
+            # Halfway between pointing into the ring and pointing at the other jaw.
+            inward = unit(sub((0, -.26, 0), at))
+            up = cross(along, inward) if cross(along, inward)[2] * (1 if back else -1) > 0 or not back and cross(along, inward)[1] > 0 else mul(cross(along, inward), -1)
+            way = unit(add(mul(inward, .85 if back else .30), mul(up, .45 if back else .95)))
+            flat = cross(along, way)
+            place = lambda p, at=at, along=along, way=way, flat=flat: add(at, add(add(mul(along, p[0]), mul(way, p[1])), mul(flat, p[2] - .03)))
+            m.plate([(-.105, .02), (.105, .02), (0, .27)], .06, edge, place, INK * .85)
+    dark = darker(color, .25)
+    m.box((0, -.33, 0), (JAW * 2 + .10, .06, .16), dark), m.box((0, -.34, .10), (.16, .05, 1.0), dark)
+    pan = metal(sheet, 48, 24, lighter(color, .14), 2)
+    m.lathe([(.05, -.32), (.05, -.20), (.19, -.18), (.20, -.15), (.17, -.13)], pan, 9, move=turned(at=(0, 0, .16)))
+    for s in (-1, 1):
+        m.box((s * JAW, -.26, 0), (.13, .20, .24), dark)
+        # The spring is a strip of steel folded back on itself.
+        m.tube([(s * .60, -.14, 0, .05), (s * .74, -.10, 0, .055), (s * .88, -.16, 0, .055), (s * .92, -.24, 0, .055), (s * .88, -.32, 0, .055), (s * .74, -.36, 0, .055), (s * .60, -.34, 0, .05)], pan, 6, 2, squash=1.7)
+
+
+def shown(m):
+    """Tip a trap up to show what is in its mouth."""
+    mesh, tip = m.layers["body"], turned(30, 12, 0)
+    mesh.pos = [tip(p) for p in mesh.pos]
+    return m
 
 
 @spell
 def kinetic_trap():
     """Snap Trap."""
     m, sheet = kit()
-    trap(m, sheet, "#8d93a5", "#c9ceda")
-    return m
+    bear_trap(m, sheet, "#8d93a5", "#dfe3ec")
+    return shown(m)
 
 
 @spell
 def flame_trap():
     """Chili Trap."""
     m, sheet = kit()
-    tip = trap(m, sheet, "#c42a20", "#e2503a")
+    bear_trap(m, sheet, "#b8281e", "#f0603c")
     r = fire(sheet)
-    for i in range(11):
-        a = pi * (.92 + 1.16 * i / 10)
-        tongue(m, r, tip((cos(a) * .72, -.04, sin(a) * .60)), .44 + .22 * (i * 2 % 3), .13, (.09 * (-1) ** i, 0))
-    return m
+    for i, (k, tall, wide) in enumerate(((.06, .40, .11), (.20, .52, .13), (.35, .66, .15), (.50, .80, .17), (.65, .64, .15), (.80, .54, .13), (.94, .42, .11))):
+        x, y, z = jaw(True, k, 1.04); tongue(m, r, (x, y - .12, z - .10), tall, wide, (.09 * (-1) ** i, 0))
+    return shown(m)
 
 
 @spell
 def sticky_trap():
     """Sticky Trap."""
     m, sheet = kit()
-    tip = trap(m, sheet, "#8d93a5", "#f191bc")
-    goo = skin(sheet, PINK, (24, 128), spots=16, marks=10)
-    ring = []
-    for i in range(24):
-        a = pi / 2 + 2 * pi * (i + 6) / 24
-        if .5 < (a % (2 * pi)) < 1.25: continue  # The spring stays bare.
-        ring.append((cos(a) * .64, .06 + .03 * (i % 2), sin(a) * .54, .125 + .025 * (i % 2)))
-    m.tube(ring, goo, 7, move=tip)
-    for a, low in ((1.95, -.40), (2.6, -.24), (.25, -.30), (-.5, -.20), (4, -.2)):
-        x, y, z = tip((cos(a) * .72, 0, sin(a) * .62)); drip(m, [(x * .95, y + .06, z * .95, .08), (x, y - .06, z, .075), (x, low - .04, z, .06)], goo)
-    return m
+    bear_trap(m, sheet, "#8d93a5", "#dfe3ec")
+    goo = skin(sheet, PINK, (32, 64), spots=12, marks=5)
+    # Gum over the top of each jaw, and strings of it between them.
+    for back, a, b in ((True, .22, .80), (False, .10, .44), (False, .66, .88)):
+        rows = [(*jaw(back, a + (b - a) * i / 9, 1.02), .13 + .025 * (i % 2)) for i in range(10)]
+        rows[0], rows[-1] = (*rows[0][:3], .07), (*rows[-1][:3], .07)
+        m.tube(rows, goo, 7)
+    for a, b in ((.34, .22), (.56, .36), (.72, .74)):
+        p, q = jaw(True, a), jaw(False, b)
+        m.tube([(*p, .09), (*add(mul(add(p, q), .5), (0, -.06, 0)), .035), (*q, .09)], goo, 6, 3)
+    for back, k, low in ((True, .30, .22), (True, .62, .26), (False, .16, .16), (False, .38, .18), (False, .78, .18)):
+        x, y, z = jaw(back, k, 1.10); drip(m, [(x, y + .04, z, .07), (x, y - low * .5, z + .02, .055), (x, y - low, z + .02, .06)], goo)
+    return shown(m)
 
 
 # --- Things that stand there --------------------------------------------------
 
 @spell
 def sentry():
-    """Condiment Cart."""
-    m, sheet = kit()
-    steel = metal(sheet, 144, 32, "#b4bac8", 6)
-    block(m, (.86, .36, .52), steel, (48, 48, 48), move=turned(at=(.04, -.24, 0)))
-    block(m, (1.0, .08, .64), steel, (48, 48, 48), move=turned(at=(.04, -.03, 0)))
-    for x in (-.34, .42):
-        for z in (-.24, .24): m.tube([(x, 0, z, .028), (x, .46, z, .028)], "#9aa0b2", 5, line=INK * .8)
-    roof = sheet.region(144, 32, "#f4b52e")
-    for x in range(0, 144, 24): roof.fill("#c8281e", x, 0, x + 12, 32)
-    for x in range(0, 145, 12): roof.line([(x, 0), (x, 32)], 1.6, BLACK, smooth=1)
-    block(m, (1.10, .24, .76), roof, (48, 48, 48), .62, turned(at=(.04, .58, 0)))
-    for i in range(4):
-        x, color = -.375 + i * .277, "#f4b52e" if i % 2 else "#c8281e"
-        for z in (-.38, .38): m.ball((x, .455, z), (.135, .085, .035), color, 7, 5, INK * .8)
-    for i in range(3):
-        for x in (-.51, .59): m.ball((x, .455, -.25 + .25 * i), (.035, .085, .12), "#f4b52e" if i % 2 else "#c8281e", 7, 5, INK * .8)
-    for x, color in ((-.12, "#c8261e"), (.20, "#f0b41e")): squirt(m, sheet, color, scaled(.50, (x, .19, .04)))
-    for z in (-.33, .33):
-        m.lathe([(.10, -.045), (.22, -.045), (.24, -.02), (.24, .02), (.22, .045), (.10, .045)], IRON, 12, move=turned(90, 0, 0, at=(-.18, -.52, z)))
-        m.lathe([(.13, -.06), (.13, .06)], "#c4cad6", 9, INK * .8, turned(90, 0, 0, at=(-.18, -.52, z)))
-        m.lathe([(.04, -.08), (.04, .08)], IRON, 6, line=0, move=turned(90, 0, 0, at=(-.18, -.52, z)))
-        m.lathe([(.09, -.035), (.09, .035)], IRON, 9, INK * .8, turned(90, 0, 0, at=(.34, -.66, z * .7)))
-        m.tube([(.34, -.40, z * .7, .03), (.34, -.62, z * .7, .03)], STEEL, 5, line=INK * .8)
-    m.tube([(-.42, -.06, -.2, .035), (-.62, .02, -.2, .035), (-.70, .02, -.1, .04), (-.70, .02, .1, .04), (-.62, .02, .2, .035), (-.42, -.06, .2, .035)], "#8d93a5", 6)
+    """Condiment Cart, as it stands in the park."""
+    m, _ = kit()
+    cast(m, build_props.cart())
     return m
 
 
@@ -857,32 +861,15 @@ def sticky_control():
     shade(r, 0, 100, .25, y0=100)
     slab(m, spline(edge, 2, True), .13, r, 100 / 116, .05)
     m.ball((.0, .0, .06), (.30, .27, .16), r, 10, 6, line=0)
-    for x, y, s, roll in ((.10, .74, .07, -10), (-.74, -.02, .06, 90), (.72, -.16, .06, -90), (-.18, -.76, .07, 170)): drop(m, (x, y, 0), s, PINK, (0, 0, roll))
+    fling(m, (0, 0), PINK, (.1, .74, 0, .07), (-.74, -.02, 0, .06), (.72, -.16, 0, .06), (-.18, -.76, 0, .07))
     return m
 
 
 @spell
 def tornado():
-    """Meat Grinder."""
-    m, sheet = kit()
-    steel = metal(sheet, 96, 40, "#a9afc0", 6)
-    m.lathe([(.13, .0), (.15, .18), (.32, .40), (.35, .42), (.35, .48), (.30, .49)], steel, 11, move=turned(at=(-.12, .10, 0)))
-    mince = skin(sheet, "#cf3e38", (40, 32), marks=5)
-    for x, y, z in ((-.30, .62, .10), (-.12, .64, .18), (.06, .62, .10), (-.22, .62, -.12), (.0, .63, -.14), (-.12, .76, .02), (-.26, .72, .0), (.03, .73, .02)): m.ball((x, y, z), (.12, .10, .12), mince, 7, 5, INK * .9)
-    face = turned(0, -20, 0)
-    m.lathe([(.16, -.44), (.20, -.38), (.20, .24), (.29, .28), (.29, .42), (.24, .44)], steel, 11, move=paired(face, turned(0, 0, -90, at=(-.06, .06, 0))))
-    for i in range(7):
-        a = 2 * pi * i / 6
-        k = .15 if i < 6 else 0
-        m.lathe([(.042, .43), (.042, .455)], BLACK, 6, line=0, move=paired(face, turned(0, 0, -90, at=(-.06, .06 + cos(a) * k, sin(a) * k))))
-    for i in range(6):
-        z, y = -.15 + .06 * i, .04 + .10 * (i % 2)
-        m.tube([(*face((.36, y, z)), .045), (*face((.50, y - .04, z)), .05), (*face((.56 + .02 * (i % 3), -.22, z)), .045), (*face((.54, -.52, z * 1.2)), .05)], mince, 5, 2, INK * .8)
-    for i in range(3): m.tube([(*face((.52 + cos(a) * (.24 - .06 * i), -.66 + .08 * i, sin(a) * (.22 - .05 * i))), .065) for a in (2 * pi * n / 9 for n in range(9))], mince, 5, closed=True)
-    m.lathe([(.26, -.72), (.24, -.64), (.10, -.56), (.09, -.10)], steel, 8, move=turned(at=(-.12, 0, 0)))
-    m.tube([(*face((-.46, .06, 0)), .05), (*face((-.60, .06, 0)), .05), (*face((-.60, -.10, .05)), .045), (*face((-.60, -.34, .10)), .05)], "#8d93a5", 6)
-    grip = turned(0, 0, 90, at=face((-.60, -.34, .10)))
-    m.lathe([(.05, -.02), (.08, .02), (.075, .24), (.05, .28)], skin(sheet, "#b82a22", (32, 24), marks=2), 8, move=grip)
+    """Meat Grinder, as it drifts about."""
+    m, _ = kit()
+    cast(m, build_props.grinder())
     return m
 
 
@@ -896,7 +883,7 @@ def squeeze_bottle():
     r = skin(sheet, "#cc281e", (32, 32), marks=2)
     m.tube([(.06, -.20, 0, .05), (.18, -.34, .02, .06), (.24, -.48, .05, .06), (.16, -.58, .10, .08)], r, 6, 2)
     m.tube([(.12, -.62, .06, .11), (-.16, -.63, .20, .13), (-.40, -.63, .10, .12), (-.24, -.63, -.10, .12), (.16, -.63, -.14, .13), (.52, -.63, -.02, .13), (.70, -.63, .10, .07)], r, 7, 3, squash=.6)
-    for x, y, z, s, roll in ((.56, -.28, 0, .07, -40), (.74, -.42, .05, .05, -60), (.46, -.10, 0, .045, -20)): drop(m, (x, y, z), s, "#cc281e", (0, 0, roll))
+    fling(m, (.20, -.62), "#cc281e", (.56, -.28, 0, .07), (.74, -.42, .05, .05), (.46, -.1, 0, .045))
     return m
 
 
@@ -938,7 +925,7 @@ def busted_keg():
     m.plate([(sin(pi * i / 6) * (.23 if i % 2 else .14), cos(pi * i / 6) * (.23 if i % 2 else .14)) for i in range(12)], .04, BLACK, lambda p: (p[0] + .02, p[1] + .06, p[2] + .46), INK * .5)
     for x, wide in ((-.07, .09), (.05, .11), (.15, .08)): m.tube([(x, .06, .42, wide * .8), (x * 1.2, .04, .60, wide), (x * 1.5, -.22, .70, wide), (x * 1.7, -.58, .72, wide * 1.3)], water, 6, 2)
     puddle(m, (.06, -.62, .46), .66, .40, water, .4, .08)
-    for x, y, s, roll in ((-.30, -.24, .06, 30), (.40, -.20, .06, -30)): drop(m, (x, y, .74), s, "#46aee8", (0, 0, roll))
+    fling(m, (.06, -.60), "#46aee8", (-.3, -.24, .74, .06), (.4, -.2, .74, .06))
     return m
 
 
@@ -958,7 +945,7 @@ def backsplash():
         p, q = lean((.30, .05, z)), lean((.56, .10, z * 1.1 + .06))
         m.tube([(*p, wide * .8), (*q, wide), (q[0] + dx * .6 + .06, q[1] - .20, q[2] + .10, wide * .85), (q[0] + dx + .06, low, q[2] + .10, wide)], grease, 7, 2)
     puddle(m, (.42, -.66, .44), .46, .34, grease, 2.6, .08)
-    for x, y, z, s, roll in ((.80, .10, .2, .075, -40), (.66, .34, .1, .06, -20), (.92, -.20, .2, .06, -60), (.44, .46, .1, .045, -5)): drop(m, (x, y, z), s, "#f8bc34", (0, 0, roll))
+    fling(m, (.40, -.05), "#f8bc34", (.8, .1, .2, .075), (.66, .34, .1, .06), (.92, -.2, .2, .06), (.44, .46, .1, .045))
     return m
 
 
@@ -1074,7 +1061,7 @@ def gristle_aura():
     r.fill("#8e1c1a", 0, 104, 100, 119).blotches(3, 8, "#aa2c26", 4, box=(4, 107, 96, 117)).creases(5, 6, 7, 2, box=(4, 107, 96, 117)).fill("#f3cfae", 0, 100, 100, 104).fill("#f3cfae", 0, 119, 100, 124)
     lean = turned(-38, 0, 0)
     slab(m, edge, .20, r, 100 / 124, .05, move=lean)
-    for x, y, z, s, roll in ((.30, .46, .1, .085, -14), (.56, .38, .1, .075, -34), (.72, .16, .15, .06, -55), (.10, .62, 0, .06, 0), (-.66, .42, .1, .065, 35)): drop(m, (x, y, z), s, "#58b8ec", (0, 0, roll))
+    fling(m, (.0, -.05), "#58b8ec", (.3, .46, .1, .085), (.56, .38, .1, .075), (.72, .16, .15, .06), (.1, .62, 0, .06), (-.66, .42, .1, .065))
     for x, y, long in ((-.36, .02, .16), (.30, -.10, .20), (.02, -.24, .14)):
         x0, y0, z0 = lean((x, y, .21)); drip(m, [(x0, y0 + .02, z0, .035), (x0, y0 - long * .5, z0 + .05, .03), (x0, y0 - long, z0 + .09, .045)], "#58b8ec", line=INK * .7)
     return m
@@ -1118,13 +1105,12 @@ def necromancy():
 
 
 # --- Familiars --------------------------------------------------------------
-# These, Beefcake and the Blood Sausage are the models that walk about in the game.
 
 @spell
 def storm_ranged():
     """Shock Familiar."""
     m, _ = kit()
-    cast(m, build_familiars.shock(), yaw=14)
+    cast(m, build_familiars.shock(), turn=(0, 14, 0))
     return m
 
 
@@ -1132,7 +1118,7 @@ def storm_ranged():
 def flame_ranged():
     """Fire Familiar."""
     m, _ = kit()
-    cast(m, build_familiars.fire(), yaw=14)
+    cast(m, build_familiars.fire(), turn=(0, 14, 0))
     return m
 
 
@@ -1140,7 +1126,7 @@ def flame_ranged():
 def frost_ranged():
     """Chill Familiar."""
     m, _ = kit()
-    cast(m, build_familiars.chill(), yaw=14)
+    cast(m, build_familiars.chill(), turn=(0, 14, 0))
     return m
 
 
@@ -1148,7 +1134,7 @@ def frost_ranged():
 def rot_ranged():
     """Rot Familiar."""
     m, _ = kit()
-    cast(m, build_familiars.rot(), yaw=22)
+    cast(m, build_familiars.rot(), turn=(0, 22, 0))
     return m
 
 
@@ -1170,7 +1156,7 @@ def gristle_on_hit():
             m.tube([(*at(1.06), .05), (*add(at(1.1), mul(side, .09)), .06), (*add(at(1.1), mul(side, .18)), .025)], "#7c1418", 5, line=INK * .8)
     for x, z, wide in ((-.02, .10, .09), (.08, .02, .07)): m.tube([(-.08, .02, z, wide), (.04, -.02, z, wide), (x + .12, -.28, z, wide * .8), (x + .12, -.58, z, wide * 1.4)], blood, 6, 2)
     puddle(m, (.10, -.62, .05), .52, .36, blood, 3, .08)
-    for x, y, s, roll in ((-.10, .52, .095, 12), (.10, .66, .075, -8), (-.34, .36, .08, 40), (.0, .34, .05, 0), (.44, -.04, .08, -120), (.60, -.22, .06, -130), (-.62, .14, .055, 70)): drop(m, (x, y, .08), s, BLOOD, (0, 0, roll))
+    fling(m, (.02, .10), BLOOD, (-.1, .52, .08, .095), (.1, .66, .08, .075), (-.34, .36, .08, .08), (0, .34, .08, .05), (.44, -.04, .08, .08), (.6, -.22, .08, .06), (-.62, .14, .08, .055))
     return m
 
 
