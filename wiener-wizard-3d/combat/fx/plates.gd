@@ -84,9 +84,18 @@ const STANDS = {
 	B.SENTRY: ["cart",1.8,1.15], B.FLAME_DEPLOYABLE: ["pot",1.7,0.86], B.FROST_DEPLOYABLE: ["cooler",1.7,0.58],
 }
 const SWORDS = {B.CLEAVE:"cleaver", B.FLAME_SWEEP:"cleaver_hot", B.FROST_SWEEP:"cleaver_ice", B.GRISTLE_SWEEP:"cleaver_blood"}
+# One swing. The blade, its wake and everything it sheds share these numbers.
+const SWING := 0.2 # seconds from flank to flank
+const SWING_ARC := 1.1 # either side of forward, the cone arsenal.gd damages
+const SPIN_TIME := 0.32 # a top Cleave takes longer to go all the way round
+const WAKE := 0.17 # seconds of the swing that hang behind the blade
+const BLADE := 0.46 # cleaver length as a share of the reach
+const HEEL := 1-BLADE*0.58 # where the steel meets the handle, as a share of the tip's reach
+const RISE := 0.35 # the tip is held above the hand, so the flat faces the camera
 
 var brush
 var props
+var slashes
 
 # Point a prop's +X along an axis.
 func _along(axis:Vector3, roll:=0.0) -> Basis:
@@ -578,8 +587,8 @@ func line(b, t:float) -> bool:
 	var fade := 1.0-t*t
 	var axis := delta.normalized()
 	var view:Basis = brush.view
-	if b.kind=="sweep":
-		_swing(b,t,axis)
+	if b.kind in ["sweep","spin"]:
+		_swing(b,axis)
 		return false
 	if b.kind=="pour":
 		_pour(b,t)
@@ -650,28 +659,49 @@ func line(b, t:float) -> bool:
 			return true
 	return false
 
-func _swing(b, t:float, axis:Vector3) -> void:
-	var fade := 1.0-t*t
-	var u := 1-pow(1-minf(1,t*2.4),2)
+# Where the blade points this long after the cast. Right to left, slowing at the end.
+static func swing_angle(age:float, arc:=SWING_ARC, span:=SWING) -> float:
+	return arc*(1-2*pow(1-clampf(age/span,0,1),2))
+
+# When the blade passes an angle. The inverse of the above.
+static func swing_time(angle:float, arc:=SWING_ARC, span:=SWING) -> float:
+	return span*(1-sqrt((1-angle/arc)*0.5))
+
+func _swing(b, axis:Vector3) -> void:
+	var age:float = b.age
 	var forward := Vector3(axis.x,0,axis.z).normalized()
 	if forward==Vector3.ZERO: forward = Vector3.FORWARD
-	var angle := lerpf(-1.25,1.25,u)
+	var spin:bool = b.kind=="spin"
+	# Left to left by way of the back, so it slows down in view and not at the camera.
+	if spin: forward = forward.rotated(Vector3.UP,-PI/2)
+	var arc := PI if spin else SWING_ARC
+	var span := SPIN_TIME if spin else SWING
+	var angle := swing_angle(age,arc,span)
 	var radial := forward.rotated(Vector3.UP,angle)
 	var ahead := Vector3.UP.cross(radial)
-	var size:float = 0.36*b.radius*(1-pow(minf(1,t/0.6),6))
-	var centre:Vector3 = b.pos+Vector3.UP*0.1
-	# The cutting edge is the prop's underside. Lead with it, tipped to the eye.
-	var pose := Basis(radial,-ahead,radial.cross(-ahead))*Basis(Vector3.RIGHT,0.95)
-	if t<0.6: _prop(SWORDS.get(b.spell,"cleaver"),centre+radial*(0.9+size*0.62),pose,size)
-	var facing := Basis(forward.cross(Vector3.UP),Vector3.UP,-forward)
-	var swing := facing*Basis(Vector3.UP,angle*0.55)*Brush.FLAT
-	brush._floor(Brush.SWIPE,b.hue,centre,2.1*b.radius,0,0.85*fade,swing,1.1,t*t)
+	var out := radial*cos(RISE)+Vector3.UP*sin(RISE)
+	var centre:Vector3 = b.pos+Vector3.DOWN*0.3
+	var rest := clampf((age-span)/0.12,0,1)
+	# The back half passes close to the player's own camera. Keep it from filling the view.
+	var room := clampf(brush.eye.distance_to(centre+out*b.radius*0.75)/6.0,0.5,1.0)
+	var blade := BLADE*room
+	var size:float = blade*b.radius*(1-rest*rest)
+	# The cutting edge is the prop's underside. It leads and the spine follows.
+	if rest<1: _prop(SWORDS.get(b.spell,"cleaver"),centre+out*b.radius*(1-blade*0.5),Basis(out,-ahead,out.cross(-ahead)),size)
+	var tail := swing_angle(age-WAKE,arc,span)
+	if angle-tail>0.01:
+		var facing := Basis(forward.cross(Vector3.UP),Vector3.UP,-forward)
+		slashes.put(centre,facing.scaled_local(Vector3(cos(RISE),sin(RISE),cos(RISE))*b.radius),Color(b.hue,tail,angle,room*(1-0.5*rest)))
 	# Whatever the blade is made of stays hanging in the air behind it.
-	for i in 7:
-		var past := lerpf(-1.25,1.25,i/6.0)
-		if past>angle: continue
+	var pieces := 14 if spin else 7
+	for i in pieces:
+		var past := lerpf(-arc,arc,(i+0.5)/pieces)
+		# Each piece starts its own clock as the blade goes by.
+		var t:float = (age-swing_time(past,arc,span))/(b.life-span)
+		if t<0 or t>=1: continue
+		var fade := 1.0-t*t
 		var way := forward.rotated(Vector3.UP,past)
-		var at:Vector3 = centre+way*b.radius*0.82
+		var at:Vector3 = centre+(way*cos(RISE)+Vector3.UP*sin(RISE))*b.radius*0.82
 		match b.spell:
 			B.FLAME_SWEEP:
 				brush._stamp(Brush.FLAME,R.FIRE,at+Vector3.UP*(0.2+0.6*t),1.3*fade,2.0*fade,fposmod(t*1.7+i*0.23,1.0),1,1,0,t*t)
