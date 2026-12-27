@@ -8,11 +8,11 @@ const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
 	["Family Size", "FamilySize", 8, "blast_radius", "Your spells hit a bigger area."],
-	["Chain Reaction", "ChainReaction", 1, "charge_linger", "Kills splash. Combos jump between groups."],
-	["Double Dip", "DoubleDip", 4, "overload_damage", "Repeat hits within 2s. Switch spells for twice the bonus."],
-	["Quick Service", "AttackSpeed", 7, "attack_speed", "Cast more often while a combo is primed."],
-	["Extra Kick", "Damage", 8, "damage", "Raise the power of your spells."],
-	["Bullseye", "CritChance", 5, "crit_chance", "A critical cast has double power."],
+	["Chain Reaction", "ChainReaction", 1, "charge_linger", "Kills damage nearby enemies, and spell combos jump to other groups."],
+	["Double Dip", "DoubleDip", 4, "overload_damage", "Hit an enemy again within 2 seconds for more damage. Switching spells doubles it."],
+	["Quick Service", "AttackSpeed", 7, "attack_speed", "You cast spells faster."],
+	["Extra Kick", "Damage", 8, "damage", "Your spells deal more damage."],
+	["Bullseye", "CritChance", 5, "crit_chance", "Your spells have a chance to deal double damage."],
 	["Roller Skates", "MoveSpeed", 5, "move_speed", "The faster you move, the more damage you deal."],
 	["Thick Bun", "MaxHealth", 12, "max_health", "The more max health you have, the more damage you deal."],
 	["Extra Staff", "ExtraStaff", 1, "extra_staff", "Your ally spells summon more allies, and they attack faster."],
@@ -153,26 +153,8 @@ func effect(id:int,rank:int,old:=0) -> String:
 		GRAVY: return ("%d to "%helping(old) if old else "")+"%d HP healed per blast"%helping(rank)
 	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
 
-func _hint(id:int,kit,rank:int) -> String:
+func _hint(id:int,rank:int) -> String:
 	if id==LEFTOVERS: return "Enemies that die spread their burn and poison to %d others nearby."%heirs(rank)
-	if id!=CHAIN: return BOOKS[id][4]
-	var spells := {}
-	for slot in kit.held:
-		for spell in kit.components(slot): spells[spell] = true
-	# Describe a working pair before suggesting one to seek out.
-	var fire := spells.has(B.FIREBOLT) or spells.has(B.FLAME_SWEEP)
-	var fuel := spells.has(B.OIL_FLASK) or spells.has(B.SQUEEZE_BOTTLE)
-	var wet := spells.has(B.BRINE_BOLT) or spells.has(B.ACID_SPRAY) or spells.has(B.BUSTED_KEG)
-	var zap := spells.has(B.ARC_LIGHTNING)
-	var cold := spells.has(B.SNOWBALL)
-	var heavy := B.SHATTERS.any(func(code): return spells.has(code))
-	for parts in [2,1]:
-		if int(fire)+int(fuel)==parts:
-			return "Kills splash. Ignite oil to jump to more fuel."
-		if int(zap)+int(wet)==parts:
-			return "Kills splash. Shock wet foes to arc to another pool."
-		if int(cold)+int(heavy)==parts:
-			return "Kills splash. Shatter chilled foes to fling shards."
 	return BOOKS[id][4]
 
 func _card(id:int,kit,golden:bool,shrine:bool) -> Dictionary:
@@ -183,7 +165,7 @@ func _card(id:int,kit,golden:bool,shrine:bool) -> Dictionary:
 	return {"kind":"tome","code":id,"rank":rank,"old":old,"upgrade":old>0,
 		"title":book[0]+"  "+str(rank),"rarity":2 if golden or rank==MAX_RANK else (1 if shrine or old else 0),
 		"effect":effect(id,rank,old),"extra":extra,
-		"description":"Max rank. Gain +6% spell power for the spare rank." if extra else _hint(id,kit,rank)}
+		"description":"Max rank. Gain +6% spell power for the spare rank." if extra else _hint(id,rank)}
 
 static func instant(i:int) -> Dictionary:
 	var entry:Array = INSTANT[i]

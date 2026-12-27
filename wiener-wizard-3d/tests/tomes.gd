@@ -271,6 +271,8 @@ func _cards():
 	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
 	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
+	game.choices = [T.DIP,T.CHAIN,T.CRIT].map(func(id): return p.build.tomes._card(id,p.build,false,false))
+	await _shot("basics")
 	game.choices = [T.WORKS,T.LOYALTY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,true,false))
 	p.build.tomes.ranks = {T.GRAVY:2,T.HEALTH:1,T.LEFTOVERS:2}
 	game.choices = [T.HEALTH,T.GRAVY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,false,false))
