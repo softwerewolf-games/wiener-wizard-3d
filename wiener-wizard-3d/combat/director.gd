@@ -78,6 +78,8 @@ static var GROWTH_CURVE := Rules.Balance.rule("growth_curve")
 static var COOK_HP := Rules.Balance.rule("cook_health")
 static var COOK_HEAT := Rules.Balance.rule("cook_heat")
 static var BOSS_CROWD := Rules.Balance.rule("boss_health_per_player")
+static var SQUAD_SPAWNS := Rules.Balance.rule("squad_spawns")
+static var SQUAD_HP := Rules.Balance.rule("squad_health")
 static var TIER_POWER := Rules.Balance.rule("tier_power")
 static var MASTER_POWER := Rules.Balance.rule("master_power")
 static var HEALTH_POWER := Rules.Balance.rule("health_power")
@@ -245,7 +247,7 @@ func effect(data:Array):
 			if event[1] == game.me: game.sound("cast")
 		elif kind == "damage":
 			parade.damage_number(event[1],event[2],event[3])
-			if arriving==0: arriving = Rules.HP[Rules.GRUNT]*toughness(effective_time())*arrivals()
+			if arriving==0: arriving = Rules.HP[Rules.GRUNT]*toughness(effective_time())*sturdiness(Rules.GRUNT)*arrivals()
 			carnage += event[2]/arriving
 		elif kind == "combo":
 			if game.elapsed >= combo_time:
@@ -436,7 +438,8 @@ func _direct():
 			rewards.remaining += 1
 			enemy.rewards = rewards
 	# Leave space for the boss and upcoming packs even if the team kills nothing.
-	var reserve = maxi(0,wave_ticks-1)/interval*pack if wave > 0 and wave_ticks < 1800 else pack
+	# A squad's extra packs do not count, or they would crowd out this one near the end.
+	var reserve = roundi(maxi(0,wave_ticks-1)/interval*pack/crowding()) if wave > 0 and wave_ticks < 1800 else pack
 	var reinforce = pack if enemies.has(boss_id) else pack * 2
 	for i in reinforce:
 		if enemies.size()>=MAX_MOBS-1-reserve: break
@@ -453,7 +456,7 @@ func _spawn_ticks() -> int:
 	var packs := (25+11*clampi(wave,1,20)+pack/2)/pack
 	var boss_slow := 1.8 if enemies.has(boss_id) else 1.0
 	var rush:bool = last_call or (wave>0 and swarming())
-	var call_mult := (0.55 if rush else 1.0)/(1+SPICE_SPAWNS*spice)
+	var call_mult := (0.55 if rush else 1.0)/(1+SPICE_SPAWNS*spice)/crowding()
 	return maxi(12,floori((1800.0/packs)*spawn_interval*boss_slow*call_mult)+1)
 
 # Enemies a second: one pack nearby and two more further out on each beat.
@@ -464,13 +467,21 @@ func arrivals() -> float:
 func toughness(time:float) -> float:
 	return (1.0+time/GROWTH+pow(time/GROWTH_CURVE,2))*STAGE_HP[stage-1]*(1+SPICE_HP*spice)
 
+# Each extra wizard brings more enemies. Pickups pay a smaller share to match, so a
+# squad that keeps up levels as fast as one wizard would.
+func crowding() -> float:
+	return 1.0+SQUAD_SPAWNS*maxi(0,game.players.size()-1)
+
+# How much more health a squad's enemies have than a lone wizard's.
+func sturdiness(type:int) -> float:
+	return 1.0+(BOSS_CROWD if type>=Rules.BILL else SQUAD_HP)*maxi(0,game.players.size()-1)
+
 func _spawn(type:int,pos:Vector3) -> Dictionary:
 	var t = maxf(effective_time(), COOK_TIME_FLOOR) if type == Rules.COOK else effective_time()
-	var hp = Rules.HP[type]*toughness(t)
+	var hp = Rules.HP[type]*toughness(t)*sturdiness(type)
 	if type == Rules.COOK:
 		var h:int = int(game.get("heat")) if game.get("heat") != null else 0
 		hp *= COOK_HP + COOK_HEAT * h
-	if type>=Rules.BILL: hp *= 1+BOSS_CROWD*(game.players.size()-1)
 	if terrain.is_valid(): pos.y = _height(pos)
 	var e = {"id":_id(),"type":type,"pos":pos,"hp":hp,"full":hp,"face":0.0,
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),

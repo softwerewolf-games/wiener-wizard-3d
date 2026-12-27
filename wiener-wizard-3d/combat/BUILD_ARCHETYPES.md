@@ -239,7 +239,18 @@ Drive-Thru still beat bosses in 8 to 10 seconds. Even at 14 m/s it took only 11 
 
 Blood Buffet may be strong early and fall behind later. That is intended, so the report's warnings about its later crowds can stand.
 
-The sections below were measured before both passes.
+### Squads
+
+Before this pass only boss health grew with the squad. Four wizards met the same crowd as one. Each extra wizard now adds 50% more enemies, 10% enemy health and 80% boss health, up from 62%. Each pickup pays XP and tickets divided by the same growth in numbers, so levels come about as fast as alone.
+
+Average of squads with mixed builds, at 3, 10 and 20 minutes. Alone, bosses last 17 / 28 / 22 s and kills are 129% / 150% / 196% of arrivals.
+
+| Wizards | Boss time before | After | Kills as a share of arrivals before | After |
+|---|---|---|---|---|
+| 2 | 13 / 20 / 17 s | 16 / 25 / 20 s | 192% / 239% / 349% | 170% / 205% / 294% |
+| 4 | 11 / 16 / 14 s | 16 / 25 / 21 s | 277% / 341% / 492% | 167% / 221% / 283% |
+
+The sections below were measured before these passes.
 
 ## Measured in the build matrix
 

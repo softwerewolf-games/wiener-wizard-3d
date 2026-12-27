@@ -15,6 +15,7 @@ Edit these files in Excel, Numbers, Google Sheets or a text editor. Save as CSV 
 - A blank cell means the value does not apply to that spell. Filling it in does nothing.
 - Keep the first column, the headings and the names as they are. Other columns can change.
 - Numbers on tome and tier cards follow these files. Sentences do not. If critical hits stop dealing double damage, the Bullseye text needs a rewrite too.
+- `squad_spawns`, `squad_health` and `boss_health_per_player` set how much harder the game gets for each extra wizard. XP and tickets from each pickup shrink as `squad_spawns` grows, so a squad levels about as fast as one wizard.
 - In a multiplayer game the host's numbers count, so everyone should run the same build.
 
 ## See what a change did
@@ -25,7 +26,7 @@ python3 tools/ww.py balance --quick --out artifacts/balance-before
 python3 tools/ww.py balance --quick --out artifacts/balance-after --baseline artifacts/balance-before/results.json
 ```
 
-This plays the six builds 3, 10 and 20 minutes into a run and measures every spell on its own. It prints a report, starting with whatever misses the targets, and saves it as `report.md`. With `--baseline`, changed results show the old number too. Leave out `--quick` to also measure every tome on every build, which takes a few minutes.
+This plays the six builds 3, 10 and 20 minutes into a run, plays squads of two and four with mixed builds, and measures every spell on its own. It prints a report, starting with whatever misses the targets, and saves it as `report.md`. With `--baseline`, changed results show the old number too. Leave out `--quick` to also measure every tome on every build, which takes a few minutes.
 
 | File | What it sets |
 |---|---|
