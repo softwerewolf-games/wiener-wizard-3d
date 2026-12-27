@@ -783,7 +783,7 @@ func _fuse_step(id:int,p,muzzle:Vector3,recipe:int,hand:int,sight) -> float:
 func _sight(p) -> Dictionary:
 	var aim:Vector3 = p.aim
 	var right := aim.cross(Vector3.UP).normalized()
-	var eye:Vector3 = p.position+Vector3.UP*1.32+right*1.05+right.cross(aim)*1.22
+	var eye:Vector3 = p.position+Vector3.UP*Player.CAMERA_PIVOT+right*Player.CAMERA_REST.x+right.cross(aim)*Player.CAMERA_REST.y
 	var reach := 0.0
 	while reach<TARGET_RANGE:
 		reach += 0.5
