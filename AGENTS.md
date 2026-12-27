@@ -36,6 +36,7 @@ Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal.
 | Park textures and models | tools/build_tiles.py, arena/paint.gd, props.gd, scenery.gd | tests/park_preview.gd |
 | Spells, enemies, serialization, visuals | combat/director.gd, ground.gd, fusion.gd, rules.gd, parade.gd | combat/test_combat.gd |
 | Look of each spell, props | combat/fx/plates.gd, combat/props/, tools/build_props.py | combat/test_combat.gd, tests/prop_preview.gd |
+| Icons for spells, items, perks, prizes and badges | tools/build_icons.py, tools/icon_trace.py, ui/mobile/icons/ | tools/test_icons.py, ui/check.gd |
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
 | Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |
 | HUD, menus, generated sounds | ui/ | ui/check.gd |
