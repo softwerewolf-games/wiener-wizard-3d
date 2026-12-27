@@ -634,7 +634,7 @@ def lucky_charm():
 
 @item
 def troll_salve():
-    """Mystery Meat. It loves you."""
+    """Mystery Meat: an open tin with the lid rolled back."""
     m, sheet = kit()
     tip = turned(10, 0, 0)
     r = sheet.region(100, 124, "#d9806a").blotches(4, 26, "#ecaa94", 4).blotches(7, 16, "#b85c4c", 3).creases(6, 7, 7, 2, box=(20, 24, 80, 76))
@@ -652,13 +652,6 @@ def troll_salve():
     roll = paired(tip, turned(0, 0, 90, at=(0, .44, -.33)))
     m.lathe([(.05, -.47), (.13, -.47), (.13, .47), (.05, .47)], tin, 9, move=roll)
     for y in (-.485, .485): m.lathe([(.075, y - .01), (.075, y + .01)], "#4c5162", 8, line=0, move=roll)
-    # A heart balloon tied to the front corner, puffy so that it reads from the side.
-    red = "#d2343c"
-    m.tube([(.47, -.10, .32, .02), (.52, .06, .32, .026), (.42, .18, .31, .026), (.47, .32, .30, .034)], red, 5, 2, INK * .8)
-    puff = sheet.region(48, 60, red)
-    puff.oval(13, 12, 5, 4, "#f08a86"), shade(puff, 34, 48, .22, y1=44), shade(puff, 0, 48, .16, y0=53)
-    heart = [(0, -.22), (-.18, -.03), (-.20, .10), (-.10, .17), (0, .10), (.10, .17), (.20, .10), (.18, -.03)]
-    slab(m, spline(heart, 2, True), .12, puff, 44 / 60, .045, move=turned(0, 0, -10, at=(.44, .52, .30)))
     return m
 
 
