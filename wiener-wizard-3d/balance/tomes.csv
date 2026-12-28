@@ -1,0 +1,20 @@
+tome,setting,rank_1,rank_2,rank_3,rank_4,rank_5,meaning
+family_size,reach,8,16,24,32,40,% bigger area
+chain_reaction,jumps,1,1,2,2,3,Groups a spell combo can jump to
+chain_reaction,range,8,9,10,11,12,Metres each jump can cross
+double_dip,damage,3,6,9,12,15,% damage for each earlier hit. streak_hits in rules.csv sets how many count
+quick_service,cast_speed,7,14,21,28,35,% cast speed
+extra_kick,power,8,16,24,32,40,% damage
+bullseye,crit_chance,5,10,15,20,25,% chance to deal crit_damage in rules.csv
+roller_skates,move_speed,5,10,15,20,25,% run speed
+roller_skates,power,0.4,0.8,1.2,1.6,2.0,% damage for each m/s faster than a run
+thick_bun,max_health,12,24,36,48,60,Max health. health_power in rules.csv turns it into damage
+extra_staff,allies,1,1,2,2,3,More allies for each ally spell
+extra_staff,ally_speed,15,30,45,60,75,% ally attack speed
+loyalty_card,hits,8,6,5,4,3,Hits for each free cast
+leftovers,damage,15,30,45,60,75,% burn poison and shock damage
+leftovers,enemies,2,3,3,4,5,Nearby enemies that catch a dying one's burn and poison
+leftovers,strength,60,65,70,75,80,% of the burn and poison passed on
+the_works,damage,6,12,18,24,30,% damage for each different status on the enemy
+gravy_boat,healing,22,18,15,12,10,Health healed for each blast
+gravy_boat,damage,40,46,52,58,64,% of max health dealt by each blast

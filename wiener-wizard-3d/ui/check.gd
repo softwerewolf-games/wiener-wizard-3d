@@ -11,7 +11,6 @@ var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
 var combat := {"wave":4,"wave_ticks":840,"enemy_count":33,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492,"carnage":0.0}
 var choices := []
 var chest_reveal := {}
-var market := {}
 var me := 1
 var host := true
 var steam := {"active":false, "code":"02G0-0000-00001"}
@@ -55,7 +54,7 @@ func start_run(style, _ip = ""):
 func _initialize():
 	for id in order:
 		players[id] = {"hp":84.0 if id!=3 else 0.0,"max_hp":130.0,"haste":1.0,"level":13,"xp":25,
-			"revive":0.4,"build":{"held":[Vector2i(0,1)],"aimed":[0,-1],"tray":0,"tickets":42,"loot":[],"stats":{}}}
+			"revive":0.4,"build":{"held":[Vector2i(0,1)],"aimed":[0,-1],"tickets":42,"loot":[],"stats":{},"tomes":{"ranks":{}}}}
 	call_deferred("_exercise")
 
 func _frame(state, buttons):
@@ -228,10 +227,11 @@ func _exercise():
 	assert(not Geometry2D.is_point_in_polygon(Vector2(20,0),lens))
 	for spell in UI.Board.Book.SPELLS:
 		_check_icon("spells/" + spell.id)
+	for book in UI.Board.Tomes.BOOKS: _check_icon("perks/"+book[2])
 	for item in UI.Board.ITEM_ART:
 		_check_icon("items/" + item)
-	for key in UI.Board.Build.PERKS:
-		_check_icon("perks/" + key.to_snake_case())
+	for instant in UI.Board.Tomes.INSTANT:
+		_check_icon("perks/" + instant[0].to_snake_case())
 	for key in profile.BADGES:
 		_check_icon("badges/" + key.to_snake_case(), 224)
 	for prize in profile.PRIZES:
@@ -418,6 +418,17 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
+	# Every item turns on the card.
+	var prize = ui.board.show_chest.prize
+	assert(prize.MODELS.keys()==UI.Board.ITEM_ART)
+	for id in prize.MODELS:
+		prize.arm(id)
+		assert(prize.shown==id and prize.turn.mesh.get_surface_count()==1)
+		# Sized to fill the view from every side. Seen from above, a tall one can measure a little over.
+		var box:AABB = prize.turn.mesh.get_aabb()
+		assert(box.get_longest_axis_size()>1.2 and box.get_longest_axis_size()<=2.07)
+	assert(prize.still.mesh==null and prize.angle(3)>prize.angle(2) and prize.angle(0)<prize.angle(1))
+	prize.arm("")
 	# Every rarity opens with the park's own chest. The first press skips to the card, the next takes it.
 	choices = []
 	var show = ui.board.show_chest
@@ -425,7 +436,8 @@ func _exercise():
 	var length := 0.0
 	var thrown := 0
 	for rarity in 4:
-		chest_reveal = {"kind":"item","code":1,"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		chest_reveal = {"kind":"item" if rarity else "relic","code":[1,2,7,17][rarity],"rarity":rarity,"title":"Greasy Chili","description":"Chili blast pools oil.","count":2,"chest_kind":rarity%2}
+		if rarity in [0,2]: chest_reveal.bonus = UI.Board.Build.item_info(24)
 		ui.arm_chest_reveal()
 		await _frame("chest",1)
 		assert(show.visible and show.lid.rotation.x==0 and not show.coins.visible and not show.plume.visible)
@@ -438,12 +450,18 @@ func _exercise():
 		_press(KEY_ENTER)
 		assert(not chest_reveal.is_empty() and ui.chest_anim>=ui.board.chest_settled())
 		await _frame("chest",1)
+		assert(prize.shown==["","deep_reservoir","vitality","leech_fang"][rarity])
+		assert((prize.render_target_update_mode==SubViewport.UPDATE_ALWAYS)==(rarity>0))
+		assert(show.bonus_prize.shown==("storm_sense" if rarity in [0,2] else ""))
+		assert((show.bonus_prize.render_target_update_mode==SubViewport.UPDATE_ALWAYS)==(rarity in [0,2]))
 		assert(show.lid.rotation.x<-1 and show.scraps.visible and show.plume.visible)
 		_press(KEY_ENTER)
 		assert(chest_reveal.is_empty())
 		await process_frame
 		await process_frame
 	assert(not show.visible and show.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED)
+	assert(prize.render_target_update_mode==SubViewport.UPDATE_DISABLED)
+	assert(show.bonus_prize.render_target_update_mode==SubViewport.UPDATE_DISABLED)
 	await _frame("playing",0)
 	choices = pool
 	await _frame("upgrade",4)
@@ -475,6 +493,7 @@ func _exercise():
 	var full = UI.Board.Build.new()
 	full.held = [Vector2i(0,5),Vector2i(1,5),Vector2i(2,3),Vector2i(3,5),Vector2i(4,5),Vector2i(5,5)]
 	full.loot = range(10)
+	full.tomes.ranks = {0:3,1:3,2:2,3:4}
 	var saved = players[1].build
 	players[1].build = full
 	choices = full.level_choices(null)
@@ -546,7 +565,9 @@ func _exercise():
 	# Stress the narrow team layout with every bonus and item.
 	full.held = saved.held
 	full.loot = range(UI.Board.ITEM_ART.size())
-	for perk in UI.Board.Build.PERKS: full.stats[perk] = 100
+	for item in UI.Board.Build.ITEMS:
+		for key in item[3]: full.stats[key] = 100
+	for book in UI.Board.Tomes.BOOKS: full.stats[book[1]] = 100
 	players[1].build = full
 	ui.dark = true
 	await _frame("pause",7)
@@ -649,35 +670,40 @@ func _scene_check():
 	_press(KEY_DOWN)
 	_press(KEY_DOWN)
 	_press(KEY_ENTER)
-	await _frame("debug",38)
+	await _frame("debug",39)
 	assert(not scene.debug_run and scene.paused)
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
-	await _frame("debug",32)
+	await _frame("debug",33)
 	assert(ui.loadout.leaf==3)
 	_press(KEY_PAGEDOWN)
-	await _frame("debug",38)
+	await _frame("debug",39)
 	_click_action("+0")
 	assert(build.held[0]==Vector2i(0,2) and scene.debug_run)
 	_click_action("tab1")
-	await _frame("debug",10)
+	await _frame("debug",11)
 	_click_action("master1")
 	assert(Vector2i(-2,5) in build.held)
 	_click_action("tab2")
-	await _frame("debug",38)
+	await _frame("debug",39)
 	_click_action("+7")
 	assert(build.loot.count(7)==1)
+	_click_action("tab3")
+	await _frame("debug",21)
+	_click_action("+0")
+	assert(build.tomes.ranks[0]==1 and build.held.size()==7)
 	_press(KEY_ESCAPE)
 	await _frame("pause",11)
 	_click_action("hand_page")
 	await _frame("pause",6)
 	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,94),"Mustard Monsoon")
 	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(118,94),"")
-	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(21,370),"All Beef")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(26,363),"Family Size  1 / 5")
+	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(21,450),"All Beef")
 	_click_action("hand_page")
 	await _frame("pause",11)
 	await _hover_icon(UI.Board.PAUSE_LOADOUT+Vector2(37,150),"")
 	assert(scene.paused and scene.resume_countdown==0.0)
-	ui._activate("shop_aim_3")
+	ui._activate("aim_3")
 	assert(build.aimed==[0,-1] and scene.paused)
 	scene.resume()
 	assert(not scene.paused and scene.resume_countdown > 2.5)
@@ -698,7 +724,7 @@ func _scene_check():
 	await _frame("defeat",3)
 	assert(ui.board.actions[0].action=="again")
 	await _hover_icon(Vector2(-93,-107),"Chili Blast")
-	await _hover_icon(Vector2(-109,112),"All Beef")
+	await _hover_icon(Vector2(-109,192),"All Beef")
 	scene._finish("victory")
 	await _frame("victory",3)
 	assert(ui.board.actions[0].action=="endless")

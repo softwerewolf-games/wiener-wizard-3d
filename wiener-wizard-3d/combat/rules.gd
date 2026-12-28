@@ -25,27 +25,43 @@ const CRUST = 11 # Molten cheese gone cold.
 const LAVA = 12
 const BLOOD = 14
 const ACID = 15
-const HP = [19,30,24,85,680,850]
+# Numbers from balance/enemies.csv and balance/rules.csv.
+const Balance = preload("balance.gd")
+const ENEMIES = ["grunt","charger","spitter","brute","bill","cook"]
+static var HP := Balance.column("enemies",ENEMIES,"hp")
+static var SPEED := Balance.column("enemies",ENEMIES,"speed")
+static var DAMAGE := Balance.column("enemies",ENEMIES,"damage")
+static var SPECIAL := Balance.column("enemies",ENEMIES,"special_damage",true)
 const SIZE = [1.0,1.12,0.97,1.62,2.55,2.75]
-const SPEED = [3.45,5.25,3.2,2.9,4.8,5.2]
 # Seconds by action. Recovery starts after the strike, rush or landing.
 const WIND = [0.0,0.18,0.45,0.32,0.55,0.68,0.68,0.5]
 const RECOVERY = [0.0,0.28,1.2,1.05,1.0,1.55,1.0,0.95]
 const BITE_GRACE = 0.15
 # Shock Mustard jumps directly between enemies, including dry ones.
-const ARC_TARGETS = 6
-const ARC_TARGETS_TOP = 14
-const ARC_REACH = 8.0
-const ARC_FALLOFF = 0.8
-const ARC_FLOOR = 0.35
-# A shocked body takes three pulses, tripled while soaked.
-const JOLT = 3.0
-const SOAKED = 3.0
+static var ARC_TARGETS := int(Balance.rule("chain_targets"))
+static var ARC_TARGETS_TOP := int(Balance.rule("chain_targets_tier_5"))
+static var ARC_FALLOFF := Balance.rule("chain_falloff")
+static var ARC_FLOOR := Balance.rule("chain_floor")
+# A shocked body takes three pulses, stronger while soaked.
+static var JOLT := Balance.rule("shock_damage")
+static var SOAKED := Balance.rule("shock_soaked")
 # Cold builds up while a body is chilled, twice as fast on ice. Past the limit
 # it is encased and cannot move. Bosses break out four times sooner.
 const ENCASE_COLD = 3.0
 const ENCASE_HOLD = 2.5
-const POWER = [24,7,12,18,14,6]
+static var BURN := Balance.rule("burn_damage")
+static var BURN_OIL := Balance.rule("burn_oil")
+static var POISON := Balance.rule("poison_damage")
+static var GAS_POISON := Balance.rule("gas_damage")
+static var ACID_POISON := Balance.rule("acid_damage")
+static var LAVA_HEAT := Balance.rule("lava_damage")
+static var GROUND_BURN := Balance.rule("ground_burn")
+static var CHILLED := Balance.rule("shatter_chilled")
+static var FROZEN := Balance.rule("shatter_frozen")
+static var SHARDS := Balance.rule("shatter_shards")
+static var SECOND_SHOT := Balance.rule("second_shot")
+static var CRIT := Balance.rule("crit_damage")
+# The size each splash was drawn at. How far one hits is in balance/spells.csv.
 const RADIUS = [2.55,3.8,4.25,2.5,3.15,3.9]
 const HUE = [Color("ff4422"),Color("ffad1d"),Color("1ad5fe"),Color("ffd926"),Color("bcfbff"),Color("8cef38"),Color("d12870"),Color("ff304d"),Color("ff6228"),Color("ff8523"),Color("27ffd5"),Color("ff4471")]
 

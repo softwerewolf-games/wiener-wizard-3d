@@ -11,6 +11,8 @@ const CONTACT = 0.94 # Puddles have wavy edges. Require a visible overlap.
 const HOP = 0.045 # Seconds for a charge to cross into the next puddle.
 const CHARGE_TIME = 0.28
 const PULSE = 0.1
+static var SCALD := R.Balance.rule("wizard_burn")
+static var VENOM := R.Balance.rule("wizard_poison")
 
 # Share of a charge lost on entering a puddle, after mobile's field.rs.
 # Mobile's blood is too thick to carry a spark past a cell or two. Ours never does.
@@ -51,7 +53,7 @@ func reset():
 
 func seep(type:int,pos:Vector3,radius:float,life:float,power:float):
 	if seeps.size()>=8: seeps.pop_front()
-	seeps.append({"type":type,"pos":pos,"radius":radius,"life":life,"full":life,"tick":1.0,"power":power})
+	seeps.append({"type":type,"pos":pos,"radius":radius,"life":life,"full":life,"tick":1.0,"power":power,"by":d.culprit})
 
 # Pools spread to full size over the first three seconds.
 func flow(dt:float):
@@ -60,6 +62,7 @@ func flow(dt:float):
 		s.tick -= dt
 		if s.tick>0: continue
 		s.tick = 1.0
+		d.culprit = s.by
 		pour(s.type,s.pos,s.radius*clampf(0.55+(s.full-s.life)*0.15,0,1),s.power,2.5)
 	seeps = seeps.filter(func(s): return s.life>0)
 
@@ -76,6 +79,10 @@ func drink(pos:Vector3,reach:float,amount:float) -> int:
 # Blood dissolves in standing water. Ponds should answer here too.
 func standing(pos:Vector3) -> bool:
 	return around(pos,-0.2).any(func(f): return f.type==R.WATER and absf(f.pos.y-pos.y)<1.0)
+
+# Blood from a spell or a fresh kill, at a point on the ground.
+func bloody(pos:Vector3) -> bool:
+	return around(pos,-0.2).any(func(f): return f.type==R.BLOOD and absf(f.pos.y-pos.y)<1.0)
 
 # Blood for a sausage lies in the pools kills leave and in what spells pour.
 # The puddle under a kill is the same blood as its pool, so it counts once.
@@ -200,6 +207,7 @@ func _drop(type:int,pos:Vector3,radius:float,power:float,life:float,hostile:=fal
 			f.life = maxf(f.life,minf(f.life+life*0.35,life*2))
 			f.power = maxf(f.power,power)
 			f.full = maxf(f.full,radius)
+			if d.culprit>=0: f.by = d.culprit
 			return f
 		if type==R.GAS or f.type==R.GAS: continue
 		if type==R.BLOOD: return null # Dissolves into whatever is already there.
@@ -267,6 +275,7 @@ func ignite(f,power:float,hostile:=false) -> bool:
 	var fuel = FUEL[f.type]
 	f.type = R.INFERNO
 	if hostile: f.hostile = true
+	if d.culprit>=0 or hostile: f.by = d.culprit
 	f.power = maxf(f.power,power)
 	f.hot = fuel.hot
 	f.life = clampf(f.life,fuel.life*0.6,fuel.life)
@@ -396,6 +405,7 @@ func electrify(pos:Vector3,reach:float,volt:float,amp:float,linger:=0.0) -> int:
 		f.charge = CHARGE_TIME+linger
 		f.volt = strength
 		f.amp = amp
+		f.spark = d.culprit
 		for next in touching(f):
 			if not CHARGE_LOSS.has(next.type): continue
 			var left:float = strength-CHARGE_LOSS[next.type]
@@ -412,7 +422,10 @@ func step(f,dt:float):
 			f.beat -= dt
 			if f.beat<=0:
 				f.beat = PULSE
+				# Whoever sent the charge, not whoever poured the puddle.
+				d.culprit = f.spark
 				for e in _standing(f): d.jolt(e,f.volt,f.amp,PULSE*0.95)
+				d.culprit = f.by
 	elif f.type==R.INFERNO: _creep(f,dt)
 	elif f.type==R.LAVA: _smelt(f,dt)
 	if f.type==R.ACID: _corrode(f,dt)
@@ -437,7 +450,10 @@ func _standing(f) -> Array:
 
 func _touch(f,e):
 	if e.burn>0 and FUEL.has(f.type):
-		ignite(f,1.0)
+		# Spilled blood has no owner, so it burns for whoever lit the body.
+		if ignite(f,1.0) and d.culprit<0:
+			f.by = e.burn_by
+			d.culprit = f.by
 	match f.type:
 		R.GREASE: e.oil = 5.0
 		R.SYRUP: e.goo = 1.5
@@ -448,18 +464,16 @@ func _touch(f,e):
 			if e.ice>0: freeze(f) # A chilled body carries the cold in with it.
 		R.ICE: e.slip = 0.7
 		R.GAS:
-			e.toxic = maxf(e.toxic,1.0)
-			e.venom = maxf(e.venom,6*f.power)
+			d.poison(e,1.0,R.GAS_POISON*f.power)
 		R.ACID:
-			e.toxic = maxf(e.toxic,2.8)
-			e.venom = maxf(e.venom,9*f.power)
+			d.poison(e,2.8,R.ACID_POISON*f.power)
 			e.wet = maxf(e.wet,1.3)
 		R.LAVA:
 			e.wet = 0.0
-			d.scorch(e,f.power*1.3,0.0,6.0)
-			d._drain(e,6*f.power,"fire")
+			d.scorch(e,f.power*R.GROUND_BURN,0.0,6.0)
+			d.statuses.hurt(e,d.culprit,R.LAVA_HEAT*f.power,R.LAVA_HEAT*f.power,R.FIRE,"fire")
 		R.INFERNO:
-			d.scorch(e,f.power*1.3*f.hot)
+			d.scorch(e,f.power*R.GROUND_BURN*f.hot)
 
 func _ail(id:int) -> Dictionary:
 	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"toxic":0.0}
@@ -497,6 +511,10 @@ func expose(id:int,p):
 					# A soaking dries off before the fire can take hold.
 					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
 					else: ail.burn = maxf(ail.burn,2.2)
-	if ail.burn>0: d.game.scald(id,PULSE*9.0)
-	if ail.toxic>0: d.game.scald(id,PULSE*8.0)
+	if ail.burn>0:
+		d.menace = {"cause":"burn"}
+		d.game.scald(id,PULSE*SCALD)
+	if ail.toxic>0:
+		d.menace = {"cause":"poison"}
+		d.game.scald(id,PULSE*VENOM)
 	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(icy)<<4|int(ail.toxic>0)<<5

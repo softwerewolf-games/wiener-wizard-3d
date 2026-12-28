@@ -1,0 +1,68 @@
+rule,value,meaning
+tier_power,0.45,Damage added by each spell tier. 0.45 is 45%
+tier_speed,0.1,Cast speed added by each spell tier
+cooldown_floor,0.155,Seconds. No spell can be cast faster than this
+crit_damage,2,Damage multiplier of a critical hit
+master_power,2.8,Damage multiplier on every master spell
+second_shot,0.65,Damage of the extra shot from Expired Kraut and from double casts
+second_shot_book,0.61,The same for every spell outside the first six
+roller_power,0.1,Roller Grill: damage for each m/s of speed. 0.1 is 10%
+kill_power,0.05,Hot Streak: damage for each kill
+kill_power_tier_5,0.015,Hot Streak at tier 5: damage for each kill this run
+ferment_power,0.25,Ferment: damage for each second of waiting
+skate_pass,0.6,Roller Skates: share of damage to enemies passed between swings
+shard_power,0.7,Damage of the small shots from Jalapeño Popper Chill Burst and Blood Burst
+burn_damage,10,Damage a second
+burn_oil,2,Burn multiplier on greasy enemies
+poison_damage,8,Damage a second from a poisonous hit
+gas_damage,6,Poison damage a second from standing in gas
+acid_damage,9,Poison damage a second from standing in acid
+lava_damage,6,Damage from molten cheese about three times a second
+ground_burn,1.3,Burn multiplier from standing in fire or molten cheese
+shock_damage,3,Damage of each shock pulse
+shock_soaked,3,Shock multiplier on soaked enemies
+shatter_chilled,2,Heavy hit multiplier on chilled enemies
+shatter_frozen,3,Heavy hit multiplier on enemies frozen solid
+shatter_shards,14,Damage of the ice shards around a frozen enemy that breaks
+chain_targets,6,Enemies Shock Mustard can hit
+chain_targets_tier_5,14,The same at tier 5
+chain_falloff,0.8,Share of damage kept with each Shock Mustard jump
+chain_floor,0.35,Lowest share a jump can drop to
+splash_damage,0.5,Chain Reaction: share of the hit dealt by its first splash
+splash_falloff,0.72,Chain Reaction: share kept with each jump
+streak_hits,5,Double Dip: earlier hits that count
+streak_seconds,2,Double Dip: seconds without a hit before the count starts over
+health_power,0.005,Thick Bun: damage for each point of added max health. 0.005 is 0.5%
+boss_status_cap,0.02,Share of a boss's health that burn poison and shock can take each second
+growth_seconds,120,Enemy health grows by its starting amount every this many seconds
+growth_curve,540,Seconds until the faster late growth adds another full amount. Lower is harder
+last_call_growth,2,Extra seconds of growth for each second of Last Call
+stage_1_health,1,Enemy health multiplier
+stage_2_health,2.25,Enemy health multiplier
+stage_3_health,4.5,Enemy health multiplier
+stage_1_damage,1,Enemy damage multiplier
+stage_2_damage,1.15,Enemy damage multiplier
+stage_3_damage,1.3,Enemy damage multiplier
+spice_health,0.08,Enemy health added by each level of spice
+spice_damage,0.04,Enemy damage added by each level of spice
+spice_spawns,0.05,Enemy numbers added by each level of spice
+cook_health,1.35,Health multiplier for The Cook
+cook_heat,0.12,Added to that multiplier by each level of heat
+boss_health_per_player,0.8,Boss health added by each extra wizard
+squad_spawns,0.5,Enemy numbers added by each extra wizard. XP and tickets from each pickup shrink to match
+damage_growth,0.15,Enemy damage added by each minute of the run. 0.15 is 15%
+cook_stage_seconds,400,The Cook is never weaker than at 11 minutes plus this many seconds for each later stage
+boss_spawn_slow,1,How many times longer enemy packs take while a boss is alive
+boss_fury_after,75,Seconds a boss fights before growing furious
+boss_fury,0.015,Damage and attack speed a furious boss gains each second. 0.01 is 1%
+heart_kills,19,A heart drops every this many kills
+heart_stage,1,Extra share of those kills needed in each later stage. 1 doubles them in stage 2 and triples them in stage 3
+heart_health,20,Health from one heart
+heart_fly,0,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
+cook_leap_range,400,Metres from which The Cook leaps at a wizard
+aim_lead,0.9,"How well enemies aim ahead of a moving wizard. 0 is where they stand, 1 is about right. Each attack is off by a random amount"
+enemy_turn,3,Radians a second a chasing enemy can turn. Lower ones overshoot more. 0 turns at once
+shot_speed,24,Metres a second of spit and thrown pans
+spawn_ahead,0.7,Share of nearby packs that arrive in front of a moving wizard
+wizard_burn,9,Damage a second to a burning wizard before resistance
+wizard_poison,8,Damage a second to a poisoned wizard before resistance

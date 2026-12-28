@@ -37,11 +37,16 @@ Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal.
 | Park geometry, physics, prizes | arena/ (layouts: planner.gd) | arena/check.gd, tests/flow.gd |
 | Park textures and models | tools/build_tiles.py, arena/paint.gd, props.gd, scenery.gd | tests/park_preview.gd |
 | Spells, enemies, serialization, visuals | combat/director.gd, ground.gd, fusion.gd, rules.gd, parade.gd | combat/test_combat.gd |
+| Damage, cooldowns, health and tome numbers | balance/*.csv, combat/balance.gd, [guide](wiener-wizard-3d/balance/README.md) | tests/balance.gd, tests/tomes.gd, `ww.py balance` |
+| Recordings of real runs | run_log.gd, tools/runs.py, [format](wiener-wizard-3d/RUN_LOG.md) | tests/recording.gd, `ww.py runs` |
 | Look of each spell, props | combat/fx/plates.gd, combat/props/, tools/build_props.py | combat/test_combat.gd, tests/prop_preview.gd |
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
 | Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |
 | HUD, menus, generated sounds | ui/ | ui/check.gd |
 | Chest opening | ui/chest_show.gd, chest_base and chest_lid in arena/props.gd | ui/check.gd, tests/chest_preview.gd |
+| Items: chest models and their icons | tools/build_items.py, tools/model_kit.py, ui/prize_stage.gd | ui/check.gd, tests/prize_preview.gd |
+| Spell icons, drawn from models that are not shipped | tools/build_spells.py, tests/prize_preview.gd with --spells | python3 -m unittest discover -s tools |
+| Power-up, prize and menu icons, drawn the same way | tools/build_perks.py, tests/prize_preview.gd with --perks | python3 -m unittest discover -s tools |
 | Workloads and gates | tests/benchmark.gd, tools/ww.py, benchmarks/policy.json | python3 -m unittest discover -s tools |
 
 The host owns damage, upgrades, pickups and enemy state. Keep solo on the host path. Preserve the 60 Hz gameplay tick and 15 Hz replication cadence unless explicitly redesigning them. Exercise both ends when changing packet layout. Keep benchmark drivers under tests/ and use production code for timed work. Keep Godot UID sidecars with scripts. Generated builds, .godot, .tools and raw artifacts stay out of Git.

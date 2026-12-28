@@ -7,6 +7,7 @@ const Kit = preload("kit.gd")
 const Grounds = preload("res://arena/grounds.gd")
 const POOLS := 768
 const DROPS := 768
+const STREAKS := 256 # Lengths of trail behind wizards who slide through blood.
 const LIFE := 150.0
 const FADE := 4.0 # Matches gore.gdshader.
 const LARGEST := 5.5
@@ -15,6 +16,8 @@ const LIFT := 0.028
 const DRINK := 5.0 # A sausage empties every pool centred this close to it.
 const BLOTS := 32 # Matches blots.gdshaderinc, and so does the life.
 const BLOT_LIFE := 8.0
+const TRAIL := 16.0 # Metres a soaked wizard smears before running dry.
+const STREAK := 1.4
 
 class Spot:
 	var pos:Vector3
@@ -25,11 +28,24 @@ class Spot:
 	var start := 0.0 # Share of the radius it spreads from.
 	var slope:Basis
 	var cell:Vector2i
+	# Streaks only. They run along slope.x and taper from the radius to the tip.
+	var half := 0.0
+	var tip := 0.0
+
+# Blood a wizard carries out of a pool.
+class Smear:
+	var wet := 0.0 # Share of a full soaking.
+	var at := Vector3.INF # Where the trail has got to, unless it is broken.
+	var from:Vector3 # Start of the streak being drawn, and its width there.
+	var width := 0.0
+	var slot := -1
 
 var spots:Array[Spot] = []
 var cells := {}
 var next_pool := 0
 var next_drop := 0
+var next_streak := 0
+var smears := {} # by player
 var clock := 0.0
 var turn := 0.0
 var water:ShaderMaterial # Whatever draws standing water also draws the blots.
@@ -44,12 +60,24 @@ func setup(kit, surface:ShaderMaterial):
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = PlaneMesh.new()
-	multimesh.instance_count = (POOLS+DROPS)*2
+	multimesh.instance_count = (POOLS+DROPS+STREAKS)*2
 	# Unused slots expired long ago, so they draw nothing.
 	multimesh.custom_aabb = AABB(Vector3(-260,-5,-260),Vector3(520,80,520))
-	for i in POOLS+DROPS:
+	for i in POOLS+DROPS+STREAKS:
 		spots.append(Spot.new())
 		_write(i)
+
+# A new stage starts clean.
+func reset():
+	for i in spots.size():
+		if spots[i].ends<=clock: continue
+		spots[i] = Spot.new()
+		_write(i)
+	cells.clear()
+	smears.clear()
+	eaten.clear()
+	blots.clear()
+	_cloud()
 
 func advance(time:float):
 	clock = time
@@ -63,10 +91,10 @@ func wet(spot:Spot) -> bool:
 
 func _write(i:int):
 	var s := spots[i]
-	var basis := Basis(s.slope.x*s.radius,Vector3(s.born,s.ends,s.start),s.slope.z*s.radius)
+	var basis := Basis(s.slope.x*(s.radius+s.half),Vector3(s.born,s.ends,s.start),s.slope.z*s.radius)
 	for fill in 2:
 		multimesh.set_instance_transform(i*2+fill,Transform3D(basis,s.pos+Vector3.UP*(LIFT+0.012*fill)))
-		multimesh.set_instance_custom_data(i*2+fill,Color(1-fill,0,0,0))
+		multimesh.set_instance_custom_data(i*2+fill,Color(1-fill,s.half,s.radius,s.tip))
 
 func _cell(pos:Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
@@ -130,6 +158,9 @@ func drink(at:Vector3) -> Array:
 	for i in spots.size():
 		var s := spots[i]
 		if s.ends<=clock+FADE or Vector2(s.pos.x-at.x,s.pos.z-at.z).length()>DRINK: continue
+		if i>=POOLS+DROPS:
+			_retire(i)
+			continue
 		from.append([s.pos,s.radius])
 		# Draw in from the size on screen.
 		s.start = _shown(s)/0.05
@@ -210,6 +241,94 @@ func spill(at:Vector3, size:float, terrain:Callable, standing:Callable):
 		_place(POOLS+next_drop,spot,lean,_fit(spot,lean,size*(0.45+0.5*absf(sin(turn+j*4.3))),terrain))
 		next_drop = (next_drop+1)%DROPS
 		_retire(POOLS+(next_drop+48)%DROPS)
+
+func _soaked(at:Vector3) -> bool:
+	var home := _cell(at)
+	for x in range(home.x-1,home.x+2):
+		for z in range(home.y-1,home.y+2):
+			for i in cells.get(Vector2i(x,z),[]):
+				var s := spots[i]
+				if s.ends<=clock+FADE or absf(s.pos.y-at.y)>1.0: continue
+				if Vector2(s.pos.x-at.x,s.pos.z-at.z).length()<_shown(s)*0.8: return true
+	return false
+
+# Sliding through blood drags it along. The trail is only paint, so it feeds
+# nobody. poured says whether a point lies in blood from a spell.
+func drag(id:int, at:Vector3, sliding:bool, dt:float, terrain:Callable, standing:Callable, poured:Callable):
+	var m:Smear = smears.get(id)
+	if not sliding:
+		if m==null: return
+		# A hop keeps some blood on the robe. A walk soon loses it.
+		m.wet -= dt/1.5
+		m.at = Vector3.INF
+		m.slot = -1
+		if m.wet<=0: smears.erase(id)
+		return
+	if m==null:
+		m = Smear.new()
+		smears[id] = m
+	var begin := m.at if m.at.is_finite() else at
+	var gone := Vector2(at.x-begin.x,at.z-begin.z).length()
+	if gone>8.0: # Moved, not slid.
+		begin = at
+		m.slot = -1
+		m.at = at
+	# Slow frames must not step over a pool or cut a corner off a hill.
+	var steps := maxi(1,ceili(gone))
+	for i in range(1,steps+1):
+		var pos := begin.lerp(at,float(i)/steps)
+		var floor_y:float = terrain.call(pos)
+		if absf(floor_y-pos.y)>1.0:
+			m.at = Vector3.INF
+			m.slot = -1
+			continue
+		pos.y = floor_y
+		_wipe(m,pos,terrain,standing,poured)
+
+func _wipe(m:Smear, pos:Vector3, terrain:Callable, standing:Callable, poured:Callable):
+	if standing.call(pos): m.wet = 0.0 # Rinsed off.
+	elif _soaked(pos) or poured.call(pos): m.wet = 1.0
+	elif m.wet>0 and m.at.is_finite():
+		var step := Vector2(pos.x-m.at.x,pos.z-m.at.z).length()
+		if step<0.05: return
+		if m.slot<0:
+			m.slot = POOLS+DROPS+next_streak
+			next_streak = (next_streak+1)%STREAKS
+			_retire(POOLS+DROPS+(next_streak+16)%STREAKS)
+			m.from = m.at
+			m.width = _width(m.wet)
+		m.wet -= step/TRAIL
+		_streak(m,pos,terrain)
+		m.at = pos
+		if Vector2(pos.x-m.from.x,pos.z-m.from.z).length()>=STREAK: m.slot = -1
+		return
+	# Inside a pool the trail does not show, so it starts from the last point there.
+	m.at = pos
+	m.slot = -1
+
+func _width(share:float) -> float:
+	return lerpf(0.2,0.62,sqrt(clampf(share,0,1)))
+
+func _streak(m:Smear, to:Vector3, terrain:Callable):
+	var s := spots[m.slot]
+	var run := to-m.from
+	var length := Vector2(run.x,run.z).length()
+	if length<0.01: return
+	var along := run/length
+	var middle := (m.from+to)*0.5
+	# Rest on a brow rather than cut through it.
+	var crest:float = terrain.call(middle)
+	if absf(crest-middle.y)<0.3: middle.y = maxf(middle.y,crest)
+	var lean := Grounds.tilt(middle,terrain)
+	s.slope = Basis(along,Vector3.UP,lean.z*along.x-lean.x*along.z)
+	s.pos = middle
+	s.half = length*0.5
+	s.radius = m.width
+	s.tip = _width(m.wet)
+	s.start = 1.0
+	s.born = clock
+	s.ends = clock+LIFE
+	_write(m.slot)
 
 # Let the oldest dry up before its slot is needed again.
 func _retire(i:int):

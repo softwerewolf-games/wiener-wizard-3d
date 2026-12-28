@@ -144,6 +144,10 @@ func restore(file := SAVE):
 	var cfg := ConfigFile.new()
 	if cfg.load(path)!=OK: return
 	totals = cfg.get_value("profile","totals",{})
+	for old in RENAMED:
+		if totals.has(old):
+			totals[RENAMED[old]] = maxi(totals.get(RENAMED[old],0),totals[old])
+			totals.erase(old)
 	records = cfg.get_value("profile","records",{})
 	hero = cfg.get_value("profile","hero",0)
 	disabled = cfg.get_value("profile","disabled",0)
@@ -221,8 +225,9 @@ func objective(key:String) -> String:
 	return "%s  ·  %s  ·  %d / %d" % [rule[0],rule[3],mini(value(key),rule[2]),rule[2]]
 
 # The host sets the difficulty. A clear opens the next rung.
+const HOT_CHEST_MARKUP := 25
 const HEATS = ["Mild","Medium","Hot","Extra Hot","Five Alarm"]
-const MODIFIERS = ["Standard difficulty","+2 enemy damage","+25% shop prices","No automatic stage healing","33% shorter spawn intervals"]
+const MODIFIERS = ["Standard difficulty","+2 enemy damage","+%d%% chest prices"%HOT_CHEST_MARKUP,"The Cook has more health","33% shorter spawn intervals"]
 var heat := 0
 var payout := 0
 
@@ -239,9 +244,14 @@ func finish(wave:int,difficulty:int,won:bool,stages_cleared:=0):
 	totals.tokens = totals.get("tokens",0)+payout
 	save()
 
-# Mobile prize order and prices. Ticket and shop effects use the 3D XP economy.
+# Names are save keys and indices travel with the party. Keep both stable.
+# Ranks saved under an old name move to the new one. A tome took this one.
+const RENAMED = {"Loyalty Card":"Coupon Book"}
+const COUPON_DISCOUNT := 5
+const SCRAPS_CHANCE := 5
+const BUN_HEAL := 2
 enum { PADDING, CRUST, APRON, COOKER, BITE, MITTS, RAIL, ARMS, TOWEL, FEET,
-	FLOAT_XP, JAR, LOYALTY, REGULARS, SCRAPS, TIPS, CUP, BUN, WIND }
+	FLOAT_XP, JAR, COUPONS, REGULARS, SCRAPS, TIPS, CUP, BUN, WIND }
 const PRIZES = [
 	["Extra Padding",10,"+0.6 maximum health"],
 	["Stale Crust",24,"+0.2 armour"],
@@ -254,13 +264,13 @@ const PRIZES = [
 	["Towel Off",6,"Enemies you soak stay wet 4% longer"],
 	["Quick Feet",14,"One extra invulnerable tick after a hit"],
 	["Opening Float",10,"Start with 2 tickets"],
-	["Tip Jar",20,"Gain 1% interest on banked tickets every 30 seconds"],
-	["Loyalty Card",18,"−0.5% shop prices"],
-	["Regulars",12,"−1% reroll cost"],
-	["Good Scraps",10,"+0.5% resale value"],
-	["Fat Tips",16,"+0.5% tickets toward Big Tipper"],
+	["Tip Jar",20,"+1 ticket per elite the squad defeats"],
+	["Coupon Book",18,"−%d%% chest prices"%COUPON_DISCOUNT],
+	["Regulars",12,"Pay 1 fewer ticket per reroll"],
+	["Good Scraps",10,"+%d%% chance of a bonus item per chest"%SCRAPS_CHANCE],
+	["Fat Tips",16,"+0.5% tickets from XP pickups"],
 	["Bottomless Cup",16,"+0.5% XP earned"],
-	["Warm Bun",12,"Heal an extra 0.5% of max HP every 30 seconds"],
+	["Warm Bun",12,"Heal %d%% of max HP on each level-up"%BUN_HEAL],
 	["Second Wind",26,"Survive a lethal hit once per run with 1 HP per rank"],
 ]
 

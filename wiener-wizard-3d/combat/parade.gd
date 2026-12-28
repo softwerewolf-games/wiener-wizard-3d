@@ -4,6 +4,7 @@ const Book = preload("res://combat/spellbook.gd")
 const Arsenal = preload("arsenal.gd")
 const INK = Color("321e42")
 const WHITE = Color("fff6dc")
+const GRAVY = Color("8a4a1c")
 const RED = Color("ec2943")
 const SUN = Color("ffcf39")
 const MINT = Color("41fee1")
@@ -121,6 +122,14 @@ func draw_frame(dt:float):
 	for e in enemies:
 		var at:Vector3 = e.pos
 		e.pos.y = _climb(e,dt)
+		# Reject distant offscreen bodies before stride, status and mesh work.
+		# The margin includes the tallest bounce and a charger's lunge. Keep
+		# warnings, bosses, ice blocks and elite markers even behind the camera.
+		if e.type<R.BILL and e.wind<=0 and not e.cube and not e.elite and not spell_fx._in_view(e.pos,4.0*R.SIZE[e.type]):
+			e.stride_pos = e.pos
+			e.stride_speed = 0.0
+			e.pos = at
+			continue
 		var status := spell_fx.mask(e)
 		crowd.draw_enemy(e,dt,status)
 		_enemy(e)
@@ -149,6 +158,7 @@ func draw_frame(dt:float):
 		var at:Vector3 = p.shown(Engine.get_physics_interpolation_fraction()) if p is Node3D else p.position
 		var body := {"pos":at,"id":id%97,"burn":ail&1,"wet":ail&2,"oil":ail&4,"shock":ail&8,"ice":ail&16,"toxic":ail&32} if ail else {}
 		if ail: spell_fx.status(body,0.8)
+		spell_fx.gore.drag(id,at,p.get("sliding")==true,dt,director._height,director.ground.standing,director.ground.bloody)
 		# The costume alone. Dash sparks and the landing ring are also children of the wizard.
 		if p is Node3D and p._costume: spell_fx.dress(p._costume,body)
 	spell_fx.draw_frame(director,dt)
@@ -288,7 +298,7 @@ func burst(event:Array):
 	if event[0]=="pop" and event.size()==6 and not director.game.host: spell_fx.gore.spare(event[1])
 	if event[0]=="shard" and event[3]>=3: crowd.shatter(event[1])
 	# Prize chests use a four-item blast with a palette index, not a spell.
-	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","pour"]:
+	if event.size() in [5,6] and event[2]<=R.GAS and event[0] in ["blast","arc","shard","ray","sweep","spin","pour"]:
 		spell_fx.burst(event[0],event[1],event[2],event[3],event[4],event[5] if event.size()==6 else event[2])
 	elif sparks.size()<56:
 		sparks.append([event,0.0])
@@ -302,7 +312,7 @@ func _particles(dt:float):
 		var pair:Array = sparks[index]
 		var data:Array = pair[0]
 		var kind:String = data[0]
-		pair[1] += dt*(1.8 if kind=="pop" else 3.3)
+		pair[1] += dt*(1.8 if kind in ["pop","ticket","works","gravy"] else 3.3)
 		var t:float = pair[1]
 		if t>=1:
 			sparks.remove_at(index)
@@ -312,6 +322,34 @@ func _particles(dt:float):
 		# Age every burst, but skip all nine pieces if the entire arc is out of view.
 		if not spell_fx._in_view(p,radius+3.0): continue
 		var c:Color = R.HUE[data[2]]
+		if kind=="ticket":
+			# A full loyalty card: one gold ticket tumbles up off the body.
+			var turn := Basis(Vector3.UP,sin(t*9)*0.7)*Basis(Vector3.BACK,0.35-t*0.6)
+			var grow := minf(1,t*8)*minf(1,(1-t)*4)
+			var above:Vector3 = p+Vector3.UP*(2.4+t*2.4)
+			_part(LIGHT,above,Vector3(1.7,0.95,0.12)*grow,SUN,turn)
+			_part(LIGHT,above,Vector3(1.15,0.45,0.16)*grow,RED,turn)
+			continue
+		if kind=="gravy":
+			# A brown wave rolls out from the wizard, throwing globs ahead of it.
+			var out := radius*(1-pow(1-t,2.5))
+			_ring(p-Vector3.UP*0.7,out,GRAVY)
+			_ring(p-Vector3.UP*0.5,out*0.8,GRAVY.lightened(0.25))
+			for j in 18:
+				var angle:float = j*2.4
+				var far:float = out*(0.72+0.07*(j%5))
+				var up:float = sin(t*PI)*(2.6+0.7*(j%4))-0.4
+				_part(LIGHT,p+Vector3(cos(angle)*far,up,sin(angle)*far),Vector3(0.62,0.48,0.62)*(1-t*0.6),GRAVY.lightened(0.12*(j%3)),Basis(Vector3.UP,angle))
+			continue
+		if kind=="works":
+			# The Works: ketchup, mustard, relish and onion ring the body, one
+			# squirt for each status it carries.
+			var grow := minf(1,t*7)*minf(1,(1-t)*4)
+			for j in int(radius):
+				var angle:float = j*TAU/radius+t*5
+				var at := p+Vector3(cos(angle)*1.5,1.5+t*1.2,sin(angle)*1.5)
+				_part(LIGHT,at,Vector3(0.42,0.42,0.42)*grow,[RED,SUN,MINT,WHITE][j%4],Basis(Vector3.UP,angle))
+			continue
 		if kind=="blast": _ring(p,radius*sqrt(t),c)
 		var shape := Vector3(0.12,0.31,0.12)*(1-t)
 		for j in 9:

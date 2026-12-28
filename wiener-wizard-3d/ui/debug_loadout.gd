@@ -2,8 +2,8 @@ extends RefCounted
 
 const Build = preload("res://combat/build.gd")
 const Book = preload("res://combat/spellbook.gd")
-const TABS = ["Spells","Master spells","Items"]
-enum { SPELLS, MASTERS, ITEMS }
+const TABS = ["Spells","Master spells","Items","Tomes"]
+enum { SPELLS, MASTERS, ITEMS, TOMES }
 const MASTER_HINTS = [
 	"Ignite a grease pool and jump to another crowd on a kill.",
 	"Electrify a flood and split into two streams of brine.",
@@ -17,7 +17,7 @@ var tab := SPELLS
 var leaf := 0
 
 func pages() -> int:
-	var total:int = [Book.SPELLS.size(),Build.RECIPES.size(),Build.ITEMS.size()][tab]
+	var total:int = [Book.SPELLS.size(),Build.RECIPES.size(),Build.ITEMS.size(),Build.Tomes.BOOKS.size()][tab]
 	return ceili(float(total)/PAGE_SIZE)
 
 func turn(ui,direction:int):
@@ -38,21 +38,21 @@ func activate(ui,action:String):
 		ui.game.debug_loadout(false,code,-1 if Vector2i(code,5) in kit.held else 1)
 	elif action.begins_with("+") or action.begins_with("-"):
 		var code := action.substr(1).to_int()
-		ui.game.debug_loadout(tab==ITEMS,code,1 if action[0]=="+" else -1)
+		ui.game.debug_loadout(tab==ITEMS,code,1 if action[0]=="+" else -1,tab==TOMES)
 
 func step(ui,direction:int,vertical:bool):
 	var n:int = ui.board.actions.size()
 	var i:int = ui.focus
-	# Back and three tabs, then two pairs of steppers per row and a pager.
+	# Back and four tabs, then two pairs of steppers per row and a pager.
 	var stride := 1 if tab==MASTERS else 4
 	var end := n if pages()==1 else n-2
 	if not vertical:
 		ui._highlight(posmod(i+direction,n))
-	elif i<4:
-		ui._highlight(4 if direction>0 else n-1)
+	elif i<=TABS.size():
+		ui._highlight(TABS.size()+1 if direction>0 else n-1)
 	elif i>=end:
 		ui._highlight(tab+1 if direction>0 else end-1)
-	elif i+direction*stride<4:
+	elif i+direction*stride<=TABS.size():
 		ui._highlight(tab+1)
 	elif i+direction*stride>=end:
 		ui._highlight(end if end<n else tab+1)
@@ -65,7 +65,7 @@ func draw(b,kit):
 	b.heading("Debug loadout",b.c.x,o.y+24,38,540)
 	b.words("%d spells  /  %d items"%[kit.held.size(),kit.loot.size()],o.x+1180,o.y+24,19,b.ink,2)
 	for i in TABS.size():
-		b._button("tab"+str(i),TABS[i],Rect2(o.x+i*200,o.y+65,188,48),"",true,tab==i)
+		b._button("tab"+str(i),TABS[i],Rect2(o.x+i*177,o.y+65,165,48),"",true,tab==i)
 	var note := "Edits stop progress and rewards for this run."
 	if b.game.debug_run: note = "Debug run  ·  Progress and rewards off"
 	b.words(note,o.x+1180,o.y+90,18,b.accent,2)
@@ -74,7 +74,7 @@ func draw(b,kit):
 		return
 	var items := tab==ITEMS
 	var limit := 9 if items else 5
-	var total := Build.ITEMS.size() if items else Book.SPELLS.size()
+	var total := Build.Tomes.BOOKS.size() if tab==TOMES else (Build.ITEMS.size() if items else Book.SPELLS.size())
 	for j in PAGE_SIZE:
 		var code := leaf*PAGE_SIZE+j
 		if code>=total: break
@@ -82,17 +82,27 @@ func draw(b,kit):
 		var y:float = o.y+159+floori(j/2.0)*67
 		var entry:Array = Build.ITEMS[code] if items else Book.hint(code)
 		var value := 0
-		if items: value = kit.loot.count(code)
+		if tab==TOMES:
+			var book:Array = Build.Tomes.BOOKS[code]
+			value = kit.tomes.ranks.get(code,0)
+			entry = [book[0],kit.tomes.effect(code,value) if value else book[3]]
+			limit = 0 if not value and kit.tomes.ranks.size()>=Build.Tomes.LIMIT else Build.Tomes.MAX_RANK
+		elif items: value = kit.loot.count(code)
 		else:
 			for slot in kit.held:
 				if slot.x==code: value = slot.y
 		b.box(Rect2(x,y-30,582,60),b.paper,8,2 if value else 0,b.accent)
-		b.picture(b.art("items/"+b.ITEM_ART[code]) if items else b.spell(code),x+33,y,48)
+		var icon = b.art("items/"+b.ITEM_ART[code]) if items else b.spell(code)
+		if tab==TOMES: icon = b.art("perks/"+Build.Tomes.BOOKS[code][2])
+		b.picture(icon,x+33,y,48)
 		b.words(entry[0],x+68,y-11,21,b.accent if value else b.ink,0,335)
 		b.words(entry[1],x+68,y+12,16,b.muted,0,335,false)
 		_adjust(b,Rect2(x+417,y-22,48,46),"-",code,value>0)
 		b.centered(str(value),x+494,y,23,b.ink,50)
 		_adjust(b,Rect2(x+523,y-22,48,46),"+",code,value<limit)
+	if tab==TOMES:
+		b.centered("%d / 4 tomes  ·  Rank 5 maximum  ·  0 removes a tome"%kit.tomes.ranks.size(),b.c.x,o.y+468,21,b.muted)
+		return
 	b.words("Quantity 0–9" if items else "Tier 0–5  ·  0 removes a spell",o.x,o.y+709,17,b.muted)
 	b._button("prev","Previous",Rect2(b.c.x-248,o.y+685,166,48),"",true)
 	b.centered("%d / %d"%[leaf+1,pages()],b.c.x,o.y+709,21)

@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. Shop between waves. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. The catalog groups the 61 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -16,9 +16,35 @@ Spells cast automatically with independent cooldowns. Up to two can be aimed ins
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
 | Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
 
-Each level offers four distinct stat upgrades at the wave break. Roll Standard, Deluxe and Premium at 60%, 30% and 10%. The four shop slots draw from active spells (38%) and 27 passive items (62%), weighted by loadout affinity and recent offers. A full spell tray can redirect draws toward items. Locks survive rerolls and wave changes. A purchased slot stays empty until the next wave break. Chests grant three special squad powers.
+## Six spells and four tomes
 
-Two matching copies of the same tier merge automatically up to tier 5. Each tier above the first adds 45% base power and 10% casting speed. The shop can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
+Each wizard chooses one of three cards on a level. The first two spell discoveries include a compatible partner when one is enabled. A new tome fills one slot until the run ends. The next rank returns within two fresh level deals. With all four slots full, only those books can level up. High-Strikers offer tome choices, with two ranks on gold. A clipped second rank gives +6% spell power. When options run out, instant bonuses use no slot.
+
+| Tome | Per rank, up to five |
+|---|---|
+| Family Size | +8% to attack reach, area radii and jump distance |
+| Chain Reaction | Direct kills splash. Combos can jump 1, 1, 2, 2 or 3 times, starting at 8 m and gaining 1 m per rank after the first |
+| Double Dip | +3% damage for each earlier direct hit on the target, up to five. Starts over after two seconds without a hit. Any wizard's hits count |
+| Quick Service | +7% cast speed |
+| Extra Kick | +8% spell power |
+| Bullseye | +5 percentage points of critical chance, effective cap 100% |
+| Roller Skates | +5% move speed. +0.4% spell power for each m/s above 9, up to 42 m/s, held for 0.75 seconds. Cleaves and auras also hit bodies passed since the last cast for 60% damage |
+| Thick Bun | +12 max HP, restoring that amount while alive. Every point of max health above the hero's starting health, from any source, adds 0.5% spell power |
+| Extra Staff | 1, 1, 2, 2 or 3 more allies and devices for each ally spell. They share the wizard's cast speed and attack 15% faster per rank |
+| Loyalty Card | Direct hits punch a card. After 8, 6, 5, 4 or 3 punches, another equipped spell is cast where the hit landed |
+| Leftovers | +15% damage from your burn, poison and shock. A dying body passes your burn and poison to the 2, 3, 3, 4 or 5 nearest bodies within 5 m, at 60% strength plus 5 points per rank after the first. Kills by your statuses can set off Chain Reaction's splash |
+| The Works | +6% damage for each different status on the target: burn, poison, soak, oil, gum, shock and chill. Chilled and frozen count once |
+| Gravy Boat | Healing fills the boat, even at full health. Every 22, 18, 15, 12 or 10 HP healed sets off a blast around the wizard with a 6 m radius, for 40% of max health plus 6 points per rank after the first |
+
+The first hand offers a tome that suits the starter, and two spells that suit the same one bring it within two hands. [Six builds](BUILD_ARCHETYPES.md) explains what each tome is for. Free casts add no punches. Auras and allies punch less than shots, and beams least. Leftovers needs a spell that burns or poisons, and The Works needs spells with two different statuses. Gravy Boat needs Meat Sweats, Blood Cleave, Blood Burst or Blood Price.
+
+Ignite Fryer Grease with Chili Blast, electrify Hotdog Water with Shock Mustard or shatter Snow Cone's ice with Pretzel Bite. Chain Reaction seeks a fresh prepared group or pool every 0.15 seconds. The first burst deals half power and later jumps retain 72% of the previous burst. Each wizard can start one sequence every 0.4 seconds. The finishing wizard supplies the books, even when a teammate prepared the targets.
+
+Chest items grant their effects immediately and stack independently of tomes. Specialty drops require a usable effect. A duplicate gold power gives the opener a rare drop. Good Scraps can add one different, eligible item for the opener. Tip Jar is a permanent power-up that pays tickets for elite kills. Its old item ID works in debug loadouts and stays out of the drop pool.
+
+## Master spells
+
+Spell upgrades raise an owned spell by a tier. Each tier above the first adds 45% base power and 10% casting speed. A level card can fuse two compatible tier 5 spells. [Fusion](fusion.gd) runs the fused spells on the host, with the mobile game's rules and 3D numbers. Their moving parts are ordinary constructs, so clients draw them without extra packet fields.
 
 | Master | Ingredients |
 |---|---|
@@ -42,9 +68,9 @@ The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9
 
 [Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones.
 
-Each wave lasts 30 seconds plus any boss fight. The economy caps at wave 20. XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius, unless it lands in water or a sausage ate it. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
+XP pickups also earn tickets. Water uses pool area, a fire impact covering a pool’s center boils it, and each kill adds a blood circle with twice the enemy size as radius, unless it lands in water or a sausage ate it. Pool duration represents fluid depth. Each successful summon counts as an ally raised. Direct spell kills count toward that spell and its class. Lethal burn and poison ticks count separately.
 
-The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Hot raises shop prices by 25%. Shop discounts, interest and resale bonuses apply to tickets. Bite Back uses direct team damage. Power Ups describes each effect.
+The five Heat levels and 19 permanent prizes use mobile token payouts, base prices and rank limits. Bite Back rolls on XP drops. Power Ups describes each effect.
 
 The six Classics keep their 3D casting cadence. Other spells use base cooldowns scaled by haste. Damage, ranges, summon lifetimes and knockback use 3D tuning.
 
@@ -87,3 +113,7 @@ Run the combat test for every entry and snapshot path, then the network suite fo
 ## Familiar models
 
 The Chill, Shock, Fire and Rot Familiars are a popsicle, a mustard jar, a chili and a fish skeleton. `tools/build_familiars.py` generates their `.glb` files in `combat/familiars/`. Edit the shapes there, run it, then reimport. `familiars.gd` draws and animates them on every peer. `tests/familiar_preview.gd` renders each one from five angles to `artifacts/familiars.png`.
+
+## Walking summons
+
+Beefcake follows his spell icon: one wide eye, one tooth, a boulder of a fist and a coiled sausage for a shield. Blood Sausage walks upright with its claws out. `tools/build_props.py` builds each as a body and separate limbs in `combat/props/props.glb`. `_beefcake` and `_sausage` in `combat/fx/plates.gd` hold the joints and swing them from the ground covered, on every peer. Run `tests/reactions.gd` with `-- <folder> summons` to see both from five sides, standing and walking.

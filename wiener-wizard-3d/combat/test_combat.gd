@@ -72,11 +72,18 @@ func _run():
 	_reset()
 	_test_spell_fx()
 	_test_hearth()
+	_test_hearts()
+	_test_long_leap()
+	_test_aim()
+	_test_ambush()
+	_test_momentum()
 	_test_impact_layers()
 	_test_spell_looks()
+	_test_cleave_swing()
 	_test_status_looks()
 	_test_gore()
 	_test_blood()
+	_test_trails()
 	_test_damage_numbers()
 	_test_chain()
 	_test_onion_rings()
@@ -268,14 +275,9 @@ func _test_density():
 			if combat.kills==1: _check(combat.drops.size()==1,"first outer grunt awards XP")
 	var hearts = combat.drops.values().filter(func(d): return d.type==R.HEART)
 	var total := 0
-	var ranks = Director.Progress.new().ranks()
-	var build = players[1].build
 	for d in combat.drops.values():
-		if d.type==R.XP:
-			total += d.amount
-			build.collect(d.amount,ranks)
-	_check(build.tickets==28 and build.fraction==80,"wave one ticket payout and carry")
-	_check(combat.kills==108 and total==36,"triple wave one density with original XP and ticket value")
+		if d.type==R.XP: total += d.amount
+	_check(combat.kills==108 and total==36,"opening crowd shares 36 XP across 108 enemies")
 	_check(hearts.size()==1 and players[1].hp==37,"hearts and Leech use the original kill budget")
 	_reset()
 	combat.wave = 20
@@ -300,6 +302,52 @@ func _stages():
 	combat.wave = 1
 	combat._direct()
 	var base:float = combat._spawn(R.GRUNT,Vector3.ZERO).full
+	# Each extra wizard brings more enemies and a tougher boss. A lone wizard sees no change.
+	var rates := [Director.SQUAD_SPAWNS,Director.BOSS_CROWD]
+	var squad := players
+	Director.SQUAD_SPAWNS = 0.5
+	Director.BOSS_CROWD = 0.8
+	var seen := []
+	for size in [1,2,4]:
+		players = {}
+		for i in size: players[i+1] = squad.values()[0]
+		seen.append([combat.crowding(),combat.arrivals(),combat._spawn(R.GRUNT,Vector3.ZERO).full,combat._spawn(R.BILL,Vector3.ZERO).full])
+	var solo:Array = seen[0]
+	_check(solo[0]==1.0 and is_equal_approx(seen[1][0],1.5) and is_equal_approx(seen[2][0],2.5),"extra wizards bring extra packs")
+	_check(absf(seen[1][1]/solo[1]-1.5)<0.1 and absf(seen[2][1]/solo[1]-2.5)<0.2,"packs come faster for a squad")
+	_check(is_equal_approx(seen[2][2],solo[2]) and is_equal_approx(seen[2][3],solo[3]*3.4),"only bosses have more health for a squad")
+	players = squad
+	Director.SQUAD_SPAWNS = rates[0]
+	Director.BOSS_CROWD = rates[1]
+	combat.enemies.clear()
+	# Damage grows with the run, an early Cook hits like a late one, and a slow fight gets angrier.
+	rates = [Director.DAMAGE_GROWTH,Director.COOK_STAGE,Director.FURY,elapsed]
+	Director.DAMAGE_GROWTH = 0.05
+	Director.COOK_STAGE = 400.0
+	Director.FURY = 0.015
+	elapsed = 120.0
+	var cook = combat._spawn(R.COOK,Vector3.ZERO)
+	var grunt = combat._spawn(R.GRUNT,Vector3.ZERO)
+	_check(is_equal_approx(combat.threat(),1.1) and combat.might(grunt)==1.0,"enemies hit harder as the run goes on")
+	_check(is_equal_approx(combat.threat()*combat.might(cook),1.55),"The Cook hits as hard at minute two as at minute eleven")
+	combat.stage = 2
+	_check(combat._spawn(R.COOK,Vector3.ZERO).full>cook.full*2,"later Cooks start from a later clock")
+	combat.stage = 1
+	elapsed += Director.FURY_AFTER
+	_check(combat.fury(cook)==1.0 and combat.fury(grunt)==1.0,"a quick fight never angers a boss")
+	elapsed += 100.0
+	_check(is_equal_approx(combat.fury(cook),2.5) and combat.fury(grunt)==1.0,"a slow one does")
+	cook.title = "The Cook"
+	combat.boss_id = cook.id
+	combat.tick(1.0/60,{})
+	_check(combat.boss_name=="Furious Cook","and the health bar says so")
+	Director.DAMAGE_GROWTH = rates[0]
+	Director.COOK_STAGE = rates[1]
+	Director.FURY = rates[2]
+	elapsed = rates[3]
+	combat.enemies.clear()
+	combat.boss_id = -1
+	combat.boss_name = ""
 	combat.spice = 2
 	_check(is_equal_approx(combat._spawn(R.GRUNT,Vector3.ZERO).full,base*1.16) and is_equal_approx(combat.threat(),1.08),"peppers toughen the crowd")
 	combat.spice = 0
@@ -421,6 +469,22 @@ func _crowd():
 		e.cube = 1
 	parade.draw_frame(1.0/60)
 	_check(parade.counts[parade.RING]>=2*Director.MAX_MOBS and parade.counts[parade.SPIKE]>=4*Director.MAX_MOBS,"full crowd warnings and freeze effects")
+	_reset()
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var walker = combat._spawn(R.GRUNT,Vector3.BACK*8)
+	var charger = combat._spawn(R.CHARGER,Vector3.BACK*8)
+	charger.action = R.RUSH
+	charger.wind = 0.2
+	charger.face = 0.0
+	parade = combat.parade
+	parade.draw_frame(1.0/60)
+	_check(not walker.has("stride_phase") and parade.counts[parade.LIGHT]>0,"offscreen walkers skip poses but incoming charges stay marked")
+	cam.rotation.y = PI
+	parade.draw_frame(1.0/60)
+	_check(walker.has("stride_phase") and walker.stride_pos==walker.pos,"a newly visible walker resumes its stride in place")
+	cam.free()
 
 func _packed_snapshot():
 	_reset()
@@ -453,6 +517,11 @@ func _packed_snapshot():
 	host = false
 	replica.apply_snapshot(bytes_to_var(packet.decompress_dynamic(65536,FileAccess.COMPRESSION_DEFLATE)))
 	_check(replica.enemies.keys()==combat.enemies.keys(),"all crowded snapshot IDs in order")
+	var precise := true
+	for e in combat.enemies.values():
+		var other = replica.enemies[e.id]
+		precise = precise and other.type==e.type and absf(e.pos.x-other.goal.x)<=1.0/32 and absf(e.pos.z-other.goal.z)<=1.0/32
+	_check(precise,"all 384 replicated enemies retain their types and coordinate precision")
 	var remote = replica.enemies[first.id]
 	_check(remote.type==first.type and remote.action==first.action and absf(remote.wind-first.wind)<0.009 and absf(angle_difference(first.face,remote.face))<0.013,"replicated attack warning")
 	_check(remote.oil>0 and remote.flash>0 and remote.ice==0 and remote.goal.distance_to(first.pos)<0.05,"replicated status and terrain")
@@ -761,7 +830,7 @@ func _test_aimed():
 	kit.grant(Vector2i(1,1))
 	_check(kit.held[kit.aimed[1]]==Vector2i(1,2) and kit.held[kit.aimed[0]]==Vector2i(3,1),"a merged spell stays aimed")
 	kit._drop(kit.aimed[0])
-	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"selling frees its button")
+	_check(kit.aimed[0]==-1 and kit.held[kit.aimed[1]]==Vector2i(1,2),"removing an aimed spell frees its button")
 	kit.aimed = [-1,-1]
 	for spell in [Book.CLEAVE,Book.SKEWER,Book.FRYER,Book.ONION_RING,Book.STORM_RANGED,Book.FLAME_TRAP,Book.SENTRY,Book.SQUEEZE_BOTTLE,Book.FROST_CONTROL,Book.BACKSPLASH,-6]:
 		kit.held = [Vector2i(spell,1)]
@@ -1721,6 +1790,116 @@ func _test_spell_fx():
 	_check(fx_view.trails.is_empty() and fx_view.bursts.is_empty(),"expired transients cleaned up")
 
 # Fire on the ground is one bed of flames, however many puddles feed it.
+func _test_hearts():
+	var fly:float = Director.HEART_FLY
+	for seeks in [8.0,0.0]:
+		Director.HEART_FLY = seeks
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		players[1].hp = 40.0
+		combat._drop(Vector3(60,0,0),R.HEART,1)
+		_step(12)
+		if seeks:
+			_check(players[1].hp==60.0 and combat.drops.is_empty(),"a heart flies to a hurt wizard")
+			continue
+		_check(players[1].hp==40.0 and combat.drops.size()==1,"a heart stays where it fell")
+		players[1].position = Vector3(54,0,0)
+		_step(1)
+		_check(players[1].hp==60.0 and combat.drops.is_empty(),"walking close picks a heart up")
+		players[1].position = Vector3.ZERO
+		combat._drop(Vector3(60,0,0),R.HEART,1)
+		_step(Director.HEART_LIFE+0.5)
+		_check(combat.drops.is_empty(),"a heart nobody fetches fades")
+	Director.HEART_FLY = fly
+	var more:float = Director.HEART_STAGE
+	Director.HEART_STAGE = 1.0
+	_reset()
+	_check([1,2,3].map(func(n):
+		combat.stage = n
+		return combat.heart_every())==[19,38,57],"hearts take more kills in later stages")
+	Director.HEART_STAGE = more
+
+func _test_long_leap():
+	var usual:float = Director.COOK_LEAP
+	for far in [45.0,400.0]:
+		Director.COOK_LEAP = far
+		_reset()
+		combat.next_spawn = INF
+		players[2].hp = 0.0
+		var cook = _boss(R.COOK,28.0)
+		players[1].position = cook.pos+Vector3(0,0,80)
+		cook.wait = 0.0
+		_step(0.05)
+		_check((cook.action==R.LEAP)==(far>80),"The Cook leaps after a wizard who runs" if far>80 else "leap range is respected")
+		if far>80:
+			var gap:float = cook.pos.distance_to(players[1].position)
+			_step(R.WIND[R.LEAP]+R.LEAP_TIME+0.1)
+			_check(gap-cook.pos.distance_to(players[1].position)>30,"a long leap closes the gap")
+	Director.COOK_LEAP = usual
+
+# Enemies aim by how a wizard has been moving, then commit to it.
+func _test_aim():
+	var lead:float = Director.AIM_LEAD
+	for case in ["none","steady","turn"]:
+		Director.AIM_LEAD = 0.0 if case=="none" else 1.0
+		var landed := 0
+		for trial in 12:
+			_reset()
+			combat.rng.seed = 900+trial
+			combat.next_spawn = INF
+			players[2].hp = 0.0
+			players[1].position = Vector3(-24,0,-14)
+			players[1].velocity = Vector3(12,0,0)
+			var spitter
+			for i in 180:
+				if i==90:
+					spitter = combat._spawn(R.SPITTER,Vector3.ZERO)
+					spitter.wait = 0.0
+				if case=="turn" and i==95: players[1].velocity *= -1
+				players[1].position += players[1].velocity/60
+				_step(1.0/60)
+				if spitter: spitter.wait = 9.0 if spitter.action==R.WALK and i>90 else spitter.wait
+			landed += int(damage.has(1))
+		if case=="steady": _check(landed>0 and landed<12,"some spit meets a wizard who runs straight on")
+		else: _check(landed==0,"spit misses: "+case)
+	Director.AIM_LEAD = lead
+
+# A crowd must not mirror a wizard's every step.
+func _test_momentum():
+	var turn:float = Director.TURN
+	Director.TURN = 3.0
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	players[1].position = Vector3(0,0,-20)
+	var mobs := range(6).map(func(i): return combat._spawn(R.GRUNT,Vector3(i*3-8,0,0)))
+	_step(0.5)
+	var before:Array = mobs.map(func(e): return e.way)
+	players[1].velocity = Vector3(26,0,0)
+	_step(0.05)
+	_check(range(6).all(func(i): return before[i].angle_to(mobs[i].way)<0.3),"a burst of speed does not turn the crowd at once")
+	var ways := mobs.map(func(e): return snappedf(e.way.signed_angle_to(combat._flat(players[1].position-e.pos),Vector3.UP),0.02))
+	_check(ways.any(func(w): return w!=ways[0]),"each enemy takes its own line")
+	players[1].velocity = Vector3.ZERO
+	players[1].position = mobs[0].pos+Vector3(0,0,8)
+	_step(4)
+	_check(damage.has(1),"momentum still lets them arrive")
+	Director.TURN = turn
+
+func _test_ambush():
+	var share:float = Director.SPAWN_AHEAD
+	Director.SPAWN_AHEAD = 1.0
+	_reset()
+	players[2].hp = 0.0
+	combat.habits[1] = Vector3(12,0,0)
+	var points := range(40).map(func(i): return combat._ambush_point(i,14.0))
+	_check(points.all(func(at): return at.x>10 and at.length()>=14),"packs arrive in front of a running wizard")
+	combat.habits[1] = Vector3.ZERO
+	points = range(40).map(func(i): return combat._ambush_point(i,14.0))
+	_check(points.any(func(at): return at.x>5) and points.any(func(at): return at.x<-5),"a wizard standing still is surrounded")
+	Director.SPAWN_AHEAD = share
+
 func _test_hearth():
 	const DT = 1.0/60
 	_reset()
@@ -1795,6 +1974,61 @@ func _test_impact_layers():
 	combat.parade.draw_frame(0.65)
 	fx_view.burst("arc",Vector3.ZERO,R.SHOCK,1,Vector3.RIGHT)
 	_check(fx_view.bursts.size()==fx_view.MAX_BURSTS and fx_view.bursts.back().kind=="arc","fresh hit replaces old residue")
+	_reset()
+
+# Records what a swing draws, because a headless renderer keeps no transforms.
+class Swing:
+	var blades := []
+	var wakes := []
+	func put(at, a, b):
+		if a is Basis: wakes.append([at,a,b])
+		elif String(at).begins_with("cleaver"): blades.append([a,b])
+
+# The blade cuts edge first across the damage cone and its wake stays behind it.
+func _test_cleave_swing():
+	const Plates = preload("fx/plates.gd")
+	_check(absf(cos(Plates.SWING_ARC)-0.45)<0.01,"the swing covers the cone that takes damage")
+	for angle in [-1.0,-0.3,0.4,1.0]:
+		_check(is_equal_approx(Plates.swing_angle(Plates.swing_time(angle)),angle),"pieces drop as the blade passes")
+	var plates := Plates.new()
+	plates.brush = preload("fx/brush.gd").new()
+	plates.brush.batch = Swing.new()
+	plates.brush.eye = Vector3.UP*50
+	for spell in Plates.SWORDS:
+		for forward in [Vector3.FORWARD,Vector3.RIGHT]:
+			var seen := Swing.new()
+			plates.props = seen
+			plates.slashes = seen
+			var cast := {"kind":"sweep","spell":spell,"hue":0,"pos":Vector3.UP,"target":Vector3.UP+forward*5.5,"radius":5.5,"age":0.0,"life":0.55}
+			for frame in 13:
+				cast.age = frame/60.0
+				plates.line(cast,cast.age/cast.life)
+			_check(seen.blades.size()==13 and seen.wakes.size()==12,"blade and wake for spell %d" % spell)
+			var clean := true
+			for i in range(1,12):
+				var step:Vector3 = seen.blades[i+1][0]-seen.blades[i][0]
+				# The cutting edge is the underside of the prop.
+				if i<11: clean = clean and step.normalized().dot(-seen.blades[i][1].y.normalized())>0.9
+				var wake = seen.wakes[i-1]
+				var lead:Vector3 = wake[1]*Vector3(-sin(wake[2].b),1,-cos(wake[2].b))
+				clean = clean and wake[2].g<wake[2].b and lead.normalized().dot(seen.blades[i][1].x.normalized())>0.999
+			_check(clean,"spell %d leads with its edge and trails its wake" % spell)
+	# Every direction that takes damage gets a swing.
+	for row in [[Book.CLEAVE,1,["sweep"]],[Book.CLEAVE,2,["sweep","sweep"]],[Book.CLEAVE,5,["spin"]],[Book.FROST_SWEEP,5,["sweep","sweep"]]]:
+		_reset()
+		combat.arsenal.tier = row[1]
+		combat.arsenal._line(combat,1,row[0],Vector3.UP,Vector3.FORWARD,1.0)
+		var swings = combat.events.filter(func(event): return event[0] in ["sweep","spin"])
+		_check(swings.map(func(event): return event[0])==row[2],"swings for spell %d tier %d" % [row[0],row[1]])
+		if swings.size()==2: _check((swings[0][4]-swings[0][1]).is_equal_approx(swings[1][1]-swings[1][4]),"the second swing covers the back")
+		combat.effect(combat.events)
+		combat.events.clear()
+		combat.parade.draw_frame(0.06)
+		combat.parade.draw_frame(0.06)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==swings.size(),"a wake for each swing")
+		combat.parade.draw_frame(1.0)
+		combat.parade.draw_frame(0.016)
+		_check(combat.parade.spell_fx.slashes.multimesh.visible_instance_count==0,"swings end")
 	_reset()
 
 # Two spells must never share a missile, and every prop they name must exist.
@@ -1935,7 +2169,7 @@ func _test_gore():
 		_check(pools.size()<20 and area>120,"kills merge into wide pools "+str([pools.size(),area]))
 	var before = combat.fields.size()
 	for i in 1600: gore.spill(Vector3(i%40*6-120,0,i/40*6-120),1.0,combat._height,combat.ground.standing)
-	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS)*2,"the coat is bounded and leaves the ground budget alone")
+	_check(combat.fields.size()==before and gore.multimesh.instance_count==(gore.POOLS+gore.DROPS+gore.STREAKS)*2,"the coat is bounded and leaves the ground budget alone")
 	combat.parade.draw_frame(gore.LIFE+1.0)
 	_check(wet.call(gore).is_empty(),"blood dries up in the end")
 	# Never hang over a ledge.
@@ -1982,6 +2216,21 @@ func _test_blood():
 	_check(not replica.parade.spell_fx.pulls.is_empty(),"blood runs into the sausage")
 	replica.parade.draw_frame(0.3)
 	_check(not raise.call(),"the pool cannot be spent twice")
+	# Both walking summons arrive whole on every screen, and their legs swing as they go.
+	combat._make_field(Director.Arsenal.OBJECT+Book.GRISTLE_TANK,Vector3(0,0,8),1,0,4.0,9)
+	share.call()
+	for screen in [combat,replica]:
+		var props = screen.parade.spell_fx.props
+		screen.parade.draw_frame(1.0/60)
+		var parts = ["beefcake","beef_fist","beef_coil","beef_leg","sausage","sausage_arm","sausage_leg"].map(func(kind): return props.drawn(kind))
+		_check(parts==[1,1,1,2,1,2,2],"summons have all their limbs %s" % [parts])
+	var tank = combat.fields.values().filter(func(f): return f.type==Director.Arsenal.OBJECT+Book.GRISTLE_TANK)[0]
+	var before:float = tank.gait
+	for i in 5:
+		tank.pos.x += 0.1
+		combat.parade.draw_frame(1.0/60)
+	_check(is_equal_approx(tank.gait,fposmod(before+0.5*PI/1.5,TAU)) and tank.pace>0.4 and tank.way.x>0.5,"Beefcake walks where he is going")
+	combat.fields.erase(tank.id)
 	# What a sausage kills leaves nothing on any screen.
 	kill.call(Vector3(0,0,20),Book.SPELLS[Book.NECROMANCY].id)
 	_check(gore.pooled(Vector3(0,0,20))==0 and copy.pooled(Vector3(0,0,20))==0,"sausages eat what they kill")
@@ -2002,6 +2251,69 @@ func _test_blood():
 	for i in gore.BLOTS: combat.parade.draw_frame(0.016)
 	_check(gore.blots.is_empty(),"the water clears")
 	replica.free()
+	_reset()
+
+# Sliding through blood drags a trail, and a new stage starts clean.
+func _test_trails():
+	_reset()
+	var gore = combat.parade.spell_fx.gore
+	var first:int = gore.POOLS+gore.DROPS
+	var trail = func(): return gore.spots.slice(first).filter(func(s): return gore.wet(s))
+	var glide = func(from:Vector3,to:Vector3,sliding:bool,speed:=20.0):
+		var ticks := ceili(from.distance_to(to)/speed*60)
+		for i in ticks+1:
+			players[1].position = from.lerp(to,float(i)/ticks)
+			players[1].sliding = sliding
+			combat.parade.draw_frame(1.0/60)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(trail.call().is_empty(),"a slide over clean ground leaves nothing")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	combat.fields.clear() # Only the lasting coat is left.
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),false)
+	_check(trail.call().is_empty(),"walking through blood leaves no trail")
+	var body:float = gore.pooled(Vector3.ZERO)
+	for speed in [6.0,20.0,60.0]:
+		glide.call(Vector3(-5,0,0),Vector3(30,0,0),true,speed)
+		var row:Array = trail.call()
+		row.sort_custom(func(a,b): return a.pos.x<b.pos.x)
+		_check(row.size()>5 and row[0].pos.x-row[0].half>0 and row[0].pos.x-row[0].half<1.9,"the trail starts at the pool, at %d m/s"%speed)
+		var linked := true
+		for i in range(1,row.size()):
+			var a = row[i-1]
+			var b = row[i]
+			linked = linked and absf(a.pos.x+a.half-b.pos.x+b.half)<0.06 and is_equal_approx(a.tip,b.radius) and b.tip<b.radius
+		_check(linked,"the trail is unbroken and thins out, at %d m/s"%speed)
+		var tail:float = row[-1].pos.x+row[-1].half
+		_check(tail>gore.TRAIL-1 and tail<gore.TRAIL+4,"the blood runs out, at %d m/s"%speed)
+		for i in range(first,gore.spots.size()):
+			gore.spots[i] = gore.Spot.new()
+			gore._write(i)
+		players[1].sliding = false
+		combat.parade.draw_frame(2.0)
+	_check(gore.pooled(Vector3.ZERO)==body and gore.pooled(Vector3(8,0,0))==0,"a trail is paint and feeds nobody")
+	# Water rinses it off.
+	combat.ground.pour(R.WATER,Vector3(6,0,0),1.5,1,9)
+	glide.call(Vector3(-5,0,0),Vector3(30,0,0),true)
+	_check(not trail.call().is_empty() and trail.call().all(func(s): return s.pos.x<6),"water rinses a wizard")
+	# A teleport draws no line across the park.
+	combat.fields.clear()
+	combat.ground.dirty = true
+	glide.call(Vector3(-5,0,0),Vector3(3,0,0),true)
+	players[1].position = Vector3(60,0,0)
+	combat.parade.draw_frame(1.0/60)
+	_check(trail.call().all(func(s): return s.half<2),"a teleport breaks the trail")
+	# Enough sliding to wrap the ring.
+	for i in 40: glide.call(Vector3(-3,0,0),Vector3(20,0,0),true,40.0)
+	_check(trail.call().size()<=gore.STREAKS and gore.spots.size()==first+gore.STREAKS,"trails are bounded")
+	gore._blot(Vector3.ZERO,1)
+	combat.parade.spell_fx.drink(Vector3(40,0,0))
+	combat.enter_stage(2,elapsed)
+	_check(gore.spots.all(func(s): return not gore.wet(s)) and gore.blots.is_empty() and gore.pooled(Vector3.ZERO)==0,"no blood follows you to a new stage")
+	glide.call(Vector3(-5,0,0),Vector3(5,0,0),true)
+	_check(trail.call().is_empty(),"nor does it stay on the wizard")
+	combat._die(combat._spawn(R.GRUNT,Vector3.ZERO))
+	_check(gore.pooled(Vector3.ZERO)==1,"the new stage can be bloodied")
 	_reset()
 
 # Optional rendered smoke test, run with -- --lineup and a graphical display.

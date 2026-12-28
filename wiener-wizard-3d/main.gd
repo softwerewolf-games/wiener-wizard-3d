@@ -34,6 +34,7 @@ var squad_level := 0
 var squad_xp := 0
 var pending_levels := 0
 var offer_kind := "level"
+var xp_change := 0.0 # Fractions of XP left over from sharing pickups.
 var ticket_change := {} # Peer id to fractions of a ticket from bonuses.
 var level_pause := false
 var level_timer := 0.0
@@ -51,9 +52,6 @@ var paused := false
 var paused_by := 0
 var resume_countdown := 0.0
 
-var browsing := {}
-var market := {}
-var intermission := false
 var revision := 0
 var revisions := {}
 var elapsed := 0.0
@@ -86,6 +84,8 @@ var peak_height := 0.0
 
 const Progress = preload("res://progression.gd")
 var profile = Progress.new()
+const RunLog = preload("res://run_log.gd")
+var run_log:RunLog # Host only, while a run is being recorded.
 var started := false
 var debug_run := false
 var heat := 0
@@ -120,11 +120,26 @@ func _warm_up():
 	add_child(warmup) # Stays, because it keeps the compiled shaders alive.
 	warmup.run()
 
-func _process(_dt):
+func _process(dt):
 	steam.update()
+	if run_log and mode=="playing" and not is_frozen(): run_log.frame(dt)
+
+# Only the host sees everything, so only the host records.
+func _record():
+	var folder := RunLog.folder()
+	if not host or run_log or not folder: return
+	run_log = RunLog.new(self,folder)
+	combat.run_log = run_log
+
+func _stop_recording(result:String):
+	if not run_log: return
+	run_log.finish(result)
+	run_log = null
+	if is_instance_valid(combat): combat.run_log = null
 
 func _exit_tree():
 	_finish_draft()
+	_stop_recording("closed")
 	profile.save()
 	if steam.active:
 		if steam.peer: steam.peer.close()
@@ -155,7 +170,10 @@ func all_alive_busy() -> bool:
 	return any_alive
 
 func is_frozen() -> bool:
-	if team_paused or paused or resume_countdown > 0.0 or level_pause:
+	return resume_countdown > 0.0 or _waiting_for_players()
+
+func _waiting_for_players() -> bool:
+	if team_paused or paused or level_pause:
 		return true
 	if host:
 		return not busy.is_empty() and all_alive_busy()
@@ -213,6 +231,7 @@ func _begin(plan := {}):
 	heat = profile.heat if host else 0
 	squad_level = 0
 	squad_xp = 0
+	xp_change = 0.0
 	pending_levels = 0
 	level_pause = false
 	level_timer = 0.0
@@ -262,6 +281,7 @@ func _failed():
 
 func leave():
 	if host and started and mode=="playing": _credit()
+	_stop_recording("quit")
 	_end_run()
 	mode = "menu"
 	if kind != "solo" and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
@@ -280,7 +300,6 @@ func leave():
 # packets from the old run are never mistaken for the next one.
 func _end_run():
 	started = false
-	intermission = false
 	level_pause = false
 	level_timer = 0.0
 	waiting_level = false
@@ -289,6 +308,7 @@ func _end_run():
 	resume_countdown = 0.0
 	squad_level = 0
 	squad_xp = 0
+	xp_change = 0.0
 	pending_levels = 0
 	busy.clear()
 	busy_peers.clear()
@@ -297,8 +317,6 @@ func _end_run():
 	chest_version = 0
 	personal_boon = false
 	ticket_change.clear()
-	browsing.clear()
-	market.clear()
 	revisions.clear()
 	revision = 0
 	profile.save()
@@ -336,7 +354,6 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 		p.speed_mult += 0.005*ranks[Progress.RAIL]
 		if host:
 			p.build.tickets += 2 * ranks[Progress.FLOAT_XP]
-	p.build.wave = mini(20,combat.wave)
 	p.triple_jump = bool(prizes.collected & 2)
 	if host:
 		invulnerable[id] = elapsed + 3.0
@@ -344,6 +361,7 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 			p.level = squad_level
 			p.xp = squad_xp
 			p.power += maxf(0, squad_level - 2) * 0.1
+	if run_log: run_log.about("join",id,run_log._wizard(id))
 	_refresh_mouse()
 
 func _member(index:int,label:String,hero:int,badges:int,disabled:int,ranks:PackedByteArray) -> Dictionary:
@@ -465,10 +483,11 @@ func _peer_left(id):
 		party.erase(id)
 		_share_party()
 	if not players.has(id): return
+	if run_log: run_log.about("leave",id)
+	combat.chains.forget(id)
 	players[id].queue_free()
 	for d in [players,slots,inputs,last_input,targets,invulnerable,offers]: d.erase(id)
 	order.erase(id)
-	browsing.erase(id)
 	revisions.erase(id)
 	level_picks.erase(id)
 	busy.erase(id)
@@ -478,11 +497,15 @@ func _peer_left(id):
 		_share_picks()
 		_check_level_done()
 
+func _wants_capture() -> bool:
+	return mode == "playing" and not _waiting_for_players() and choices.is_empty() and chest_reveal.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
+
 func controls_enabled() -> bool:
-	return mode == "playing" and not is_frozen() and choices.is_empty() and chest_reveal.is_empty() and not waiting_level and players.has(me) and players[me].hp > 0
+	return resume_countdown <= 0.0 and _wants_capture()
 
 func _refresh_mouse():
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if controls_enabled() else Input.MOUSE_MODE_VISIBLE
+	# Recapture when the last menu closes. Ignore mouse motion until play resumes.
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _wants_capture() else Input.MOUSE_MODE_VISIBLE
 
 func _input(event):
 	if (event is InputEventKey and event.is_action_pressed("ui_cancel")) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed):
@@ -540,11 +563,15 @@ func can_debug_loadout() -> bool:
 		and supports_debug_loadout(OS.get_name(),OS.is_debug_build(),OS.has_feature("internal"))
 
 # Local only. Never route these edits through trade() or the upgrade RPC.
-func debug_loadout(item:bool,code:int,delta:int) -> bool:
+func debug_loadout(item:bool,code:int,delta:int,tome:=false) -> bool:
 	if not can_debug_loadout() or delta not in [-1,1]: return false
 	var p = players[me]
 	var previous_hp:float = p.hp
-	if item:
+	if run_log: run_log.about("debug",me,{"item":item,"tome":tome,"code":code,"change":delta})
+	if tome:
+		if not p.build.tomes.change(p,code,delta,true): return false
+		combat.chains.forget(me)
+	elif item:
 		if not p.build.debug_item(p,code,delta): return false
 	else:
 		if not p.build.debug_spell(p,code,delta,combat.automatic.get(me,[])): return false
@@ -571,18 +598,12 @@ func _physics_process(dt):
 		return
 	if mode != "playing": return
 
-	# Handle team-wide pause, 3-second unpause countdown, and co-op level-up pause.
-	# Crucially, we NEVER zero velocity or run actor.simulate() while frozen, so 100%
-	# of every wizard's air/slide/dash momentum is preserved on resume.
-	if team_paused or paused:
-		if host and kind == "host":
-			frame += 1
-			if frame % 4 == 0: _broadcast()
-		return
-	if resume_countdown > 0.0:
+	# Resume on the tick that clears the overlay. Three seconds of 60 Hz
+	# subtractions can leave a tiny positive remainder and cost another tick.
+	if resume_countdown > 0.0 and not (team_paused or paused):
 		resume_countdown = maxf(0.0, resume_countdown - dt)
-		if resume_countdown <= 0.0:
-			_refresh_mouse()
+		if is_zero_approx(resume_countdown): resume_countdown = 0.0
+	if team_paused or paused or resume_countdown > 0.0:
 		if host and kind == "host":
 			frame += 1
 			if frame % 4 == 0: _broadcast()
@@ -592,7 +613,7 @@ func _physics_process(dt):
 			level_timer = maxf(0.0, level_timer - dt)
 			if level_timer <= 0.0:
 				for id in offers.keys():
-					_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
+					_timeout_pick(id)
 			if kind == "host":
 				frame += 1
 				if frame % 4 == 0: _broadcast()
@@ -609,6 +630,7 @@ func _physics_process(dt):
 	if not started:
 		started = true
 		_progress({"runs":1,"wave":1})
+		_record()
 	frame += 1
 	var p = players[me]
 	var cmd = p.read_input(dt)
@@ -640,26 +662,32 @@ func _physics_process(dt):
 		if actor.hp>0:
 			var r = actor.ranks
 			var regen = 0.4*r[Progress.COOKER]+actor.build.stats.get("Regen",0)*0.1
-			if regen: actor.hp = minf(actor.max_hp,actor.hp+dt*regen)
+			if regen: combat.heal(id,dt*regen,true,"regeneration")
 			var moved = Vector2(actor.position.x-previous.x,actor.position.z-previous.z).length()
 			actor.deeds.distance = actor.deeds.get("distance",0.0)+moved
 			if moved<0.001: actor.deeds.still = actor.deeds.get("still",0.0)+dt
 		if (prizes.collected & 4) and dash_ready and actor.dash_cooldown > dt:
-			combat.dash_fire(actor.position,actor.power)
+			combat.dash_fire(actor.position,actor.power,id)
 	prizes.step(dt, inputs)
 	if elapsed >= 22.0 and elapsed - dt < 22.0 and not players.values().any(func(a): return a.build.chests_opened > 0):
 		_announce("Loot the fairground, find the Last Call Bell and beat The Cook to reach stage 2!")
 	combat.tick(dt,inputs)
 	if combat.damage_dealt>0:
-		for actor in players.values():
-			if actor.hp>0 and actor.ranks[Progress.BITE]:
-				actor.hp = minf(actor.max_hp,actor.hp+combat.damage_dealt*0.005*actor.ranks[Progress.BITE])
+		var spilled:float = combat.gravy.spilled
+		for id in players:
+			var bite:float = 0.005*players[id].ranks[Progress.BITE]
+			if not bite: continue
+			combat.heal(id,(combat.damage_dealt-spilled)*bite,true,"Bite Back prize")
+			# A gravy blast still feeds its wizard, but not the boat.
+			if spilled: combat.heal(id,spilled*bite,false,"Bite Back prize")
+		combat.gravy.spilled = 0.0
 		combat.damage_dealt = 0.0
 	for c in inputs.values():
 		c.jump = false
 		c.dash = false
 		c.cast = 0
 		c.interact = false
+	if run_log: run_log.tick(dt)
 	if mode=="playing": _revives(dt)
 	if frame%60==0 or mode!="playing": _credit()
 	if kind == "host" and (frame % 4 == 0 or mode != "playing"): _broadcast()
@@ -687,7 +715,10 @@ func _snapshot_roster() -> Dictionary:
 		var p = players[id]
 		var values = []
 		for field in STATS: values.append(p.get(field))
-		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,[p.build.held,p.build.tickets,combat.wave,combat.wave_ticks,p.build.loot,p.build.stats,p.build.tray,p.build.aimed,p.build.chests_opened],values,last_input.get(id,[0])[0]]
+		var kit = p.build
+		var loadout := [kit.held,kit.tickets,combat.wave,combat.wave_ticks,kit.loot,kit.stats,
+			p.ranks,kit.aimed,kit.chests_opened,kit.tomes.packed()]
+		roster[id] = [slot(id),p.position,p.velocity,p.aim,p.yaw,p.sliding,loadout,values,last_input.get(id,[0])[0]]
 	return roster
 
 func _snapshot_packet(roster:Dictionary,world:Array) -> PackedByteArray:
@@ -760,14 +791,15 @@ func _sync(tick:int,time:float,roster:Dictionary,world:Array,loop:bool):
 		for i in STATS.size(): p.set(STATS[i],row[7][i])
 		p.build.held = row[6][0]
 		p.build.tickets = row[6][1]
-		p.build.tray = row[6][6]
+		# Use the host's ranks for the prices shown beside chests and rerolls.
+		if row[6][6] is PackedByteArray: p.ranks = row[6][6]
 		p.build.aimed = row[6][7]
 		combat.wave = row[6][2]
 		combat.wave_ticks = row[6][3]
 		p.build.loot = row[6][4]
 		p.build.stats = row[6][5]
 		if row[6].size() > 8: p.build.chests_opened = row[6][8]
-		p.build.wave = mini(20,combat.wave)
+		if row[6].size()>9: p.build.tomes.sync(row[6][9])
 		if fresh or id != me:
 			targets[id] = row[1]
 			if fresh: p.position = row[1]
@@ -805,13 +837,17 @@ func hurt(id:int,amount:float,impulse:Vector3=Vector3.ZERO,grace:float=0.45) -> 
 	var p = players[id]
 	if p.hp <= 0: return false
 	var dodge = 0.005*p.ranks[Progress.APRON]+0.01*p.build.stats.get("Dodge",0)
-	if dodge and combat.rng.randf()<minf(0.8,dodge): return false
+	if dodge and combat.rng.randf()<minf(0.8,dodge):
+		if run_log: run_log._tally(id).dodged += 1
+		return false
 	amount = maxf(0,(amount+(2 if heat>=1 else 0))*combat.threat()-0.2*p.ranks[Progress.CRUST]-p.build.stats.get("Armour",0))
 	p.deeds.hits = p.deeds.get("hits",0)+1
+	var before:float = p.hp
 	p.hp = maxf(0,p.hp-amount)
 	if p.hp<=0 and not p.saved_once and p.ranks[Progress.WIND]:
 		p.saved_once = true
 		p.hp = p.ranks[Progress.WIND]
+	if run_log: run_log.struck(id,before-p.hp,combat.menace)
 	combat.arsenal.on_hurt(combat,id,p)
 	invulnerable[id] = elapsed + grace+p.ranks[Progress.FEET]/60.0
 	if impulse: boost(id,impulse)
@@ -827,7 +863,9 @@ func scald(id:int,amount:float):
 	if not host or not players.has(id) or busy.has(id) or elapsed < invulnerable.get(id,0.0): return
 	var p = players[id]
 	if p.hp<=0: return
+	var before:float = p.hp
 	p.hp = maxf(0,p.hp-amount*(1-minf(0.85,0.5+0.01*p.build.stats.get("FireResistance",0))))
+	if run_log: run_log.struck(id,before-p.hp,combat.menace,false)
 	if p.hp>0: return
 	if id==me: sound("down")
 	_refresh_mouse()
@@ -846,6 +884,7 @@ func _revives(dt):
 			p.revive = 0
 			p.hp = p.max_hp*0.55
 			invulnerable[players.find_key(p)] = elapsed+3
+			if run_log: run_log.about("revived",players.find_key(p))
 			_announce("Back on the bun!")
 			sound("revive")
 			_refresh_mouse()
@@ -858,6 +897,12 @@ func add_tickets(id:int, amount:int):
 	var p = players[id]
 	p.build.tickets += amount
 	p.deeds.tickets = p.deeds.get("tickets", 0) + amount
+
+# An elite pays every Tip Jar owner once, regardless of the killing spell.
+func on_elite_defeated():
+	for id in order:
+		var p = players[id]
+		add_tickets(id,p.ranks[Progress.JAR]+p.build.stats.get("EliteTickets",0))
 
 func spend_tickets(id:int, amount:int) -> bool:
 	if not players.has(id): return false
@@ -876,14 +921,18 @@ func award(amount:int):
 	if not host or mode!="playing": return
 	sound("pickup")
 	var leader = players.get(1)
+	var pay:float = amount * combat.stage_value() / combat.crowding()
 	for id in order:
 		var p = players[id]
-		var frac:float = ticket_change.get(id, 0.0) + amount * combat.stage_value() * (1.0 + 0.005 * p.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
+		var frac:float = ticket_change.get(id, 0.0) + pay * (1.0 + 0.005 * p.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
 		# Tiny pickups add up, so a small bonus is never rounded away.
 		var gained := floori(frac + 0.0001)
 		ticket_change[id] = maxf(0.0, frac - gained)
 		add_tickets(id, gained)
-	squad_xp += amount * combat.stage_value()
+	xp_change += pay
+	var earned := floori(xp_change + 0.0001)
+	xp_change = maxf(0.0, xp_change - earned)
+	squad_xp += earned
 	var leveled := 0
 	var req := need(squad_level, leader)
 	while squad_xp >= req:
@@ -891,9 +940,13 @@ func award(amount:int):
 		squad_level += 1
 		leveled += 1
 		req = need(squad_level, leader)
-	for p in players.values():
+	for id in players:
+		var p = players[id]
 		p.level = squad_level
 		p.xp = squad_xp
+		# Count earned levels once, even if the player rerolls or times out.
+		if leveled>0 and p.hp>0 and p.ranks[Progress.BUN]:
+			combat.heal(id,p.max_hp*0.01*Progress.BUN_HEAL*p.ranks[Progress.BUN]*leveled,true,"Warm Bun")
 	if leveled > 0:
 		pending_levels += leveled
 		if not level_pause: _next_offer()
@@ -919,11 +972,10 @@ func _begin_personal_boon(id:int, golden:bool):
 	_send_level_offer(id, false, reason, false, LEVEL_TIMEOUT)
 	_refresh_mouse()
 
-func open_chest_reveal(id:int, reward:Dictionary, stack_count:int, chest_kind:int):
+func open_chest_reveal(id:int, reward:Dictionary, chest_kind:int):
 	if not host or not players.has(id): return
 	revisions[id] = revisions.get(id, 0) + 1
 	var payload := reward.duplicate()
-	payload["count"] = stack_count
 	payload["chest_kind"] = chest_kind
 	payload["version"] = revisions[id]
 	busy[id] = {"kind": "chest", "timer": LEVEL_TIMEOUT, "golden": false}
@@ -988,7 +1040,7 @@ func _step_busy_timers(dt:float):
 			if entry.kind == "chest":
 				_end_chest(id, revisions.get(id, 0))
 			elif offers.has(id):
-				_act(id, "pick", Build.safe_choice(offers[id]), revisions.get(id, 0))
+				_timeout_pick(id)
 			else:
 				busy.erase(id)
 
@@ -1061,13 +1113,19 @@ func _reroll(id:int):
 		_notify_peer(id, "No rerolls left this run")
 		return
 	var cost := Build.level_reroll_cost(kit.level_rerolls, p.ranks)
-	if not spend_tickets(id, cost):
+	if tickets_of(id)<cost:
 		_notify_peer(id, "Need %d Tickets to reroll" % cost)
 		return
-	kit.level_rerolls += 1
 	var is_personal:bool = busy.get(id, {}).get("kind", "") == "shrine"
 	var reason:String = ("golden" if busy[id].get("golden", false) else "boon") if is_personal else offer_kind
-	offers[id] = _deal(p, reason, offers[id])
+	var next := _deal(p,reason,offers[id])
+	if next.all(func(card): return card in offers[id]):
+		_notify_peer(id,"No other choices available")
+		return
+	if not spend_tickets(id,cost): return
+	if run_log: run_log.about("reroll",id,{"why":reason,"offer":offers[id].map(RunLog.card),"cost":cost})
+	kit.level_rerolls += 1
+	offers[id] = next
 	if is_personal:
 		busy[id].timer = maxf(float(busy[id].timer), REROLL_TIME)
 		_send_level_offer(id, false, reason, false, float(busy[id].timer))
@@ -1133,6 +1191,15 @@ func trade(action:String,index:=-1):
 func _select(action:String,index:int,version:int):
 	if host: _act(multiplayer.get_remote_sender_id(),action,index,version)
 
+func _timeout_pick(id:int):
+	var pick := Build.safe_choice(offers[id])
+	if pick<0:
+		# No safe selection in this hand. Only the host timeout can do this.
+		offers[id] = [Build.Tomes.instant(0)]
+		pick = 0
+	if run_log: run_log.late = true
+	_act(id,"pick",pick,revisions.get(id,0))
+
 func _act(id,action:String,index:int,version:int):
 	if mode!="playing" or not players.has(id): return
 	var p = players[id]
@@ -1147,6 +1214,9 @@ func _act(id,action:String,index:int,version:int):
 		if action!="pick" or index<0 or index>=offers[id].size(): return
 		var item = offers[id][index]
 		p.build.apply_choice(p, item)
+		if run_log:
+			var shrine:bool = busy.get(id,{}).get("kind","")=="shrine"
+			run_log.picked(id,offers[id],index,("golden" if busy[id].golden else "boon") if shrine else offer_kind)
 		offers.erase(id)
 		if busy.get(id, {}).get("kind", "") == "shrine":
 			busy.erase(id)
@@ -1166,8 +1236,7 @@ func _finish(result):
 	if not debug_run and not endless and mode=="playing":
 		profile.finish(mini(20,combat.wave),heat,result=="victory",combat.stage-1)
 		if result=="defeat": profile.record_character({"deaths":1})
-	market = {}
-	browsing.clear()
+	_stop_recording(result)
 	mode = result
 	team_paused = false
 	paused = false
@@ -1190,6 +1259,7 @@ func win():
 		for id in order: add_tickets(id, bonus)
 		_rally()
 		prizes.open_gate()
+		if run_log: run_log.note("cleared",{"stage":combat.stage})
 		_announce("Stage %d cleared! +%d Tickets. Loot up, then take the gate!" % [combat.stage,bonus])
 		return
 	combat.record("wins")
@@ -1225,12 +1295,14 @@ func next_stage():
 @rpc("authority","reliable")
 func _enter_stage(stage:int,layout:int,plan:Dictionary,time:float,tick:int):
 	if mode!="playing": return
+	if run_log: run_log.sample() # Keep the last stage out of the next one.
 	map_seed = layout
 	park.rebuild(map_seed,plan)
 	if host and map_seed!=0: _draft_layout()
 	park.set_mood(stage)
 	combat.enter_stage(stage,time)
 	prizes.enter_stage()
+	if run_log: run_log.note("stage",{"stage":stage,"park":layout})
 	predictions.clear()
 	fragments.clear()
 	if not host: last_frame = maxi(last_frame,tick)
@@ -1278,6 +1350,7 @@ func continue_endless():
 			p.revive = 0
 		for id in party: # Anyone who joined during the results.
 			if not players.has(id): _join_run(id)
+		_record()
 		_announce("Overtime! Keep zooming — ring the Last Call Bell again anytime.")
 		_refresh_mouse()
 
@@ -1331,7 +1404,9 @@ func _test(dt):
 		return
 	max_players_seen = maxi(players.size(),max_players_seen)
 	if not chest_reveal.is_empty(): dismiss_chest()
-	if not choices.is_empty(): choose(0)
+	if choices and players.has(me):
+		var tome := choices.find_custom(func(card): return card.kind=="tome")
+		choose(tome if tome>=0 and players[me].build.tomes.ranks.is_empty() else 0)
 	if players.has(me):
 		var p = players[me]
 		if kind=="join" and frame%30==0 and p.build.aimed[0]<0: trade("aim",0)
@@ -1349,7 +1424,9 @@ func _test(dt):
 	if kind=="join" and test_clock>30 and players.has(me): assert(players[me].build.aimed[0]>=0)
 	if test_clock > (39.0 if host else 34.0+slot(me)*0.6):
 		print("TEST_SUMMARY ",[kind,mode,me,max_players_seen,move_distance,peak_height,peak_level,peak_kills,last_frame])
-		var ok = move_distance>10 and peak_height>1 and peak_level>=1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
+		var has_book:bool = players.has(me) and not players[me].build.tomes.ranks.is_empty()
+		print("TEST_TOMES ",players[me].build.tomes.ranks if has_book else {})
+		var ok = has_book and move_distance>10 and peak_height>1 and peak_level>=1 and peak_kills>0 and (kind=="solo" or max_players_seen==4) and (host or last_frame>100)
 		set_physics_process(false)
 		leave()
 		# Fixed-FPS bots can finish while Godot's real-time mixer still owns a WAV.

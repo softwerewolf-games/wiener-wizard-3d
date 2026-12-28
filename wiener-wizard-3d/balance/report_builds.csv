@@ -1,0 +1,19 @@
+build,phase,speed,distance,spells,tomes
+Kitchen Fire,early,6,9,firebolt:2 oil_flask:2 snowball:1,chain_reaction:2
+Kitchen Fire,middle,6,9,firebolt:5 oil_flask:4 brine_bolt:2 arc_lightning:2 snowball:1,chain_reaction:3 family_size:3 extra_kick:2
+Kitchen Fire,late,6,9,triple_fried:5 brine_bolt:5 arc_lightning:5 snowball:3 stone_shot:2,chain_reaction:5 family_size:5 extra_kick:4 the_works:3
+Drive-Thru,early,26,4,roller:2 cleave:2 rot_aura:1,roller_skates:2
+Drive-Thru,middle,26,4,roller:5 cleave:4 rot_aura:3 flame_sweep:2,roller_skates:3 extra_kick:3 quick_service:2
+Drive-Thru,late,26,4,roller:5 cleave:5 rot_aura:5 flame_sweep:5 gristle_sweep:4 frost_aura:2,roller_skates:5 extra_kick:5 quick_service:4 family_size:3
+Full Staff,early,6,9,storm_ranged:2 flame_ranged:1 sentry:2,extra_staff:2
+Full Staff,middle,6,9,storm_ranged:4 flame_ranged:4 sentry:3 rot_ranged:2 gristle_tank:1,extra_staff:3 quick_service:3 extra_kick:2
+Full Staff,late,6,9,storm_ranged:5 flame_ranged:5 sentry:5 rot_ranged:5 flame_deployable:4 gristle_tank:2,extra_staff:5 quick_service:5 extra_kick:4 double_dip:3
+Free Samples,early,6,9,ricochet:2 flame_volley:2 flame_on_hit:1,loyalty_card:2
+Free Samples,middle,6,9,ricochet:4 flame_volley:4 flame_on_hit:3 storm_strike:3,loyalty_card:3 quick_service:3 extra_kick:2
+Free Samples,late,6,9,ricochet:5 flame_volley:5 flame_on_hit:5 storm_strike:5 frost_on_hit:4 stone_shot:2,loyalty_card:5 quick_service:5 extra_kick:4 bullseye:3
+Food Poisoning,early,6,4,acid_spray:2 rot_aura:2 rot_bomb:1,leftovers:2
+Food Poisoning,middle,6,4,acid_spray:5 rot_aura:4 rot_bomb:3 flame_beam:2,leftovers:3 the_works:3 family_size:2
+Food Poisoning,late,6,4,acid_spray:5 rot_aura:5 rot_bomb:5 flame_beam:5 rot_ranged:4 ferment:2,leftovers:5 the_works:5 family_size:4 quick_service:3
+Blood Buffet,early,6,3,gristle_aura:2 gristle_sweep:2 gristle_on_hit:1,gravy_boat:2
+Blood Buffet,middle,6,3,gristle_aura:5 gristle_sweep:4 gristle_on_hit:3 blood_price:2,gravy_boat:3 thick_bun:3 extra_kick:2
+Blood Buffet,late,6,3,gristle_aura:5 gristle_sweep:5 gristle_on_hit:5 blood_price:5 backsplash:4 necromancy:2,gravy_boat:5 thick_bun:5 extra_kick:4 family_size:3
