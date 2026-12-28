@@ -30,7 +30,7 @@ func _ride_stages(game,bell_idx:int):
 		check(game.prizes.interact_station(1,bell_idx) and not game.prizes.interact_station(1,bell_idx),"gate leaves once")
 		for i in 4: game.prizes.step(1.0, {})
 		check(game.combat.stage==stage and game.park.current_seed!=layout and game.prizes.nodes.size()==game.park.grounds.stations.size(),"stage %d rebuilds the park"%stage)
-		check(not game.prizes.any_used() and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
+		check(not game.prizes.any_used() and not game.prizes.gate_open and not game.prizes.bell_discovered and game.combat.enemies.is_empty() and game.prizes.drops.is_empty() and game.prizes.drop_nodes.is_empty() and game.combat.stage_time()==0,"stage %d starts over"%stage)
 		check(p.hp>0 and p.position.length()<8 and p.velocity==Vector3.ZERO,"the squad lands on the plaza on its feet")
 		check(p.build.tomes.packed()==books,"tome slots and ranks persist through the gate")
 		check(p.build.held==kit[0] and p.build.chests_opened==kit[2] and game.prizes.collected==kit[3],"builds, powers and prices carry over")
@@ -247,12 +247,14 @@ func _check_run():
 	p.build.tickets = 11
 	mate.build.tickets = 20
 	p.position = game.prizes.boxes[0].position
-	for _t in 60: game.prizes.step(1.0/60.0, {})
+	game.prizes.step(1.0/60.0, {1:{"interact":true}})
 	check(game.prizes.collected==0 and p.build.tickets==11,"gold chest stays shut without enough personal tickets")
 	check(not game.prizes.nearby_prompt(p.position, 1).affordable,"gold chest shows opener's price")
 	p.build.tickets = 57
-	for _t in 45: game.prizes.step(1.0/60.0, {})
-	check(game.prizes.collected==1 and p.build.tickets==45 and not game.chest_reveal.is_empty(),"standing on an affordable gold chest buys it and opens reveal")
+	for _t in 90: game.prizes.step(1.0/60.0, {})
+	check(game.prizes.collected==0 and p.build.tickets==57,"standing on an affordable chest never opens it")
+	game.prizes.step(1.0/60.0, {1:{"interact":true}})
+	check(game.prizes.collected==1 and p.build.tickets==45 and not game.chest_reveal.is_empty(),"interacting with an affordable gold chest buys it and opens reveal")
 	game.dismiss_chest()
 	check(game.chest_reveal.is_empty() and not game.is_busy(1),"dismissing chest reveal clears busy state")
 	for box in game.prizes.boxes.slice(0,3):
@@ -315,7 +317,29 @@ func _check_run():
 	for foe in game.combat.enemies.values():
 		if foe.get("trial",-1)==rush_idx: game.combat._die(foe)
 	for _t in 10: game.prizes.step(1.0/60.0, {})
-	check(game.prizes.trials.is_empty() and p.build.loot.size()==unpaid+1,"clearing the horde pays everyone")
+	check(game.prizes.trials.is_empty() and p.build.loot.size()==unpaid and game.prizes.drops.size()==1,"clearing the horde drops one chest")
+	var drop:Dictionary = game.prizes.drops[0]
+	var drop_state:Array = bytes_to_var(var_to_bytes(game.prizes.state()))
+	check(drop_state[12]==game.prizes.drops and game.prizes.drop_nodes.size()==1,"the dropped chest is shown and replicated")
+	var mate_unpaid:int = mate.build.loot.size()
+	var next_price:int = game.prizes.chest_cost(1)
+	p.build.tickets = 0
+	p.position = drop.pos
+	mate.position = drop.pos + Vector3(40,0,0)
+	check("Free" in game.prizes.nearby_prompt(p.position,1).text,"the prompt says the chest is free")
+	for _t in 90: game.prizes.step(1.0/60.0, {})
+	check(p.build.loot.size()==unpaid and game.chest_reveal.is_empty(),"standing on a dropped chest never opens it")
+	game.prizes.step(1.0/60.0, {1:{"interact":true}})
+	check(p.build.loot.size()==unpaid+1 and game.chest_reveal.rarity>=2 and p.build.tickets==0 and game.prizes.chest_cost(1)==next_price,"a dropped chest gives a rare item and keeps the next price")
+	check(game.prizes.drop_nodes.is_empty() and game.prizes.waiting_drops(23).size()==1 and mate.build.loot.size()==mate_unpaid,"it stays for the teammate who has not opened it")
+	game.dismiss_chest()
+	for _t in 60: game.prizes.step(1.0/60.0, {1:{"interact":true}})
+	check(p.build.loot.size()==unpaid+1,"nobody opens a dropped chest twice")
+	game.prizes.drops[0].taken.append(23) # No peer is behind this teammate. tests/steam.gd opens one for real.
+	p.position = drop.pos + Vector3(60,0,0)
+	game.prizes.step(1.0/60.0, {})
+	check(game.prizes.drops.is_empty(),"the chest goes once everyone has opened it")
+	game.invulnerable.clear()
 	# Risk stations.
 	var pepper_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_PEPPER)
 	var order_idx:int = st_list.find_custom(func(st): return st.kind==game.park.Grounds.STATION_ORDER)
@@ -393,7 +417,7 @@ func _check_run():
 	check(game.combat.boss_id >= 0 and game.combat.boss_name == "Bill the Grillmaster","Bill crashes fairground at 3:00")
 	var tickets_before_bill:int = p.build.tickets
 	game.combat._die(game.combat.enemies[game.combat.boss_id])
-	check(p.build.tickets >= tickets_before_bill + 15,"defeating Bill rewards each player")
+	check(p.build.tickets >= tickets_before_bill + 15 and game.prizes.drops.size()==1,"defeating Bill pays tickets and drops a chest")
 	# 6. Last Call Bell (open summon for The Cook anytime, with fixed high HP floor).
 	game.elapsed = 30.0
 	check(game.prizes.interact_station(1, bell_idx),"last call bell rung early")
@@ -425,9 +449,9 @@ func _check_run():
 	check(not game.prizes.interact_station(1,order_idx),"double order closes once the kitchen arrives")
 	game.combat._die(game.combat.enemies[boss])
 	check(game.mode=="playing" and not game.prizes.gate_open,"the second Cook still stands")
-	var hoard:int = p.build.loot.size()
+	var hoard:int = game.prizes.drops.size()
 	game.combat._die(game.combat.enemies[game.combat.boss_id])
-	check(game.mode=="playing" and game.prizes.gate_open and p.build.loot.size()==hoard+2,"stage boss opens the gate and pays per Cook")
+	check(game.mode=="playing" and game.prizes.gate_open and game.prizes.drops.size()==hoard+1 and hoard==2,"stage boss opens the gate and every boss drops a chest")
 	_ride_stages(game,bell_idx)
 	check(game.mode=="victory" and game.combat.stage==3,"clearing stage three wins the run")
 	game.continue_endless()

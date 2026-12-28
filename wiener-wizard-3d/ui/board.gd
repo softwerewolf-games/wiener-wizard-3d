@@ -501,6 +501,13 @@ func _minimap(p, bell, boss, title := "Bell"):
 			Grounds.STATION_SIZZLE_PRESS: _dot(at,3,Color("ff914f"))
 			Grounds.STATION_PEPPER: _dot(at,3,Color("ff6fa8"))
 			Grounds.STATION_ORDER: _dot(at,3,CREAM)
+	# A chest somebody earned stays on the rim until they fetch it.
+	var earned := PackedVector2Array()
+	for drop in game.prizes.waiting_drops(game.me):
+		var at:Vector2 = frame * Vector2(drop.pos.x,drop.pos.z)
+		at = center+(at-center).limit_length(MAP_RADIUS-6)
+		_dot(at,7,PLUM)
+		earned.append(at)
 	for id in game.order:
 		if id == game.me: continue
 		var ally = game.players[id]
@@ -510,6 +517,7 @@ func _minimap(p, bell, boss, title := "Bell"):
 		if ally.hp>0: _dot(at,4,game.colors[game.slot(id)])
 		else: centered("+",at.x,at.y,16,HEALTH,14)
 	for chest in chests: draw_rect(Rect2(chest-Vector2(3,3),Vector2(6,6)),MINT)
+	for chest in earned: draw_rect(Rect2(chest-Vector2(4,4),Vector2(8,8)),MUSTARD)
 	if boss:
 		var at:Vector2 = frame * Vector2(boss.pos.x,boss.pos.z)
 		at = center+(at-center).limit_length(MAP_RADIUS-8)
@@ -626,6 +634,8 @@ func _hud():
 			var title := "Gate" if game.prizes.gate_open else "Bell"
 			_minimap(p,boss_bell,boss,title)
 			_world_prices(p.camera,p)
+			for drop in game.prizes.waiting_drops(game.me):
+				_marker(p.camera,drop.pos+Vector3.UP*2.6,"Free",MUSTARD)
 			if boss_bell:
 				_marker(p.camera,boss_bell.position+Vector3.UP*5.8,title,Color("ffc243"))
 		if director.enemies.has(director.boss_id):

@@ -31,7 +31,7 @@ Every line has `e` (what it is), `t` (run clock in seconds, which stops in menus
 | `pick` | Cards `offer`ed, the one `took` (from 0), `why` (level, boon or golden), `timeout`, and the whole build after it |
 | `reroll` | The cards turned down and the `cost` |
 | `station` | A chest, bell, press or other station used, its `cost` and `tickets` left |
-| `item` | What came out, and `from` where |
+| `item` | What came out, and `from` where. `boss_chest` and `elite_chest` are the free ones |
 | `boss`, `boss_down` | A boss arrived with this much `hp`, or fell after `seconds` |
 | `furious` | A boss had lived long enough to turn furious |
 | `cleared`, `stage` | The last boss of a stage fell. The next stage began |

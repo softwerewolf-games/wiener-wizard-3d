@@ -1094,7 +1094,11 @@ func _deal(p, reason:String = "level", avoid := []) -> Array:
 	if reason=="level": return p.build.level_choices(p, avoid)
 	return p.build.boon_choices(reason=="golden", avoid)
 
-func on_bill_defeated(pos:Vector3):
+# Every boss leaves a chest, final or not.
+func on_boss_defeated(pos:Vector3):
+	if host: prizes.drop_chest(pos,"boss")
+
+func on_bill_defeated(_pos:Vector3):
 	if not host: return
 	var bonus:int = 15 * combat.stage_value()
 	for id in order:
@@ -1103,8 +1107,7 @@ func on_bill_defeated(pos:Vector3):
 		if p.hp <= 0:
 			p.hp = p.max_hp * 0.55
 			p.revive = 0
-	prizes._grant_shared_items(pos, true)
-	_announce("Bill defeated! +%d Tickets and rare items for the squad!" % bonus)
+	_announce("Bill defeated! +%d Tickets and a free Gold Chest!" % bonus)
 
 func _begin_level_up(reason := "level"):
 	# Move any open personal shrine boons into the queue and close chest reveals

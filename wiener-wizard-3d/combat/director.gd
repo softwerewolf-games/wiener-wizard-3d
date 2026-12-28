@@ -125,6 +125,7 @@ var spice := 0 # Ghost Peppers eaten this run.
 var swarm := false
 var automatic := {}
 var enemies := {}
+var fallen := {} # Rush Bell index to where the last of its elites died.
 var shots := {}
 var fields := {}
 var drops := {}
@@ -403,7 +404,7 @@ func stage_value() -> int:
 func enter_stage(number:int,time:float):
 	stage = number
 	stage_start = time
-	for group in [enemies,shots,fields,drops,cells]: group.clear()
+	for group in [enemies,shots,fields,drops,cells,fallen]: group.clear()
 	ground.reset()
 	parade.spell_fx.mop()
 	fusion.reactions.clear()
@@ -1478,6 +1479,7 @@ func _die(e):
 	kills += 1
 	record("kills")
 	if e.elite: game.on_elite_defeated()
+	if e.has("trial"): fallen[e.trial] = e.pos
 	if e.has("source"): record(e.source)
 	if e.has("kind"): record(e.kind)
 	# Sausages eat what they kill.
@@ -1523,6 +1525,7 @@ func _die(e):
 	if boss:
 		record("boss")
 		_lead_boss()
+		if game.has_method("on_boss_defeated"): game.on_boss_defeated(e.pos)
 		if e.final:
 			if not game.endless and not finals_alive(): game.win()
 		elif not e.final and game.has_method("on_bill_defeated"): game.on_bill_defeated(e.pos)
