@@ -121,9 +121,9 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 
 | Rank | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| Burn, poison and shock damage | +20% | +40% | +60% | +80% | +100% |
-| Bodies that catch a dying one's burn and poison | 3 | 4 | 5 | 6 | 7 |
-| Strength passed on | 70% | 75% | 80% | 85% | 90% |
+| Burn, poison and shock damage | +15% | +30% | +45% | +60% | +75% |
+| Bodies that catch a dying one's burn and poison | 2 | 3 | 3 | 4 | 5 |
+| Strength passed on | 60% | 65% | 70% | 75% | 80% |
 
 - The nearest bodies within 5 m catch it for three seconds. Family Size widens the reach. A body that already has a stronger dose is skipped, and a wet one cannot catch fire.
 - A kill by your status can start Chain Reaction's splash. It counts as a hit worth six seconds of that status.
@@ -183,8 +183,8 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 
 | Rank | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| HP healed per blast | 30 | 25 | 21 | 18 | 15 |
-| Blast damage, share of max health | 30% | 34% | 38% | 42% | 46% |
+| HP healed per blast | 22 | 18 | 15 | 12 | 10 |
+| Blast damage, share of max health | 40% | 46% | 52% | 58% | 64% |
 
 - All healing counts, even at full health: blood spells, Bite Back, Bite, Mystery Meat, hearts and level-up heals. Revives and new max health do not.
 - The blast reaches 6 m, wider with Family Size, and grows with spell power. It pushes bodies back.
@@ -207,6 +207,25 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 
 - `Tomes.packed()` now gives each book seven bits, four for its ID, which fits 16 books. Host and client builds must match.
 - New tomes need icons from `tools/build_perks.py`, debug loadout entries and rows in [the spell roster](SPELL_ROSTER.md).
+
+## First tuning pass
+
+Numbers now live in [the balance tables](../balance/README.md). `ww.py balance` measured this pass with a simple bot, at 3, 10 and 20 minutes.
+
+| Build | Boss time before | After | Kills as a share of arrivals before | After |
+|---|---|---|---|---|
+| Kitchen Fire | 33 / 39 / 17 s | 45 / 75 / 27 s | 145% / 149% / 271% | 139% / 141% / 296% |
+| Drive-Thru | 5 / 6 / 5 s | 8 / 10 / 8 s | 130% / 236% / 268% | 123% / 215% / 269% |
+| Full Staff | 8 / 29 / 15 s | 13 / 39 / 20 s | 105% / 95% / 131% | 107% / 101% / 136% |
+| Free Samples | 21 / 34 / 15 s | 31 / 58 / 27 s | 107% / 95% / 111% | 103% / 94% / 111% |
+| Food Poisoning | 13 / 20 / 21 s | 22 / 35 / 36 s | 202% / 316% / 384% | 184% / 256% / 309% |
+| Blood Buffet | 11 / 15 / 16 s | 11 / 16 / 19 s | 81% / 52% / 53% | 123% / 88% / 83% |
+
+- Bill has 1,100 base health, up from 680. The Cook has 1,500, up from 850.
+- Leftovers is weaker and Gravy Boat stronger. The best tome now differs across most builds.
+- Blood spells deal more damage. Chill Cleave, Flame Cleave, Chili Blast, Chili Pot and Ice Box deal less. Familiars, pierces and Croissant deal more.
+
+The sections below were measured before this pass.
 
 ## Measured in the build matrix
 
