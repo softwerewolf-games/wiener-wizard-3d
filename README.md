@@ -59,6 +59,8 @@ Start as Frank with Pretzel Bite and 12 active spells. Choose **Start Run** to s
 
 The picker has 37 wizards across three pages. Use the arrows or Page Up and Page Down to browse. Each card shows the starting spell and passive gains per level. Existing badges count immediately. The five mobile wizards keep their original perks.
 
+Raw Dog also leaves a short trail of water while moving on the ground. Shock Mustard can electrify those drops. Each has a half-metre radius and dries up in 1.2 seconds.
+
 Every squad level automatically grants each wizard their own bonuses before card selection. These stack additively with items and tomes for the current run. For example, Frank gains 1.5% damage per level, for a total of 15% at level 10. Joining mid-run grants all levels already earned. Rerolling, picking cards and opening chests never grant extra levels.
 
 | Wizard | Requirement | Starting spell | Per level |

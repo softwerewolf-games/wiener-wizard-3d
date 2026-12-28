@@ -932,12 +932,39 @@ func cast_power(id:int,p,tier:int) -> float:
 func shot_speed(p,dir:Vector3) -> float:
 	return SHOT_SPEED+maxf(0.0,_flat(p.velocity).dot(dir))
 
+# Host-only pulses for living, active wizards. Each rig can share or combine
+# effects. Callbacks inherit the caster as culprit, just like spells.
+const PASSIVE_INTERVAL := 12
+var passives := {
+	"raw_dog": [_soak_nearby, _water_trail],
+}
+
+func _passive_step(id:int,p):
+	var hero = p.get("hero")
+	if hero==null: return
+	var effects = passives.get(Progress.HEROES[hero][4])
+	if effects:
+		for effect in effects: effect.call(id,p)
+
+func _soak_nearby(_id:int,p):
+	for nearby in _near(p.position,4.0):
+		if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = maxf(nearby.wet,1.0)
+
+func _water_trail(id:int,p):
+	var motion := _flat(p.velocity)
+	if motion.length_squared()<1.0 or fields.size()>=MAX_FIELDS: return
+	if p is CharacterBody3D:
+		if not p.is_on_floor(): return
+	elif _clearance(id)>0.1: return
+	var behind:Vector3 = p.position-motion.normalized()*0.85
+	# Never top up another spill or wash away a hazard with free water.
+	if ground.around(behind,0.25).is_empty():
+		ground.pour(Rules.WATER,behind,0.5,1.0,1.2)
+
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 	culprit = id
 	_pace(id,p)
-	if p.get("hero")==4 and step%12==0:
-		for nearby in enemies.values():
-			if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = 1.0
+	if step%PASSIVE_INTERVAL==0: _passive_step(id,p)
 	var muzzle:Vector3 = p.position+Vector3.UP*1.17
 	var kit = p.build
 	var timers = automatic.get(id,[])

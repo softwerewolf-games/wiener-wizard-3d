@@ -99,6 +99,7 @@ func _run():
 	_check(old-a.hp==18 and is_equal_approx(b.full-b.hp,14.4) and a.wet>0,"direct strike and dry chain keep a body wet")
 	_settle([a,b],0.5)
 	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
+	_test_water_trail()
 	_test_water()
 	_test_fire()
 	_test_cold()
@@ -888,6 +889,37 @@ func _settle(bodies:Array,time:float):
 			e.pos = spot
 		if combat.step%6==0:
 			for id in players: combat.ground.expose(id,players[id])
+
+func _test_water_trail():
+	_reset()
+	var p = players[1]
+	p.hero = 0
+	p.velocity = Vector3.RIGHT*6
+	combat.step = 12
+	combat._cast_step(1,p,1.0/60,{})
+	p.hero = 4
+	p.position.y = 2.0
+	combat._cast_step(1,p,1.0/60,{})
+	p.position.y = 0.0
+	p.velocity = Vector3.ZERO
+	combat._cast_step(1,p,1.0/60,{})
+	p.velocity = Vector3.RIGHT*6
+	combat.step = 13
+	combat._cast_step(1,p,1.0/60,{})
+	_check(combat.fields.is_empty(),"only grounded movement on Raw Dog's passive pulse leaves water")
+	combat.step = 24
+	combat._cast_step(1,p,1.0/60,{})
+	_check(combat.fields.size()==1,"one small drop per pulse")
+	if combat.fields.is_empty(): return
+	var drop = combat.fields.values()[0]
+	_check(drop.type==R.WATER and drop.pos.x<0 and drop.radius<=0.5 and drop.by==1,"trail follows its owner")
+	var foe = combat._spawn(R.BRUTE,drop.pos)
+	_settle([foe],0.2)
+	_check(foe.wet>0 and foe.hp==foe.full,"slime soaks without damage")
+	combat._chain(p,Vector3.UP,foe,1,{})
+	_check(drop.charge>0,"Shock Mustard charges the trail")
+	_settle([],1.1)
+	_check(combat.fields.is_empty(),"trail dries quickly")
 
 func _test_water():
 	_reset()

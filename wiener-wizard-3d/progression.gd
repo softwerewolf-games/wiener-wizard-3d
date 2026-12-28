@@ -10,7 +10,7 @@ const HEROES = [
 	["The Brat", B.ACID_SPRAY, "Alchemist", "+30% pool duration, −10% speed", "the_brat"],
 	["Hot Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health", "chili_dog"],
 	["Chilly Dog", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed", "burnt_ranger"],
-	["Raw Dog", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks nearby enemies, slides easily, +25% fire damage taken", "raw_dog"],
+	["Raw Dog", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks foes, leaves a wet trail, slides easily, +25% fire damage taken", "raw_dog"],
 	["Corndog", B.SKEWER, "SkewerKey", "", "corndog"],
 	["Foot Long", B.ROLLER, "FootLong", "", "foot_long"],
 	["Texas Tommy", B.NACHO_PUMP, "FullSteam", "", "texas_tommy"],
