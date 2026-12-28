@@ -72,6 +72,10 @@ func _start() -> void:
 		var model = preview._costume._model
 		_test(model.find_children("*","MeshInstance3D").size()>=1 and preview._costume._paint.albedo_texture!=null and not paths.has(model.scene_file_path),"unique textured wizard %d" % i)
 		paths.append(model.scene_file_path)
+	preview.hero = 4
+	_test(preview._grip(true,false)==14 and preview._grip(false,false)==14 and preview._grip(true,true)==7,"slippery grip on ground and ice")
+	preview.hero = 0
+	_test(preview._grip(true,false)==66 and preview._grip(false,false)==55 and preview._grip(true,true)==12,"changing wizards restores normal grip")
 	_rig_checks()
 	preview.queue_free()
 	mode = "playing"

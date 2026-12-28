@@ -393,7 +393,10 @@ func _item_sources() -> Dictionary:
 	return sources
 
 func item_eligible(code:int,p,s:Dictionary) -> bool:
-	var wet:bool = B.BRINE_BOLT in s or B.BUSTED_KEG in s or B.TIDE_BOUNCE in s or B.ACID_SPRAY in s or -2 in s or (p and p.get("hero")==4)
+	var wet:bool = B.BRINE_BOLT in s or B.BUSTED_KEG in s or B.TIDE_BOUNCE in s or B.ACID_SPRAY in s or -2 in s
+	if not wet and p:
+		var perks := P.passives(p.get("hero"))
+		wet = perks.has("soak_radius") or perks.has("trail_radius")
 	match code:
 		0: return "burn" in s or -1 in s
 		1: return B.FIREBOLT in s and not stats.has("OilResidue")

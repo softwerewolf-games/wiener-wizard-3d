@@ -897,7 +897,9 @@ func _test_water_trail():
 	p.velocity = Vector3.RIGHT*6
 	combat.step = 12
 	combat._cast_step(1,p,1.0/60,{})
+	_check(not p.build.item_eligible(18,p,{"Storm":true}),"storm alone lacks a water source")
 	p.hero = 4
+	_check(p.build.item_eligible(18,p,{"Storm":true}),"passive water enables storm items")
 	p.position.y = 2.0
 	combat._cast_step(1,p,1.0/60,{})
 	p.position.y = 0.0
@@ -1354,11 +1356,13 @@ func _test_bosses():
 	# Fire and spit leave their mark on a wizard.
 	_reset()
 	combat.next_spawn = INF
-	players[2].hp = 0.0
+	players[2].hero = 4
+	players[2].position = Vector3(7,0,0)
 	players[1].position = Vector3(7,0,0)
 	combat._field(R.FIRE_WAVE,Vector3.BACK*3,1)
 	_step(0.5)
 	_check(damage.get(1)==20 and players[1].ail&1,"fire wall burns")
+	_check(damage.get(2)==damage.get(1)*1.25,"fire vulnerability increases wave damage by a quarter")
 	_reset()
 	combat.next_spawn = INF
 	players[2].hp = 0.0

@@ -44,6 +44,20 @@ const HEROES = [
 	["Moldy Wizard", B.ROT_AURA, "RotAuraKey", "", "moldy_wizard"],
 	["Jerky Jerome", B.KILL_STREAK, "KillStreakKey", "", "jerky_jerome"],
 ]
+# Shared by host combat, item offers and movement prediction. Each rig can
+# combine periodic effects with independent modifiers to normal rules.
+const PASSIVES = {
+	"raw_dog": {
+		"soak_radius":4.0, "trail_radius":0.5,
+		"grip":14.0, "ice_grip":7.0, "fire_taken":1.25,
+	},
+}
+const NO_PASSIVES = {}
+
+static func passives(hero) -> Dictionary:
+	if hero==null: return NO_PASSIVES
+	return PASSIVES.get(HEROES[hero][4],NO_PASSIVES)
+
 # Per-level gains use the same units as items. Rates are keyed by the rig
 # so renaming a wizard doesn't change their progression.
 const GROWTH_LABELS = {

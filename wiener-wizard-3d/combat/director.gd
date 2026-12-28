@@ -935,22 +935,17 @@ func shot_speed(p,dir:Vector3) -> float:
 # Host-only pulses for living, active wizards. Each rig can share or combine
 # effects. Callbacks inherit the caster as culprit, just like spells.
 const PASSIVE_INTERVAL := 12
-var passives := {
-	"raw_dog": [_soak_nearby, _water_trail],
-}
 
 func _passive_step(id:int,p):
-	var hero = p.get("hero")
-	if hero==null: return
-	var effects = passives.get(Progress.HEROES[hero][4])
-	if effects:
-		for effect in effects: effect.call(id,p)
+	var perks := Progress.passives(p.get("hero"))
+	if perks.has("soak_radius"): _soak_nearby(p,perks.soak_radius)
+	if perks.has("trail_radius"): _water_trail(id,p,perks.trail_radius)
 
-func _soak_nearby(_id:int,p):
-	for nearby in _near(p.position,4.0):
-		if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = maxf(nearby.wet,1.0)
+func _soak_nearby(p,radius:float):
+	for nearby in _near(p.position,radius):
+		if nearby.pos.distance_squared_to(p.position)<radius*radius: nearby.wet = maxf(nearby.wet,1.0)
 
-func _water_trail(id:int,p):
+func _water_trail(id:int,p,radius:float):
 	var motion := _flat(p.velocity)
 	if motion.length_squared()<1.0 or fields.size()>=MAX_FIELDS: return
 	if p is CharacterBody3D:
@@ -959,7 +954,7 @@ func _water_trail(id:int,p):
 	var behind:Vector3 = p.position-motion.normalized()*0.85
 	# Never top up another spill or wash away a hazard with free water.
 	if ground.around(behind,0.25).is_empty():
-		ground.pour(Rules.WATER,behind,0.5,1.0,1.2)
+		ground.pour(Rules.WATER,behind,radius,1.0,1.2)
 
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 	culprit = id
@@ -1490,7 +1485,7 @@ func _field_step(f,dt:float):
 			var along := delta.dot(across)
 			if f.hit.has(id) or absf(delta.dot(ahead))>1.0 or absf(along)>Rules.WALL or _clearance(id)>1.4: continue
 			if Rules.gap(along,f.radius): continue
-			var amount:float = Rules.SPECIAL[Rules.BILL]*f.power*(1.25 if game.players[id].get("hero")==4 else 1.0)
+			var amount:float = Rules.SPECIAL[Rules.BILL]*f.power*Progress.passives(game.players[id].get("hero")).get("fire_taken",1.0)
 			if game.players[id].get("ranks"):
 				amount *= maxf(0,1-0.005*game.players[id].ranks[Progress.MITTS]-game.players[id].build.stats.get("FireResistance",0)*0.01)
 			menace = {"type":Rules.BILL,"action":Rules.WAVE}
