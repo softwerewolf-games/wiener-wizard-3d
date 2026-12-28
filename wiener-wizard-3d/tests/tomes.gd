@@ -56,6 +56,7 @@ func _run():
 	_loyalty()
 	_leftovers()
 	_works()
+	_tiers()
 	_heft()
 	_gravy()
 	_builds()
@@ -260,6 +261,9 @@ func _cards():
 	for id in [T.CHAIN,T.SIZE,T.DIP,T.HASTE]: p.build.tomes.change(p,id,2)
 	game._begin_level_up()
 	await _shot("mid-run")
+	game.choices = [[B.CLEAVE,2,true],[B.BACKSPLASH,5,true],[B.ARC_LIGHTNING,1,false]].map(func(c): return {"kind":"spell",
+		"code":c[0],"tier":c[1],"upgrade":c[2],"rarity":clampi(c[1]-1,0,3),"title":"","description":B.hint(c[0])[1]})
+	await _shot("spells")
 	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
 	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
@@ -718,6 +722,17 @@ func _works():
 	e.cube = 5.0
 	check(d.statuses.count(e)==1,"chilled and frozen are one status")
 	print("WORKS distinct statuses, owner only, flourish")
+
+# The upgrade card promises these numbers for every ordinary spell.
+func _tiers():
+	_clean()
+	var step:float = d.cast_power(1,p,3)-d.cast_power(1,p,2)
+	check(is_equal_approx(step,0.45),"a tier adds 45% of base power")
+	_clean([Vector2i(B.STONE_SHOT,1),Vector2i(B.STONE_SHOT,2)])
+	_post(Vector3(0,0,-4))
+	d._cast_step(1,p,DT,{})
+	check(is_equal_approx(d.automatic[1][0]/d.automatic[1][1],1.1),"and 10% cast speed")
+	print("TIERS card text matches power and speed")
 
 func _heft():
 	for case in [[0,60,1.0],[1,0,1.06],[1,40,1.26],[5,0,1.3]]:
