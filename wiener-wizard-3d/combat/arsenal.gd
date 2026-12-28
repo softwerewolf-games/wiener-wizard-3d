@@ -283,8 +283,8 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 					d.ground.drain(pos)
 				elif entry.kind=="Deployable" or spell==B.GRISTLE_TANK:
 					var side := ceili(k*0.5)*(1 if k%2 else -1)
-					pos = d._flat(pos+dir.rotated(Vector3.UP,side*0.8)*3).limit_length(d.Grounds.RIM)
-				elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.RIM)
+					pos = d._flat(pos+dir.rotated(Vector3.UP,side*0.8)*3).limit_length(d.Grounds.rim)
+				elif entry.kind=="Drift": pos = d._flat(at).limit_length(d.Grounds.rim)
 				# Traps and the pulsing devices fill their reach. The rest ignore the size.
 				var size:float = B.REACH[spell] if entry.kind=="Trap" or spell in [B.FLAME_DEPLOYABLE,B.FROST_DEPLOYABLE] else 4.0
 				var obj = d._make_field(OBJECT+spell,pos,power,0,size,B.duration(spell,tier))
@@ -503,7 +503,7 @@ func step(d,f,dt:float):
 		f.pos = f.pos.move_toward(goal,dt*6)
 		f.pos.y = d._height(f.pos)
 	elif entry.kind=="Drift":
-		f.pos = d._flat(f.pos+f.dir*dt*2).limit_length(d.Grounds.RIM)
+		f.pos = d._flat(f.pos+f.dir*dt*2).limit_length(d.Grounds.rim)
 		f.pos.y = d._height(f.pos)
 	f.tick -= dt
 	if f.tick>0: return

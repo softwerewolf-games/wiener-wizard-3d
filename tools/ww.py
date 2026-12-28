@@ -32,6 +32,7 @@ CHECKS = {
     "tests/steam": "STEAM_TEST PASS",
     "tests/recording": "RECORDING_TEST PASS",
 }
+GENERATED = (590001, 4711)  # park seeds; the first once left the ring road one-way
 MASSIVE = 384
 SCHEMA = 1
 GODOT = "4.8"
@@ -87,6 +88,14 @@ def checks(binary, folder, network):
     for script in CHECKS:
         check(binary, folder, script)
         print("PASS", script, flush=True)
+    # The flow test above rides the classic park. Real runs draw their own.
+    for seed in GENERATED:
+        out = run(binary, folder, f"tests-flow-{seed}",
+                  ["--headless", "--fixed-fps", "60", "--script", "tests/flow.gd",
+                   "--", f"--seed={seed}", "--quick"])
+        if "Flow errors 0" not in out or "never made a park" in out:
+            raise ValueError(f"Generated park {seed} does not flow")
+        print("PASS generated park", seed, flush=True)
     if network:
         subprocess.run(["bash", "tests/session.sh"], cwd=PROJECT, check=True,
                        env=dict(os.environ, GODOT=binary, WW_BALANCE="res://tests/sample_balance/"), timeout=90)

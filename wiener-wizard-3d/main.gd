@@ -27,6 +27,9 @@ var mode := "menu"
 
 var map_seed := 0
 var fixed_seed := -1
+var draft := {} # plan for the next park
+var draft_seed := 0
+var draft_task := -1
 var squad_level := 0
 var squad_xp := 0
 var pending_levels := 0
@@ -108,7 +111,9 @@ func _ready():
 		if option in ["--solo","--host","--join"]:
 			start_run(option.substr(2))
 			break
-	if get_tree().current_scene==self and DisplayServer.get_name()!="headless": _warm_up()
+	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
+		_warm_up()
+		if "--bot" not in test_flags: _draft_layout()
 
 func _warm_up():
 	var warmup := preload("res://combat/fx/warmup.gd").new()
@@ -133,6 +138,7 @@ func _stop_recording(result:String):
 	if is_instance_valid(combat): combat.run_log = null
 
 func _exit_tree():
+	_finish_draft()
 	_stop_recording("closed")
 	profile.save()
 	if steam.active:
@@ -189,19 +195,37 @@ func start_run(style:String, address:String=""):
 		connection_time = 0
 		return
 	if style=="solo":
-		_deal_layout()
-		_begin()
+		_begin(_deal_layout())
 		_spawn(1,0)
 		return
 	open_party()
 	if "--bot" in test_flags: launch_party()
 
-func _deal_layout():
+func _deal_layout() -> Dictionary:
 	if fixed_seed >= 0: map_seed = fixed_seed
 	elif "--bot" in test_flags: map_seed = 0
-	else: map_seed = randi_range(1, 999999)
+	else: return _take_draft()
+	return {}
 
-func _begin():
+# Drawing a park takes up to a few seconds, so the next one is always being
+# drawn in the background. Laying out a finished plan is quick.
+func _draft_layout():
+	if draft_task>=0: return
+	draft_seed = randi_range(1,999999)
+	draft_task = WorkerThreadPool.add_task(func(): draft = preload("res://arena/grounds.gd").new(draft_seed).plan(),false,"Draw the next park")
+
+func _take_draft() -> Dictionary:
+	_draft_layout()
+	_finish_draft()
+	map_seed = draft_seed
+	return draft
+
+func _finish_draft():
+	if draft_task<0: return
+	WorkerThreadPool.wait_for_task_completion(draft_task)
+	draft_task = -1
+
+func _begin(plan := {}):
 	debug_run = false
 	profile.payout = 0
 	heat = profile.heat if host else 0
@@ -226,7 +250,8 @@ func _begin():
 	paused = false
 	paused_by = 0
 	resume_countdown = 0.0
-	park.rebuild(map_seed)
+	park.rebuild(map_seed,plan)
+	if host and map_seed!=0: _draft_layout()
 	park.set_mood(1)
 	if is_instance_valid(preview):
 		preview.queue_free()
@@ -409,8 +434,7 @@ func _set_ready(want:bool):
 
 func launch_party():
 	if not host or mode!="lobby": return
-	_deal_layout()
-	_begin()
+	_begin(_deal_layout())
 	_spawn(1,0)
 	for id in party:
 		if id!=1: _join_run(id)
@@ -429,7 +453,7 @@ func _join_run(id:int):
 	var member:Dictionary = party[id]
 	var available = Progress.unlocked(member.badges)
 	if Progress.count(available & ~member.disabled)>=12: available &= ~member.disabled
-	_launch.rpc_id(id,map_seed,heat,combat.stage,combat.stage_start,frame)
+	_launch.rpc_id(id,map_seed,park.grounds.plan(),heat,combat.stage,combat.stage_start,frame)
 	_spawn(id,member.slot,member.hero,available,member.ranks)
 	if team_paused:
 		_sync_pause.rpc_id(id,true,paused_by,0.0)
@@ -440,10 +464,10 @@ func _join_run(id:int):
 		_share_picks()
 
 @rpc("authority","reliable")
-func _launch(layout:int,heat_val:int,stage:int,start:float,tick:int):
+func _launch(layout:int,plan:Dictionary,heat_val:int,stage:int,start:float,tick:int):
 	if host or mode!="lobby": return
 	map_seed = layout
-	_begin()
+	_begin(plan)
 	heat = heat_val
 	if stage!=combat.stage:
 		combat.enter_stage(stage,start)
@@ -1257,21 +1281,24 @@ func next_stage():
 	for item in combat.drops.values():
 		if item.type==combat.Rules.XP: award(item.amount)
 	var stage:int = combat.stage+1
-	var layout := 0 if map_seed==0 else randi_range(1,999999)
+	var plan := {}
+	if map_seed!=0: plan = _take_draft()
+	var layout := map_seed
 	if kind=="host":
 		for id in order:
-			if id!=1: _enter_stage.rpc_id(id,stage,layout,elapsed,frame)
-	_enter_stage(stage,layout,elapsed,frame)
+			if id!=1: _enter_stage.rpc_id(id,stage,layout,plan,elapsed,frame)
+	_enter_stage(stage,layout,plan,elapsed,frame)
 	for id in order: invulnerable[id] = elapsed+3.0
 	if not level_pause: _next_offer()
 
-# Everyone rebuilds the park from the seed and lands back on the plaza.
+# Everyone rebuilds the park from the host's plan and lands back on the plaza.
 @rpc("authority","reliable")
-func _enter_stage(stage:int,layout:int,time:float,tick:int):
+func _enter_stage(stage:int,layout:int,plan:Dictionary,time:float,tick:int):
 	if mode!="playing": return
 	if run_log: run_log.sample() # Keep the last stage out of the next one.
 	map_seed = layout
-	park.rebuild(map_seed)
+	park.rebuild(map_seed,plan)
+	if host and map_seed!=0: _draft_layout()
 	park.set_mood(stage)
 	combat.enter_stage(stage,time)
 	prizes.enter_stage()

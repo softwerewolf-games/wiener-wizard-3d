@@ -203,7 +203,7 @@ func _equip(row:Dictionary,spells:Array,tomes:Array):
 	_stand(Vector3(LAP,0,0))
 
 func _stand(at:Vector3):
-	at = d._flat(at).limit_length(d.Grounds.RIM)
+	at = d._flat(at).limit_length(d.Grounds.rim)
 	at.y = d._height(at)
 	p.position = at
 

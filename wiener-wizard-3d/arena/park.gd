@@ -26,7 +26,6 @@ var pads: Array[Vector3] = []
 var scenery: Node3D
 var layout_root: Node3D
 const MAP_LAYER := 20
-const MAP_WIDTH := 512.0 # orthographic width in world metres
 var map_texture:ViewportTexture
 var timer := 0.0
 # Haze, ambient, sun colour and sun strength, sky tint: dusk, night, then grease fire.
@@ -50,7 +49,8 @@ func _ready():
 	_ink()
 	rebuild(0)
 
-func rebuild(seed_value: int):
+# Joined players pass the host's plan. Everyone else draws one from the seed.
+func rebuild(seed_value: int, plan := {}):
 	if current_seed == seed_value and is_instance_valid(layout_root):
 		return
 	current_seed = seed_value
@@ -61,7 +61,8 @@ func rebuild(seed_value: int):
 	layout_root.name = "Layout"
 	add_child(layout_root)
 
-	grounds = Grounds.new(seed_value)
+	grounds = Grounds.new(seed_value,plan)
+	grounds.enclose()
 	jump_frames = grounds.jump_frames
 	strikers = grounds.strikers
 	pads = grounds.pads.duplicate()
@@ -84,18 +85,21 @@ func rebuild(seed_value: int):
 	scenery.build(self)
 	if DisplayServer.get_name() != "headless": _capture_map()
 
+# How much of the world the map shows, in metres.
+static func map_width() -> float: return Grounds.fence*2+12
+
 # One north-up render per layout. Only the park is on this camera layer,
 # so the texture never bakes in players, combat effects or hidden stations.
 func _capture_map():
 	for visual in layout_root.find_children("*","VisualInstance3D",true,false):
 		visual.set_layer_mask_value(MAP_LAYER,true)
 	var view := SubViewport.new()
-	view.size = Vector2i(512,512)
+	view.size = Vector2i.ONE*roundi(map_width())
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	layout_root.add_child(view)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = MAP_WIDTH
+	camera.size = map_width()
 	camera.cull_mask = 1 << (MAP_LAYER-1)
 	camera.position = UP*120
 	camera.rotation.x = -PI/2
@@ -192,20 +196,26 @@ func _land():
 		var stand:Dictionary = grounds.stands[i]
 		spots.append(Vector4(stand.at.x,stand.at.z,stand.spread,0))
 		grass.append(stand.grass)
+	# The shader reads six. A park may have fewer hills, so push the rest out of sight.
+	spots.resize(mini(spots.size(),6))
+	grass.resize(spots.size())
+	for i in range(spots.size(),6):
+		spots.append(Vector4(9999,9999,1,0))
+		grass.append(Color.BLACK)
 	paths.clear()
 	# Trodden paths: plaza to the four stands, then out to the ring road.
 	for i in 4: paths.append(Vector4(0,0,spots[i].x,spots[i].y))
 	for angle in grounds.path_angles:
 		var out := _rad(angle)
-		paths.append(Vector4(out.x*30,out.z*30,out.x*Grounds.RING,out.z*Grounds.RING))
+		paths.append(Vector4(out.x*30,out.z*30,out.x*grounds.ring,out.z*grounds.ring))
 	floor_paint.set_shader_parameter("stands",spots)
 	floor_paint.set_shader_parameter("grass",grass.map(func(c): return Vector3(c.r,c.g,c.b)))
 	floor_paint.set_shader_parameter("paths",paths)
-	floor_paint.set_shader_parameter("ring",Vector2(Grounds.RING,Grounds.RING_HALF))
+	floor_paint.set_shader_parameter("ring",Vector2(grounds.ring,Grounds.RING_HALF))
 	floor_paint.set_shader_parameter("plaza",Grounds.PLAZA)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(620,620)
+	plane.size = Vector2.ONE*(grounds.radius*2+120)
 	ground.mesh = plane
 	ground.material_override = floor_paint
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -235,11 +245,12 @@ func _land():
 
 func _fence():
 	var guard := BoxShape3D.new()
-	var fence := Grounds.RADIUS+0.5
-	var width := 2*fence*tan(PI/WALLS)
+	var fence:float = grounds.radius+0.5
+	var walls := roundi(WALLS*grounds.radius/Grounds.CLASSIC/16)*16
+	var width := 2*fence*tan(PI/walls)
 	guard.size = Vector3(width,72,1)
-	for i in WALLS:
-		var a := TAU*i/WALLS
+	for i in walls:
+		var a := TAU*i/walls
 		_collider(solid,guard,_rad(a)*fence+UP*32,a)
 		var board:Color = [Props.BRICK,Props.CREAM,Props.TEAL,Props.CREAM][i%4]
 		# Local +z faces out, so the show side is at -z.

@@ -52,7 +52,7 @@ func cancel(id:int,recipe:int):
 				e.erase("sweet")
 
 func _part(spell:int,id:int,pos:Vector3,power:float,radius:float,life:float):
-	var f = d._make_field(OBJECT+spell,pos.limit_length(d.Grounds.RIM),power,0,radius,life)
+	var f = d._make_field(OBJECT+spell,pos.limit_length(d.Grounds.rim),power,0,radius,life)
 	if not f: return null
 	f.fused = true
 	f.owner = id
@@ -260,8 +260,8 @@ func _toss(id:int,from:Vector3,to:Vector3,power:float,gen:int) -> bool:
 
 func _roll(f,dt:float):
 	f.pos += f.dir*dt*(20+3*f.gen)
-	if d._flat(f.pos).length()>d.Grounds.RIM:
-		f.pos = d._flat(f.pos).limit_length(d.Grounds.RIM)
+	if d._flat(f.pos).length()>d.Grounds.rim:
+		f.pos = d._flat(f.pos).limit_length(d.Grounds.rim)
 		f.dir = f.dir.bounce(-f.pos.normalized())
 	f.pos.y = d._height(f.pos)
 	f.tick -= dt
@@ -315,7 +315,7 @@ func _ring(id:int,from:Vector3,to:Vector3,power:float,gen:int,orbit:float,slot:i
 	f.orbit = orbit
 	f.slot = slot
 	f.source = f.pos
-	f.goal = d._flat(to).limit_length(d.Grounds.RIM)
+	f.goal = d._flat(to).limit_length(d.Grounds.rim)
 	f.pulses = 0
 
 # Rings circle the wizard, fly out, trade lightning and burst.

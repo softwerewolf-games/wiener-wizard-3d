@@ -1,5 +1,17 @@
 # Wiener Wizard 3D
 
+## A new park every stage, December 26
+
+The seed used to turn one hand-built park round and scatter stations over it. All 99 pieces of terrain stood in the same places relative to one another, and the test only checked that the Big Top had moved.
+
+`arena/planner.gd` now draws a park for each seed: the order, spacing and distance of the four landmarks, the links between them, seven to nine chutes and ridges out to the ring road, and any hills and loose jumps. It keeps to the shape of the classic park's runs. They leave a stand square to its edge, arrive lined up with what follows, bend wide and slope gently, and nothing crosses a run or a jump's landing. Hills and jumps go only where runs already lead up to them and on. The planner then works out which run ends can turn into which runs, allowing for the speed a climb needs. A park must join 93% of its runs in one loop, offer four climbs back from the ring road and feed that road both ways round. Star pads keep off the turns it expects.
+
+Of 20 seeds the final planner had not seen, less one kept from an earlier round, all pass the linking, coverage and launcher checks of `tests/flow.gd`: 97 to 100% of runs linked, 82 to 90% of the park passed. The search for one unbroken ride is less settled. On 11 generated parks it found one through at least 90% of the runs in 9, but only one of those held when ridden again in one go. Two parks gave 53% and 70%. The old rotated parks held in 3 of 6. The standard check therefore rides generated parks with `--quick`, which skips the search.
+
+Drawing takes about 0.7 seconds and up to 3, so the next park is drawn on a worker thread during play. The host sends the finished plan, about 11 KB, because two machines can round differently and settle one placement in different ways. Seed 0 is still the classic park.
+
+`tests/benchmark.gd` had been starting each trial on a random seed, because it set its bot flag after the run began. Turning the park hardly showed in the timings. Different parks would, so it now asks for seed 0. With both versions pinned, median headless movement tick p95 of three runs a side on an Apple M5 Ultra is 0.089 → 0.087 ms and squad 1.689 → 1.745 ms. Two generated parks took 0.13 to 0.16 ms and 1.57 to 1.81 ms, inside the budgets. Rendered timings, handheld and Windows hardware are untested.
+
 ## Park detail pass, December 25
 
 The park keeps its cel shading, ink and chunky pixels, with much more drawn into them. `tools/build_tiles.py` bakes `arena/tiles.png`, 32 tiles of 128 px that Godot imports as a texture array. It has turf, dirt, planks, cut stone, cloth, bark, leaves, metal, shingles, playbills and lettered signs. Ground and stands now use 16 texels to the metre instead of 8, and props are textured at 32 where they used to be flat paint.

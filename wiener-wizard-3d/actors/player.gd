@@ -32,7 +32,6 @@ const WALL_GRACE := 0.18 # seconds after a hit to jump with the speed you brough
 const WALL_AHEAD := 0.1 # an early press this close to a wall waits for it
 const WALL_FAST := 11.0 # A dash or slide can kick from the ground, a run cannot.
 const Grounds = preload("res://arena/grounds.gd")
-const RIM := Grounds.RIM
 
 var hp := 100.0
 var max_hp := 100.0
@@ -413,15 +412,15 @@ func _air_accel(flat: Vector3, wish: Vector3, run: float, delta: float) -> Vecto
 func _recover() -> void:
 	var radial := Vector3(position.x, 0, position.z)
 	if position.y < -3:
-		var safe := radial.limit_length(Grounds.RADIUS-7)
+		var safe := radial.limit_length(Grounds.fence-7)
 		var ground:float = game.park.ground_height(safe) if "park" in game and game.park else 0.0
 		position = safe + Vector3.UP * (ground+2)
 		velocity = -radial.normalized() * 8 + Vector3.UP * 7
 		_air_jump = 2 if triple_jump else 1
-	elif radial.length() > RIM:
+	elif radial.length() > Grounds.rim:
 		var normal := radial.normalized()
 		_touch_wall(-normal, velocity)
-		position += normal * (RIM - radial.length())
+		position += normal * (Grounds.rim - radial.length())
 		velocity -= normal * maxf(0, velocity.dot(normal) + 1.5)
 
 func wand_tip() -> Vector3:

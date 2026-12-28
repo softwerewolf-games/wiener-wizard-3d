@@ -588,12 +588,19 @@ func _wall_climb():
 
 func _outer_combat():
 	_reset()
-	var rim := Director.Grounds.RIM
+	var rim := Director.Grounds.rim
 	players[1].position = Vector3.RIGHT*rim
 	players[2].position = Vector3.LEFT*rim
 	for i in 32:
 		var pos = combat._spawn_point(i,30.0)
-		_check(pos.length()<=Director.Grounds.SPAWN_LIMIT+0.001 and absf(pos.distance_to(players[1+i%2].position)-30)<0.01,"edge spawns stay local")
+		_check(pos.length()<=Director.Grounds.spawn_limit+0.001 and absf(pos.distance_to(players[1+i%2].position)-30)<0.01,"edge spawns stay local")
+	# Peers must see enemies out at the fence of the widest park.
+	var edge = combat._spawn(R.GRUNT,Vector3(353,0,-353))
+	var sent:PackedByteArray = combat.snapshot()[4]
+	var count := sent.size()/Director.STRIDE[0]
+	var slot:int = combat.enemies.keys().find(edge.id)
+	_check(sent[2*count+slot]+(sent[4*count+slot]<<8)-8192==353*16 and sent[3*count+slot]+(sent[5*count+slot]<<8)-8192==-353*16,"positions reach the fence of a wide park")
+	combat.enemies.erase(edge.id)
 	var lost = combat._spawn(R.GRUNT,Vector3.ZERO)
 	var guard = combat._spawn(R.BRUTE,Vector3.LEFT*220)
 	var boss = combat._spawn(R.BILL,Vector3.FORWARD*80)
