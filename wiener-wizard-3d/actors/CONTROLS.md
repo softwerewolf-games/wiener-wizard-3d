@@ -31,7 +31,7 @@ The `actors/dogs/*_rigged.glb` models are generated from the originals beside th
 
 `actors/rig.gd` blends the idle, walk, slide, air and down clips. The models also contain a `cast` clip that the game no longer plays. The bun has its own bones, so it bounces apart from the body.
 
-`tests/rig_preview.gd` renders contact sheets to `artifacts/`. Add `-- --all` for every wizard side by side, `--hero=0..4` to pick one, or `--back` for larger chase camera views. After changing a model, run `tests/lineup.gd` to refresh the menu portraits in `ui/dogs.png`.
+`tests/rig_preview.gd` renders contact sheets to `artifacts/`. Add `-- --all` for every wizard side by side, `--hero=0..36` to pick one, or `--back` for larger chase camera views. After changing a model, run `tests/lineup.gd` to refresh the menu portraits in `ui/dogs.png`.
 
 ## Verification
 

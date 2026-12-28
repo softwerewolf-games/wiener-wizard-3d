@@ -66,3 +66,4 @@ shot_speed,16,Metres a second of spit and thrown pans
 spawn_ahead,0,Share of nearby packs that arrive in front of a moving wizard
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance
+gutter_gain,0.25,Gutter Ball bonus per enemy passed as a fraction of base damage

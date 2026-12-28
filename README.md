@@ -4,7 +4,7 @@ A third-person, one-to-four-player survival game. Outrun a crowd of hungry fairg
 
 For procedural VFX masks, flipbooks and an offline preview gallery, see the [vfxgen guide](vfxgen/README.md).
 Use the separate [Spell Stage](vfxlab/README.md) Godot project to preview six spell effects and compare post-processing.
-To rebuild the in-game atlas or capture all 61 spells from the player camera, see [spell effects](wiener-wizard-3d/combat/SPELL_ROSTER.md#spell-effects).
+To rebuild the in-game atlas or capture all 63 spells from the player camera, see [spell effects](wiener-wizard-3d/combat/SPELL_ROSTER.md#spell-effects).
 
 ## Start playing
 
@@ -42,7 +42,7 @@ Use the same build on all devices. Unzip the entire package so the Steam librari
 
 1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam party**.
 2. Use **Copy code** to share the 13-character code with up to three friends. They select **Co-op → Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
-3. On the party screen each wizard stands on one of four circles, with their name and whether they are ready. Use **Change wizard** to switch. The host chooses **Start run**, or **Start anyway** if someone is not ready.
+3. On the party screen each wizard stands on one of four circles, with their name and whether they are ready. Use **Change wizard** to switch. Each player can bring any wizard they have unlocked, even if their teammates haven’t earned that wizard yet. The host chooses **Start run**, or **Start anyway** if someone is not ready.
 4. After a win or a loss the host chooses **Back to party**. Everyone returns to the same room, with the same code, for another run. The host can also do this from the pause menu to abandon a run.
 
 Friends can join at any time if a seat is open. The pause menu shows the code again. The party ends when the host leaves, and a new one gets a new code.
@@ -55,15 +55,53 @@ The host runs the simulation. Leaving as host ends the session. Pausing or gaini
 
 ## Wizards & badges
 
-Start as Wyatt Wiener with Pretzel Bite and 12 active spells. Choose **Start Run** to select a character and Heat, or **Quick Play** to use your selection. **Grimoire** shows lifetime badges and lets you toggle unlocked spells. Spend tokens on permanent upgrades under **Power Ups**. Keep at least 12 spells active. Character starters are always equipped. New unlocks take effect next run.
+Choose Frank with Pretzel Bite or The Brat with Expired Kraut from the start. Frank is selected by default. Earn badges to unlock the other 35 wizards. Your spell pool starts with 12 active spells. Choose **Start Run** to select a character and Heat, or **Quick Play** to use your selection. **Grimoire** shows lifetime badges and lets you toggle unlocked spells. Spend tokens on permanent upgrades under **Power Ups**. Keep at least 12 spells active. Each wizard has a unique starter. It is always equipped, even if you have yet to unlock it for other wizards or have disabled it in the Grimoire. New unlocks take effect next run.
 
-| Wizard | Requirement | Starting spells |
-|---|---|---|
-| Wyatt Wiener | Available immediately | Pretzel Bite |
-| Moldy Wizard | 250 kills with Expired Kraut or poison | Fryer Grease |
-| Chili Dog | 500 burn kills | Chili Blast |
-| Burnt Ranger | 150 Snow Cone kills | Snow Cone |
-| Jerky Jerome | Cover 4 m² with water at once | Shock Mustard |
+The picker has 37 wizards across three pages. Use the arrows or Page Up and Page Down to browse. Each card shows the starting spell and passive gains per level. Existing badges count immediately. The five mobile wizards keep their original perks.
+
+Raw Dog also leaves a short trail of water while moving on the ground. Shock Mustard can electrify those drops. Each has a half-metre radius and dries up in 1.2 seconds.
+
+Every squad level automatically grants each wizard their own bonuses before card selection. These stack additively with items and tomes for the current run. For example, Frank gains 1.5% damage per level, for a total of 15% at level 10. Joining mid-run grants all levels already earned. Rerolling, picking cards and opening chests never grant extra levels.
+
+| Wizard | Requirement | Starting spell | Per level |
+|---|---|---|---|
+| Frank | Available immediately | Pretzel Bite | +1.5% damage |
+| The Brat | Available immediately | Expired Kraut | +2% poison power, +1% pool depth |
+| Hot Dog | 500 kills by fire | Chili Blast | +0.25 burn damage, +0.75% damage |
+| Chilly Dog | 150 kills with ice | Snow Cone | +1% spell size, +0.75% cast speed |
+| Raw Dog | Cover 4 m² of ground with water at once | Shock Mustard | +0.25 shock damage, +0.25% move speed |
+| Corndog | Kill 300 enemies | Shish Kebab | +1 max HP, +0.75% damage |
+| Foot Long | Travel 12 km | Roller Grill | +0.5% move speed |
+| Texas Tommy | Boil away 10 m² of water | Nacho Pump | +1% spell size, +0.25 burn damage |
+| Danger Dog | Kill 200 enemies with the Chili Blast | Chili Bomb | +1% spell size, +0.5% crit chance |
+| Pylsur | Kill 80 enemies with Cleave, Chill Cleave, Blood Cleave, or Flame Cleave | Chill Cleave | +1 max HP, +1% spell size |
+| Sled Dog | Travel 4 km | Icicle | +0.25% move speed, +0.75% cast speed |
+| Hipster | Stand still for a total of 3 minutes | Double Shot | +1.5% cast speed |
+| KC | Kill your first enemy | Tenderizer | +0.75% damage, +1% spell size |
+| Coney | Earn 5000 tickets over a lifetime | Condiment Cart | +2% duration, +0.75% cast speed |
+| Lil’ Smokie | Survive 4 min 30 s | Fire Familiar | +2% duration, +0.25% move speed |
+| Detroit | Kill 100 enemies with the Condiment Cart | Chili Pot | +2% duration, +0.25 burn damage |
+| The Michigan | Kill 80 enemies with Condiment Cart or Chili Pot | Ice Box | +2% duration, +1% spell size |
+| Sonoran | Kill 100 enemies with Chili Blast | Jalapeño Popper | +0.75% cast speed, +0.25 burn damage |
+| Dodger Dog | Kill 250 enemies with the Pretzel Bite | Pinball Pretzel | +0.5% crit chance, +0.25% move speed |
+| K-Dog | Kill 150 enemies with Condiment Cart | Chili Beam | +0.75% cast speed, +0.75% damage |
+| Ina Pickle | Kill 80 enemies with a bounce | Brine Ball | +2% spell size |
+| The Big Kielbowski | Take 300 hits | Gutter Ball | +0.75% damage, +0.5% crit chance |
+| The Wurst | Kill 1,200 enemies | Blood Price | +1 max HP, +0.5 HP per 10s |
+| Ash Ketchup | Kill 150 enemies with the Chili Blast | Shock Familiar | +2% duration, +0.25 shock damage |
+| Barbie Q | Kill 320 enemies with a cleave | Flame Cleave | +0.25 burn damage, +0.25% move speed |
+| Anne Chovie | Bring down a boss | Ice Bomb | +1% spell size, +0.25% move speed |
+| The Dogfather | Soak 30,000 m² of ground in blood | Meat Grinder | +2% duration, +0.75% damage |
+| Old Dog | Start ten runs | Rot Familiar | +0.5 HP per 10s, +2% poison power |
+| Top Dog | Defeat The Cook | Shock Strike | +1% crit chance |
+| Paul Bunyan | Kill 160 enemies with Cleave, Chill Cleave, Blood Cleave, or Flame Cleave | Blood Cleave | +2 max HP |
+| Sir Linksalot | Kill 120 enemies with the Pretzel Bite | Pretzel Pierce | +1 max HP, +0.75% cast speed |
+| Bun DMC | 250 kills by lightning and shock | Shock Spear | +0.25 shock damage, +0.75% cast speed |
+| Attila the Bun | Kill 100 enemies with the Blood Sausage | Cleave | +0.25% move speed, +0.75% damage |
+| Chili con Carnage | Kill 120 enemies with the Expired Kraut | Extra Chili | +0.5% crit chance, +0.25 burn damage |
+| Frank N. Furter | Kill 160 enemies with Chili Beam | Shock Bomb | +0.25 shock damage, +1% spell size |
+| Moldy Wizard | Kill 200 enemies with the Expired Kraut | The Stink | +2% poison power, +1% spell size |
+| Jerky Jerome | Survive 3 min 30 s | Hot Streak | +0.5% crit chance, +0.75% cast speed |
 
 Finish a run to earn tokens. A first clear awards 100 extra tokens and opens the next Heat level. Select a pepper on the wizard screen to change difficulty. The host chooses Heat. Endless play continues the winning run without a second payout.
 

@@ -2,15 +2,95 @@ extends RefCounted
 
 const B = preload("res://combat/spellbook.gd")
 const SAVE = "user://progress.cfg"
-# Mobile b9db8d3, sim/src/{character,spell,unlock}.rs. Save stable IDs.
-const RECORD_KEYS = ["Frank", "The Brat", "Hot Dog", "Chilly Dog", "Raw Dog"]
+# The first five slots match mobile sim/src/character.rs. Append only, since
+# profiles and peers use the index. Names also key lifetime records.
+# Name, starting spell, badge, perk, rigged model.
 const HEROES = [
-	["Wyatt Wiener", B.STONE_SHOT, "", "No perk"],
-	["Moldy Wizard", B.OIL_FLASK, "Alchemist", "+30% pool duration, −10% speed"],
-	["Chili Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health"],
-	["Burnt Ranger", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed"],
-	["Jerky Jerome", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks nearby enemies, slides easily, +25% fire damage taken"],
+	["Frank", B.STONE_SHOT, "", "", "wyatt_wiener"],
+	["The Brat", B.ACID_SPRAY, "", "+30% pool duration, −10% speed", "the_brat"],
+	["Hot Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health", "chili_dog"],
+	["Chilly Dog", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed", "burnt_ranger"],
+	["Raw Dog", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks foes, leaves a wet trail, slides easily, +25% fire damage taken", "raw_dog"],
+	["Corndog", B.SKEWER, "SkewerKey", "", "corndog"],
+	["Foot Long", B.ROLLER, "FootLong", "", "foot_long"],
+	["Texas Tommy", B.NACHO_PUMP, "FullSteam", "", "texas_tommy"],
+	["Danger Dog", B.FLAME_BOMB, "FlameBombKey", "", "danger_dog"],
+	["Pylsur", B.FROST_SWEEP, "FrostSweepKey", "", "pylsur"],
+	["Sled Dog", B.FROST_PIERCE, "OnARoll", "", "sled_dog"],
+	["Hipster", B.DOUBLE_SHOT, "StandingOrder", "", "hipster"],
+	["KC", B.KINETIC_STRIKE, "FirstBlood", "", "kc"],
+	["Coney", B.SENTRY, "Hoarder", "", "coney"],
+	["Lil’ Smokie", B.FLAME_RANGED, "WaveTen", "", "lil_smokie"],
+	["Detroit", B.FLAME_DEPLOYABLE, "FlameDeployableKey", "", "detroit"],
+	["The Michigan", B.FROST_DEPLOYABLE, "FrostDeployableKey", "", "the_michigan"],
+	["Sonoran", B.FLAME_ON_HIT, "FlameOnHitKey", "", "sonoran"],
+	["Dodger Dog", B.RICOCHET, "RicochetKey", "", "dodger_dog"],
+	["K-Dog", B.FLAME_BEAM, "StormRangedKey", "", "kdog"],
+	["Ina Pickle", B.TIDE_BOUNCE, "TideBounceKey", "", "ina_pickle"],
+	["The Big Kielbowski", B.GUTTER_BALL, "WellDone", "", "the_big_kielbowski"],
+	["The Wurst", B.BLOOD_PRICE, "BloodPriceKey", "", "the_wurst"],
+	["Ash Ketchup", B.STORM_RANGED, "FlameBeamKey", "", "ash_ketchup"],
+	["Barbie Q", B.FLAME_SWEEP, "FlameSweepKey", "", "barbie_q"],
+	["Anne Chovie", B.FROST_BOMB, "BossKiller", "", "anne_chovie"],
+	["The Dogfather", B.TORNADO, "Butcher", "", "the_dogfather"],
+	["Old Dog", B.ROT_RANGED, "Veteran", "", "old_dog"],
+	["Top Dog", B.STORM_STRIKE, "Survivor", "", "top_dog"],
+	["Paul Bunyan", B.GRISTLE_SWEEP, "GristleSweepKey", "", "paul_bunyan"],
+	["Sir Linksalot", B.KINETIC_PIERCE, "KineticPierceKey", "", "linksalot"],
+	["Bun DMC", B.STORM_PIERCE, "Stormcaller", "", "bun_dmc"],
+	["Attila the Bun", B.CLEAVE, "GristleTankKey", "", "attila_the_bun"],
+	["Chili con Carnage", B.FLAME_VOLLEY, "FlameVolleyKey", "", "chili_con_carnage"],
+	["Frank N. Furter", B.STORM_BOMB, "StormBeamKey", "", "frank_n_furter"],
+	["Moldy Wizard", B.ROT_AURA, "RotAuraKey", "", "moldy_wizard"],
+	["Jerky Jerome", B.KILL_STREAK, "KillStreakKey", "", "jerky_jerome"],
 ]
+# Shared by host combat, item offers and movement prediction. Each rig can
+# combine periodic effects with independent modifiers to normal rules.
+const PASSIVES = {
+	"raw_dog": {
+		"soak_radius":4.0, "trail_radius":0.5,
+		"grip":14.0, "ice_grip":7.0, "fire_taken":1.25,
+	},
+}
+const NO_PASSIVES = {}
+
+static func passives(hero) -> Dictionary:
+	if hero==null: return NO_PASSIVES
+	return PASSIVES.get(HEROES[hero][4],NO_PASSIVES)
+
+# Per-level gains use the same units as items. Rates are keyed by the rig
+# so renaming a wizard doesn't change their progression.
+const GROWTH_LABELS = {
+	"Damage":"% damage", "AttackSpeed":"% cast speed", "MoveSpeed":"% move speed",
+	"MaxHealth":" max HP", "CritChance":"% crit chance", "FamilySize":"% spell size",
+	"AcidPotency":"% poison power", "FluidDepth":"% pool depth", "Duration":"% duration",
+	"BurnDamage":" burn damage", "ChargeDamage":" shock damage", "Regen":" HP per 10s",
+}
+static var growth := {}
+
+static func gains(index:int) -> Dictionary:
+	var key:String = HEROES[index][4]
+	if not growth.has(key):
+		var row:Dictionary = B.Balance.sheet("growth").get(key,{})
+		var amounts := {}
+		for prefix in ["","second_"]:
+			var stat:String = row.get(prefix+"stat","")
+			if prefix and stat=="" and row.get("second_amount","")=="": continue
+			var amount := B.Balance.number("growth",key,prefix+"amount")
+			if stat not in GROWTH_LABELS or stat in amounts or amount<=0:
+				B.Balance.problems.append("growth.csv, %s: invalid or duplicate gain %s" % [key,stat])
+				continue
+			amounts[stat] = amount
+		growth[key] = amounts
+	return growth[key]
+
+static func growth_text(index:int) -> String:
+	var parts := PackedStringArray()
+	var amounts := gains(index)
+	for stat in amounts:
+		parts.append("+%s%s"%[B.Balance.tidy(amounts[stat]),GROWTH_LABELS[stat]])
+	return "  ·  ".join(parts)
+
 # Badge name, counter(s), target, objective. Class counters sum all member spells.
 const BADGES = {
 	"FrostRangedKey": ["Chill Familiar Key", "Summon", 200, "Kill 200 enemies with summons"],
@@ -73,6 +153,8 @@ const BADGES = {
 	"Meat": ["Blood Sausage Mastery", "necromancy", 60, "Kill 60 enemies with Blood Sausage"],
 }
 const GATES = {
+	"double_shot": "StandingOrder",
+	"gutter_ball": "WellDone",
 	"frost_ranged": "FrostRangedKey",
 	"rot_ranged": "RotRangedKey",
 	"flame_ranged": "FlameRangedKey",
@@ -128,7 +210,7 @@ var totals := {}
 var records := {}
 
 func record_character(delta:Dictionary):
-	var name = RECORD_KEYS[hero]
+	var name = HEROES[hero][0]
 	if not records.has(name): records[name] = {}
 	var row = records[name]
 	for key in delta:
@@ -208,8 +290,9 @@ func apply(delta:Dictionary) -> Array:
 	if fresh:
 		for key in BADGES:
 			if earned(key,fresh):
-				var spell = GATES.find_key(key)
-				rewards.append(BADGES[key][0] if spell==null else B.SPELLS[spell_index(spell)].title)
+				var spells := GATES.keys().filter(func(id): return GATES[id]==key)
+				if spells.is_empty(): rewards.append(BADGES[key][0])
+				for id in spells: rewards.append(B.SPELLS[spell_index(id)].title)
 		for row in HEROES:
 			if row[2]!="" and earned(row[2],fresh): rewards.append(row[0])
 	return rewards

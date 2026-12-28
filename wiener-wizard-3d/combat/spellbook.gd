@@ -13,7 +13,7 @@ enum {
 	SQUEEZE_BOTTLE, NACHO_PUMP, BUSTED_KEG, BACKSPLASH, ROLLER,
 	FRYER, FROST_AURA, ROT_AURA, GRISTLE_AURA, ONION_RING,
 	GRISTLE_TANK, NECROMANCY, STORM_RANGED, FLAME_RANGED, FROST_RANGED, ROT_RANGED,
-	GRISTLE_ON_HIT, BLOOD_PRICE, KILL_STREAK, FERMENT,
+	GRISTLE_ON_HIT, BLOOD_PRICE, KILL_STREAK, FERMENT, DOUBLE_SHOT, GUTTER_BALL,
 }
 
 const PAGES = [
@@ -27,7 +27,7 @@ const PAGES = [
 	{"title":"Ground", "start":SQUEEZE_BOTTLE, "count":5},
 	{"title":"Auras", "start":FRYER, "count":5},
 	{"title":"Allies", "start":GRISTLE_TANK, "count":6},
-	{"title":"Wildcards", "start":GRISTLE_ON_HIT, "count":4},
+	{"title":"Wildcards", "start":GRISTLE_ON_HIT, "count":6},
 ]
 
 const SPELLS = [
@@ -92,6 +92,8 @@ const SPELLS = [
 	{"id":"blood_price", "title":"Blood Price", "kind":"Gimmick", "schools":["Gristle"], "style":0},
 	{"id":"kill_streak", "title":"Hot Streak", "kind":"Gimmick", "schools":["Kinetic"], "style":1},
 	{"id":"ferment", "title":"Ferment", "kind":"Gimmick", "schools":["Rot"], "style":5},
+	{"id":"double_shot", "title":"Double Shot", "kind":"Projectile", "schools":["Kinetic"], "style":1},
+	{"id":"gutter_ball", "title":"Gutter Ball", "kind":"Pierce", "schools":["Kinetic"], "style":1},
 ]
 
 # Numbers from balance/spells.csv, by spell. Blank ones are zero.
@@ -126,9 +128,11 @@ static func cooldown(spell:int, haste:float) -> float:
 	return maxf(COOLDOWN_FLOOR,Balance.seconds(COOLDOWN[spell])/haste)
 
 # Heavy physical hits break ice. Everything else leaves a frozen body frozen.
-const SHATTERS = [STONE_SHOT,DISCUS,ONION_RING,FROST_SWEEP,KINETIC_STRIKE,KINETIC_TRAP,RICOCHET,KINETIC_PIERCE,SKEWER,CLEAVE]
+const SHATTERS = [STONE_SHOT,DISCUS,ONION_RING,FROST_SWEEP,KINETIC_STRIKE,KINETIC_TRAP,RICOCHET,KINETIC_PIERCE,SKEWER,CLEAVE,GUTTER_BALL]
 
 const TIPS = {
+	DOUBLE_SHOT:"Two espresso beans converge on the target.",
+	GUTTER_BALL:"Bowls through enemies. Gains damage on each of the first four hits.",
 	FIREBOLT:"Projectile. Impact damage. Ignites the ground.",
 	OIL_FLASK:"Pools flammable oil on the ground.",
 	BRINE_BOLT:"Soaks enemies and leaves a puddle.",
@@ -175,6 +179,8 @@ const CLASS_TIPS = {
 # What tier 5 adds, for its upgrade card. Croissant, Squeeze Bottle and Blood
 # Sausage only get the usual power and speed.
 static var TOP_TIPS := {
+	DOUBLE_SHOT:"Fires a third bean down the middle.",
+	GUTTER_BALL:"Rolls through the entire crowd without stopping.",
 	FIREBOLT:"Each hit leaves a pool of fire.",
 	OIL_FLASK:"Grease pools keep refilling for 15 seconds.",
 	BRINE_BOLT:"Floods a much wider area.",

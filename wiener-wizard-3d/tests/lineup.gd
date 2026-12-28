@@ -2,7 +2,7 @@ extends SceneTree
 
 const P = preload("res://progression.gd")
 const Dog = preload("res://actors/costume.gd")
-const TILE := Vector2i(720,816)
+const TILE := Vector2i(360,408)
 
 func _initialize():
 	call_deferred("_render")
@@ -11,7 +11,8 @@ var rows := ceili(P.HEROES.size()/5.0)
 
 func _render():
 	var view = SubViewport.new()
-	view.size = TILE * Vector2i(5,rows)
+	# Frame each wizard independently so tall hats never spill into another tile.
+	view.size = TILE*2
 	view.transparent_bg = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.msaa_3d = Viewport.MSAA_4X
@@ -19,20 +20,25 @@ func _render():
 	var cam = Camera3D.new()
 	view.add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 2.55*rows
-	cam.position.y = -1.275*(rows-1)
-	cam.position.z = 6
+	cam.size = 4.5
+	cam.position = Vector3(0,1,6)
+	var img := Image.create_empty(TILE.x*5,TILE.y*rows,false,Image.FORMAT_RGBA8)
+	var dog = Dog.new()
+	view.add_child(dog)
+	dog.build(Color.WHITE,CapsuleShape3D.new())
 	for i in P.HEROES.size():
-		var dog = Dog.new()
-		view.add_child(dog)
-		dog.build(Color.WHITE,CapsuleShape3D.new())
 		dog.dress(i)
-		dog.animate(0.2,0,false)
-		dog.rotation.y = PI + 0.19
-		dog.position = Vector3((i%5-2)*2.25,-2.55*floori(i/5.0),0)
-	for frame in 4: await process_frame
-	await RenderingServer.frame_post_draw
-	var img = view.get_texture().get_image()
+		dog.animate(0.2,PI+0.19,false)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var frame := view.get_texture().get_image()
+		var bounds := frame.get_used_rect()
+		assert(bounds.has_area() and Rect2i(Vector2i.ONE,view.size-Vector2i(2,2)).encloses(bounds))
+		var portrait := frame.get_region(bounds)
+		var scale := 0.9*minf(float(TILE.x)/bounds.size.x,float(TILE.y)/bounds.size.y)
+		portrait.resize(roundi(bounds.size.x*scale),roundi(bounds.size.y*scale),Image.INTERPOLATE_LANCZOS)
+		var at := TILE*Vector2i(i%5,floori(i/5.0))+(TILE-portrait.get_size())/2
+		img.blit_rect(portrait,Rect2i(Vector2i.ZERO,portrait.get_size()),at)
 	img.save_png("res://ui/dogs.png")
 	# Only the contact sheet needs smaller artwork.
 	img.resize(1500,340*rows,Image.INTERPOLATE_LANCZOS)

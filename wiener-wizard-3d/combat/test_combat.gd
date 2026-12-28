@@ -69,6 +69,7 @@ func _run():
 		_lineup()
 		return
 	_test_roster()
+	_test_signature_shots()
 	_reset()
 	_test_spell_fx()
 	_test_hearth()
@@ -98,6 +99,7 @@ func _run():
 	_check(old-a.hp==18 and is_equal_approx(b.full-b.hp,14.4) and a.wet>0,"direct strike and dry chain keep a body wet")
 	_settle([a,b],0.5)
 	_check(is_equal_approx(old-a.hp,18+27) and is_equal_approx(b.full-b.hp,14.4+9*0.8),"current runs three times as hard through a soaked body")
+	_test_water_trail()
 	_test_water()
 	_test_fire()
 	_test_cold()
@@ -682,6 +684,7 @@ func _test_roster():
 			else:
 				_check(combat.automatic[1][0]>0,"accepted "+entry.id)
 			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
+			if index==Book.DOUBLE_SHOT: _check(combat.shots.size()==2,"paired espresso shots")
 			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
 			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
 			if index==Book.NECROMANCY: _check(combat.fields.values().all(func(f): return f.type!=R.BLOOD),"spend the blood")
@@ -715,6 +718,7 @@ func _test_roster():
 					remote_fx = remote_fx or _has_spell_masks(replica)
 			_check(local_fx and remote_fx,"host and replica render "+entry.id)
 			match index:
+				Book.GUTTER_BALL: _check(far.full-far.hp>near.full-near.hp and near.hp<near.full,"bowling through a target gains power")
 				Book.STONE_SHOT: _check(near.hp<near.full and far.hp==far.full,"single victim")
 				Book.KINETIC_PIERCE,Book.RICOCHET,Book.STORM_BEAM:
 					_check(near.hp<near.full and far.hp<far.full,"multi-target "+entry.id)
@@ -753,9 +757,32 @@ func _test_roster():
 	_check(slick.type==R.INFERNO,"flame trap ignites grease")
 	combat._impact(R.SNOW,Vector3.ZERO,1,1)
 	_check(not combat.fields.has(slick.id),"snow cone extinguishes burning ground")
-	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
+	_check(seen.size()==63 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 mobile spells and two original weapons")
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_signature_shots():
+	const STEP := 1.0/60
+	_reset()
+	var p = players[1]
+	p.build.held = [Vector2i(Book.DOUBLE_SHOT,5)]
+	var target = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
+	combat._index_enemies([target])
+	combat._cast_step(1,p,STEP,{})
+	_check(combat.shots.size()==3,"top Double Shot adds a middle bean")
+	for shot in combat.shots.values():
+		_check(shot.vel.normalized().dot(shot.pos.direction_to(combat._center(target)))>0.999,"beans converge")
+	_reset()
+	p = players[1]
+	p.build.held = [Vector2i(Book.GUTTER_BALL,5)]
+	for i in 16: combat._spawn(R.BRUTE,Vector3.FORWARD*(2+i))
+	combat._index_enemies(combat.enemies.values())
+	combat._cast_step(1,p,STEP,{})
+	for frame in 60:
+		for shot in combat.shots.values(): combat._fly(shot,STEP)
+	var targets = combat.enemies.values()
+	_check(targets.back().hp<targets.back().full,"top Gutter Ball rolls past the normal hit limit")
+	_check(is_equal_approx(targets[4].hp,targets[5].hp),"Gutter Ball damage caps after four hits")
 
 func _test_onion_rings():
 	const DT = 1.0/60
@@ -862,6 +889,39 @@ func _settle(bodies:Array,time:float):
 			e.pos = spot
 		if combat.step%6==0:
 			for id in players: combat.ground.expose(id,players[id])
+
+func _test_water_trail():
+	_reset()
+	var p = players[1]
+	p.hero = 0
+	p.velocity = Vector3.RIGHT*6
+	combat.step = 12
+	combat._cast_step(1,p,1.0/60,{})
+	_check(not p.build.item_eligible(18,p,{"Storm":true}),"storm alone lacks a water source")
+	p.hero = 4
+	_check(p.build.item_eligible(18,p,{"Storm":true}),"passive water enables storm items")
+	p.position.y = 2.0
+	combat._cast_step(1,p,1.0/60,{})
+	p.position.y = 0.0
+	p.velocity = Vector3.ZERO
+	combat._cast_step(1,p,1.0/60,{})
+	p.velocity = Vector3.RIGHT*6
+	combat.step = 13
+	combat._cast_step(1,p,1.0/60,{})
+	_check(combat.fields.is_empty(),"only grounded movement on Raw Dog's passive pulse leaves water")
+	combat.step = 24
+	combat._cast_step(1,p,1.0/60,{})
+	_check(combat.fields.size()==1,"one small drop per pulse")
+	if combat.fields.is_empty(): return
+	var drop = combat.fields.values()[0]
+	_check(drop.type==R.WATER and drop.pos.x<0 and drop.radius<=0.5 and drop.by==1,"trail follows its owner")
+	var foe = combat._spawn(R.BRUTE,drop.pos)
+	_settle([foe],0.2)
+	_check(foe.wet>0 and foe.hp==foe.full,"slime soaks without damage")
+	combat._chain(p,Vector3.UP,foe,1,{})
+	_check(drop.charge>0,"Shock Mustard charges the trail")
+	_settle([],1.1)
+	_check(combat.fields.is_empty(),"trail dries quickly")
 
 func _test_water():
 	_reset()
@@ -1296,11 +1356,13 @@ func _test_bosses():
 	# Fire and spit leave their mark on a wizard.
 	_reset()
 	combat.next_spawn = INF
-	players[2].hp = 0.0
+	players[2].hero = 4
+	players[2].position = Vector3(7,0,0)
 	players[1].position = Vector3(7,0,0)
 	combat._field(R.FIRE_WAVE,Vector3.BACK*3,1)
 	_step(0.5)
 	_check(damage.get(1)==20 and players[1].ail&1,"fire wall burns")
+	_check(damage.get(2)==damage.get(1)*1.25,"fire vulnerability increases wave damage by a quarter")
 	_reset()
 	combat.next_spawn = INF
 	players[2].hp = 0.0

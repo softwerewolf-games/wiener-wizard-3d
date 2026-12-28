@@ -1,6 +1,6 @@
 # Spellbook
 
-Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. The catalog groups the 61 playable spells by type.
+Spells cast automatically with independent cooldowns. Up to two can be aimed instead, with the same power and cooldown. Melee, auras, Onion Rings, allies, traps, deployables, Squeeze Bottle, Flash Freeze and Backsplash always cast themselves. A master spell can be aimed if either ingredient can. The catalog groups the 63 playable spells by type.
 
 | Page | Spells in slot order |
 |---|---|
@@ -14,7 +14,7 @@ Spells cast automatically with independent cooldowns. Up to two can be aimed ins
 | Ground | Squeeze Bottle · Nacho Pump · Busted Keg · Backsplash · Roller Grill |
 | Auras | The Vat · The Walk-In · The Stink · Meat Sweats · Onion Rings |
 | Allies | Beefcake · Blood Sausage · Shock Familiar · Fire Familiar · Chill Familiar · Rot Familiar |
-| Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment |
+| Wildcards | Blood Burst · Blood Price · Hot Streak · Ferment · Double Shot · Gutter Ball |
 
 ## Six spells and four tomes
 
@@ -60,11 +60,13 @@ Spell upgrades raise an owned spell by a tier. Each tier above the first adds 45
 - Backsplash fires when you take damage while equipped. Roller Grill requires movement and gains power with speed.
 - Blood Sausage needs two grunts' worth of blood within 14 metres. It rises from the nearest pool that has enough and drinks everything within 5 metres. Its own kills leave no blood. Beefcake draws ordinary enemies toward itself.
 - Blood Price requires at least 6 HP. It spends 4 HP and returns 3 on a hit. Hot Streak counts team kills since you took damage.
+- Double Shot fires two espresso beans from opposite sides of the wand toward one target. Tier 5 adds a third shot down the middle.
+- Gutter Ball levels out after the first hit. Each of the first four enemies it passes adds 25% of the original damage to later hits. Tier 5 removes the target limit.
 - Ferment needs two seconds between casts and a target within 14 metres. Its damage grows for up to ten seconds.
 
 ## Mobile comparison
 
-The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9db8d3bceaa0e944550a06cc995cd095a6a12fa/sim/src/spell.rs) defines 66 entries. Its playable filter excludes Storm Thrust and Brine Beam (retired), plus Debug Soaker, Debug Oiler and Debug Fire. [spellbook.gd](spellbook.gd) retains the other 61 IDs without the shared spell prefix, their names, 25 classes, eight schools including secondary affiliations, and base cooldowns in ticks. The numeric indices are local to this game.
+The [mobile catalog](https://github.com/softwerewolf-games/wiener-wizard/blob/b9db8d3bceaa0e944550a06cc995cd095a6a12fa/sim/src/spell.rs) defines 66 entries. Its playable filter excludes Storm Thrust and Brine Beam (retired), plus Debug Soaker, Debug Oiler and Debug Fire. [spellbook.gd](spellbook.gd) retains the other 61 IDs without the shared spell prefix, their names, 25 classes, eight schools including secondary affiliations, and base cooldowns in ticks. Double Shot and Gutter Ball occupy the next two IDs. The numeric indices are local to this game.
 
 [Progression](../progression.gd) follows the mobile simulation’s required badges. The six Classics, Pretzel Bite, Cleave, Snap Trap, Tenderizer, Meat Grinder and Squeeze Bottle start unlocked. The other 49 require lifetime milestones.
 

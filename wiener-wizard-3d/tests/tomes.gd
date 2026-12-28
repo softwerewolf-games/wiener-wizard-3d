@@ -86,8 +86,10 @@ func _run():
 	quit(1 if failed else 0)
 
 func _deals():
-	var mask := game.profile.available()
 	for hero in game.Progress.HEROES.size():
+		var row = game.Progress.HEROES[hero]
+		var mask := game.Progress.unlocked(0 if row[2]=="" else 1 << game.Progress.BADGES.keys().find(row[2]))
+		var has_engine := T.ENGINES.values().any(func(spells): return row[1] in spells)
 		var partner := [0,0]
 		var drops := [0,0]
 		var repeats := 0
@@ -100,7 +102,9 @@ func _deals():
 			for rare in 2:
 				var code:int = kit.roll_item(roller,rare==1)
 				if code in [8,12,13]: drops[rare] += 1
-				if code in Build.KEYED and kit.held[0].x not in Build.KEYED[code]: errors += 1
+				if code==26:
+					if B.SPELLS[row[1]].kind not in ["Beam","Orbit","Summon","Deployable","Drift","Trap"]: errors += 1
+				elif code in Build.KEYED and row[1] not in Build.KEYED[code]: errors += 1
 				if not kit.item_eligible(code,roller,kit._item_sources()) or (rare and Build.item_rarity(code)<2) or code==11: errors += 1
 			kit.rng.seed = i
 			var hand:Array = kit.level_choices(roller)
@@ -109,7 +113,10 @@ func _deals():
 			replay.rng.seed = i
 			if hand!=replay.level_choices(roller): errors += 1
 			var card = hand[2]
-			if card.kind!="tome" or not T.matches(kit,card.code): errors += 1
+			if card.kind!="tome": errors += 1
+			elif has_engine:
+				if card.code not in T.ENGINES or not T.matches(kit,card.code): errors += 1
+			elif card.code not in [T.SIZE,T.CHAIN]: errors += 1
 			kit.apply_choice(roller,card)
 			var next:Array = kit.level_choices(roller)
 			if next[2].code==card.code and next[2].rank==2: repeats += 1
@@ -117,7 +124,7 @@ func _deals():
 			if third[2].code==card.code or third[2].code not in [T.SIZE]+T.ENGINES.keys(): errors += 1
 			if hand[1].code in kit.partners(): partner[0] += 1
 			elif next[1].code in kit.partners(): partner[1] += 1
-			else: errors += 1
+			elif kit.partners().any(roller.usable): errors += 1
 			if not roller.usable(hand[1].code) or not roller.usable(next[1].code): errors += 1
 			roller.free()
 		print("DEALS ",game.Progress.HEROES[hero][0]," seeds=",TRIALS," partner first/second=",partner,

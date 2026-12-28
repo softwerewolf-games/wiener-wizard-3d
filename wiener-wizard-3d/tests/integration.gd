@@ -130,7 +130,12 @@ func _check_run():
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	var profile = game.Progress.new()
-	check(profile.count(profile.available())==12 and profile.GATES.size()==49,"mobile starter book")
+	check(profile.count(profile.available())==12 and profile.GATES.size()==51,"mobile starter book")
+	var rewards = profile.apply({"poison":250})
+	assert("Health Code Violation" in rewards and "The Brat" not in rewards)
+	profile.totals = {}
+	var bonuses = profile.apply({"hits":300,"still":180})
+	assert("Gutter Ball" in bonuses and "Backsplash" in bonuses and "Double Shot" in bonuses)
 	for key in profile.BADGES:
 		var rule = profile.BADGES[key]
 		var counter = rule[1].split(" ")[0]
@@ -143,13 +148,30 @@ func _check_run():
 		profile.apply({spell.id:500,spell.kind:500})
 	profile.apply({"kills":1200,"wave":8,"fire":500,"distance":12000,"boss":1,"water":4,"boiled":10,
 		"tickets":5000,"blood":30000,"hits":300,"raised":30})
-	check(profile.count(profile.available())==61,"all playable spells reachable")
 	profile.apply({"runs":10,"still":180,"wins":1,"wave":10})
-	check(profile.HEROES.size()==5,"full roster")
+	check(profile.count(profile.available())==63,"all playable spells reachable")
+	check(profile.HEROES.size()==37,"full roster")
+	var starters := {}
 	for i in profile.HEROES.size():
 		assert(profile.valid(i,profile.earned_mask()))
-		assert(profile.valid(i,0)==(i==0))
-		assert(profile.available() & (1 << profile.HEROES[i][1]))
+		var starter:bool = i in [0,1]
+		assert(profile.valid(i,0)==starter)
+		var row = profile.HEROES[i]
+		# Impact damage alone doesn't qualify a setup spell as a solo starter.
+		assert(row[1] not in [game.Book.OIL_FLASK,game.Book.BRINE_BOLT],
+			"%s starts with %s alone" % [row[0],game.Book.SPELLS[row[1]].title])
+		var gate:int = 0 if row[2]=="" else 1 << profile.BADGES.keys().find(row[2])
+		assert(profile.valid(i,gate) and profile.available() & (1 << row[1]))
+		assert(not starters.has(row[1]),"%s repeats a starter" % row[0])
+		starters[row[1]] = row[0]
+		assert(game._member(1,"Guest",i,gate,0,profile.ranks()).hero==i)
+		assert(game._member(1,"Guest",i,0,0,profile.ranks()).hero==(i if starter else 0))
+		profile.hero = i
+		profile.record_character({"kills":1})
+	assert(starters[game.Book.STORM_RANGED]=="Ash Ketchup")
+	assert(starters[game.Book.FLAME_BEAM]=="K-Dog")
+	assert(profile.records.size()==37 and profile.records.has("Frank") and profile.records.has("Raw Dog"))
+	profile.hero = 0
 	profile.finish(20,0,true)
 	check(profile.highest()==1 and profile.payout==205,"first clear opens Medium")
 	profile.finish(20,0,true)
@@ -158,17 +180,19 @@ func _check_run():
 	check(not profile.buy(profile.PADDING) and profile.totals.tokens==160,"rank cap and rising token prices")
 	# A saved profile predating the new effects keeps the same keys and slots.
 	profile.totals.merge({"Tip Jar":1,"Loyalty Card":2,"Regulars":3,"Good Scraps":4,"Warm Bun":5})
-	profile.hero = 5
+	profile.hero = profile.HEROES.size()
 	profile.path = "user://test-progress-%d.cfg" % OS.get_process_id()
 	profile.save()
 	var restored = game.Progress.new()
 	restored.restore(profile.path)
-	check(restored.hero==0 and restored.available()==profile.available(),"retired hero falls back to starter without losing spells")
+	check(restored.hero==0 and restored.available()==profile.available(),"unknown hero falls back to starter without losing spells")
 	var ranks = restored.ranks()
 	check([ranks[11],ranks[12],ranks[13],ranks[14],ranks[17]]==[1,2,3,4,5] and restored.totals.tokens==160,"saved permanent ranks retain their positions and tokens")
 	check(restored.totals["Coupon Book"]==2 and not restored.totals.has("Loyalty Card"),"ranks bought under an old name carry over")
+	restored.hero = profile.HEROES.size()-1
 	restored.save()
 	restored.restore(profile.path)
+	assert(restored.hero==36 and restored.records["Jerky Jerome"].kills==1)
 	check(restored.ranks()[12]==2,"and stay after saving again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
@@ -477,18 +501,49 @@ func _check_run():
 	_permanent_upgrades(game)
 	_resume_timing(game)
 	_debug_loadout(game)
-	game.profile.totals = profile.totals.duplicate()
+	# Start with only the wizard's required progress. Their starter may still
+	# be locked in the general spell pool.
 	for index in profile.HEROES.size():
+		game.profile.totals = {}
+		var badge = profile.HEROES[index][2]
+		if badge!="":
+			var rule = profile.BADGES[badge]
+			game.profile.apply({rule[1].split(" ")[0]:rule[2]})
+		assert(game.profile.valid(index,game.profile.earned_mask()))
 		game.profile.hero = index
 		game.start_run("solo")
 		p = game.players[1]
 		assert(not game.debug_run and p.build.loot.is_empty() and p.build.held.size()==1)
 		assert(p.build.held[0].x==profile.HEROES[index][1] and p._costume._index==index)
+		assert(p.level==0 and p.build.stats.is_empty())
+		_check_starter_kill(game,p)
+		var gains = profile.gains(index)
+		assert(not gains.is_empty() and not profile.growth_text(index).is_empty())
+		p.advance_level(1)
+		p.advance_level(4)
+		p.advance_level(4)
+		for stat in gains:
+			assert(is_equal_approx(p.build.stats[stat],4*gains[stat]))
 		game.leave()
 	game.queue_free()
 	await process_frame
 	await process_frame
 	quit(1 if errors else 0)
+
+func _check_starter_kill(game,p):
+	var d = game.combat
+	p.position = Vector3(0,0.01,3)
+	# Roller Grill needs movement to fire. No second spell, items or allies.
+	if p.build.held[0].x==game.Book.ROLLER: p.velocity = Vector3.FORWARD*p.SPEED
+	d.next_spawn = INF
+	d.rng.seed = 741
+	var grunt = d._spawn(d.Rules.GRUNT,p.position+Vector3.FORWARD*3)
+	var cmd = game._idle(p)
+	for tick in 180:
+		game.elapsed += 1.0/60
+		d.tick(1.0/60,{1:cmd})
+		if grunt.hp<=0: break
+	check(grunt.hp<=0,"%s defeats a grunt with the starter alone" % game.Progress.HEROES[p.hero][0])
 
 func _resume_timing(game):
 	const DT := 1.0/60.0
@@ -569,14 +624,23 @@ func _permanent_upgrades(game):
 	mate.ranks[P.BUN] = 5
 	p.hp = p.max_hp*0.4
 	mate.hp = 0.0
+	var starting_power:float = p.power
+	var starting_damage:float = kit.stats.get("Damage",0)
 	game.award(36)
+	check(is_equal_approx(p.power,starting_power+0.03) and kit.stats.Damage==starting_damage+3,"Frank gains 1.5% damage per level before choosing cards")
+	game._spawn(24,2,5) # Corndog joins with two levels and no cards.
+	var late = game.players[24]
+	check(late.level==2 and late.max_hp==102 and late.hp==102 and is_equal_approx(late.power,1.015),"late join receives their own growth")
+	late.hp = 0
 	check(kit.tickets==58 and mate.build.tickets==80,"36 opening XP pay 36 personal tickets")
 	check(p.level==2 and is_equal_approx(p.hp,p.max_hp*0.48) and mate.hp==0,"two levels heal twice and never revive")
 	mate.hp = mate.max_hp-1.0
 	game.award(game.need(p.level,p))
+	check(late.max_hp==103 and late.hp==0 and is_equal_approx(late.power,1.0225),"downed wizards grow without reviving")
 	check(mate.hp==mate.max_hp,"Warm Bun stops at maximum health")
 	game.level_pause = false
 	game.pending_levels = 0
+	game._peer_left(24)
 	p.ranks[P.COUPONS] = 1
 	game.heat = 0
 	check(game.prizes.chest_cost(1)==11 and game.prizes.chest_cost(23)==12,"first Loyalty rank discounts only its owner")

@@ -92,7 +92,6 @@ var heat := 0
 
 func _ready():
 	if "--bot" in test_flags and "--join" in test_flags:
-		profile.apply({"acid_spray":300})
 		profile.hero = 1
 	elif get_tree().current_scene==self and "--bot" not in test_flags:
 		profile.restore()
@@ -358,7 +357,7 @@ func _spawn(id:int,index:int,hero:=0,available:=-1,ranks:=PackedByteArray()):
 	if host:
 		invulnerable[id] = elapsed + 3.0
 		if id != 1:
-			p.level = squad_level
+			p.advance_level(squad_level)
 			p.xp = squad_xp
 			p.power += maxf(0, squad_level - 2) * 0.1
 	if run_log: run_log.about("join",id,run_log._wizard(id))
@@ -943,7 +942,7 @@ func award(amount:int):
 		req = need(squad_level, leader)
 	for id in players:
 		var p = players[id]
-		p.level = squad_level
+		p.advance_level(squad_level)
 		p.xp = squad_xp
 		# Count earned levels once, even if the player rerolls or times out.
 		if leveled>0 and p.hp>0 and p.ranks[Progress.BUN]:

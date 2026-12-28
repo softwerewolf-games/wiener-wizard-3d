@@ -10,6 +10,7 @@ const SWEEP_BACK := 16.0 # Roller Skates: how much of the last stretch a swing o
 static var GLANCE := R.Balance.rule("skate_pass") # Damage to bodies passed along that stretch.
 static var SHARD := R.Balance.rule("shard_power")
 static var SECOND_SHOT := R.Balance.rule("second_shot_book")
+static var GUTTER_GAIN := R.Balance.rule("gutter_gain")
 static var ROLLER_POWER := R.Balance.rule("roller_power")
 static var KILL_POWER := R.Balance.rule("kill_power")
 static var KILL_POWER_TOP := R.Balance.rule("kill_power_tier_5")
@@ -306,6 +307,14 @@ func cast(d,id:int,p,spell:int,origin:Vector3,dir:Vector3,target,power:float,poi
 			for i in count: _launch(d,id,spell,origin,dir.rotated(Vector3.UP,lerpf(-half,half,i/(count-1.0))),power)
 		_:
 			match spell:
+				B.DOUBLE_SHOT:
+					# Offset the muzzles, keeping both shots on the same aim point.
+					var side := dir.cross(Vector3.UP).normalized()*0.48
+					var left := _launch(d,id,spell,origin-side,(origin-side).direction_to(at),power)
+					var right := _launch(d,id,spell,origin+side,(origin+side).direction_to(at),power)
+					if top: _launch(d,id,spell,origin,dir,power)
+					if d.twin: _launch(d,id,spell,origin,dir.rotated(Vector3.UP,0.16),power*SECOND_SHOT)
+					return left or right
 				B.ROLLER:
 					var speed:float = d._flat(p.velocity).length()
 					if speed<0.1: return false
@@ -422,16 +431,22 @@ func contact(d,s,victim) -> bool:
 		d._vfx("blast",pos,s.type,0.65*extent,Vector3.ZERO,spell)
 		return true
 	s.hit[victim.id] = true
-	_hit(d,id,spell,victim,pos-s.vel*0.05,s.power,B.TOP_DAMAGE[spell] if spell==B.FLAME_DEPLOYABLE else B.DAMAGE[spell])
+	var impact_power:float = s.power
+	if spell==B.GUTTER_BALL: impact_power *= 1+mini(s.hit.size()-1,4)*GUTTER_GAIN
+	_hit(d,id,spell,victim,pos-s.vel*0.05,impact_power,B.TOP_DAMAGE[spell] if spell==B.FLAME_DEPLOYABLE else B.DAMAGE[spell])
 	d._vfx("blast",pos,s.type,1.1*extent,Vector3.ZERO,spell)
 	match entry.kind:
 		"Boomerang": return false
 		"Pierce":
+			# Keep bowling down the lane after aiming up or down at the first body.
+			if spell==B.GUTTER_BALL and s.hit.size()==1:
+				var lane:Vector3 = d._flat(s.vel)
+				if not lane.is_zero_approx(): s.vel = lane.normalized()*s.vel.length()
 			if spell==B.FROST_PIERCE and (top or s.hit.size()%3==0): d.chill(victim,3.0)
 			if spell==B.STORM_PIERCE and top:
 				for e in d._near(victim.pos,6*extent):
 					if e!=victim and e.hp>0 and e.shock>0 and e.pos.distance_to(victim.pos)<6*extent: d._damage(e,B.TOP_DAMAGE[spell]*s.power,victim.pos,spell,id)
-			if spell==B.KINETIC_PIERCE and top: return false
+			if spell in [B.KINETIC_PIERCE,B.GUTTER_BALL] and top: return false
 			return s.hit.size()>=4+2*tier
 		"Bounce":
 			if spell==B.TIDE_BOUNCE: d.ground.pour(R.WATER,pos,(4.2 if top else 2.6)*extent,s.power,4.2)

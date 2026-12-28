@@ -6,6 +6,7 @@ extends CharacterBody3D
 # Left / right mouse, RT / RB - hold to fire the two aimed spells
 
 
+const Progress = preload("res://progression.gd")
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 9.0
@@ -51,9 +52,14 @@ var ail := 0 # Burning 1, soaked 2, greasy 4, shocked 8, on ice 16, corroded 32.
 func usable(spell:int) -> bool:
 	return spell>=0 and spell<Book.SPELLS.size() and bool(allowed & (1 << spell))
 
+func _grip(moving:bool,slick:bool) -> float:
+	var perks := Progress.passives(hero)
+	if slick: return perks.get("ice_grip",12.0)
+	return perks.get("grip",66.0 if moving else 55.0)
+
 func equip(index:int, spells:int):
 	hero = index
-	var starter = preload("res://progression.gd").HEROES[index][1]
+	var starter = Progress.HEROES[index][1]
 	allowed = spells
 	build.held = [Vector2i(starter,1)]
 	match hero:
@@ -63,9 +69,18 @@ func equip(index:int, spells:int):
 	base_hp = max_hp
 	hp = max_hp
 
+# Only the host applies growth. Clients receive level and the resulting
+# stats together in the regular snapshot.
+func advance_level(target:int):
+	if target<=level: return
+	var gains := Progress.gains(hero)
+	for stat in gains:
+		build.add(self,stat,gains[stat]*(target-level))
+	level = target
+
 var level := 0
 var xp := 0.0
-var ranks = preload("res://progression.gd").new().ranks()
+var ranks = Progress.new().ranks()
 var saved_once := false
 var pending := 0
 var revive := 0.0
@@ -320,10 +335,7 @@ func simulate(delta: float, cmd: Dictionary) -> void:
 			if flat.length() > run and _ground_age < 0.068:
 				flat = _air_accel(flat, wish, run, delta)
 			else:
-				var grip := 14.0 if hero==4 else (66.0 if wish else 55.0)
-				# Ice keeps your speed and barely lets you steer.
-				if slick: grip = 7.0 if hero==4 else 12.0
-				flat = flat.move_toward(wish * run, grip * delta)
+				flat = flat.move_toward(wish * run, _grip(wish!=Vector3.ZERO,slick) * delta)
 		else:
 			flat = _air_accel(flat, wish, run, delta)
 	_ground_age = _ground_age + delta if grounded else 0.0

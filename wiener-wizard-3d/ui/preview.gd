@@ -66,7 +66,7 @@ func _fill_seats():
 					seat.actor = Costume.new()
 					seat.stage.add_child(seat.actor)
 					seat.actor.build(Color.WHITE,CapsuleShape3D.new())
-				seat.actor.dress(hero)
+				_dress(seat.actor,hero)
 				seat.drop = 1.0
 			if seat.actor: seat.actor.visible = hero>=0
 		var lit:bool = member and (i==0 or member.ready)
@@ -77,11 +77,25 @@ func _fill_seats():
 func seat_label(index:int) -> Vector2:
 	return camera.unproject_position(to_global(SEATS[index]+Vector3(0,0,RING+0.2)))
 
+# Only shrink tall costumes on the menu stage. Leave gameplay scale alone.
+func _dress(actor:Costume,index:int):
+	if actor._index==index: return
+	actor.dress(index)
+	actor.animate(0,0,false)
+	var height := 2.0
+	for part in actor._model.find_children("*","MeshInstance3D"):
+		var local:Transform3D = actor.global_transform.affine_inverse()*part.global_transform
+		height = maxf(height,(local*part.get_aabb()).end.y+actor.position.y)
+	# Scale around the feet so the preview stays on its shadow.
+	var factor := 2.0/height
+	actor._model.scale *= factor
+	actor._model.position.y = (actor._model.position.y+actor.position.y)*factor-actor.position.y
+
 func show_roster(index:int,unlocked:bool):
 	_hide_party()
 	solo = true
 	crew[0].show()
-	crew[0].dress(index)
+	_dress(crew[0],index)
 	crew[0].set_silhouette(not unlocked)
 	crew[1].hide()
 	crew[2].hide()
@@ -97,7 +111,7 @@ func show_crew(index:int):
 		if i!=index: lineup.append(i)
 	for i in crew.size():
 		crew[i].show()
-		crew[i].dress(lineup[i])
+		_dress(crew[i],lineup[i])
 	camera.position = Vector3(-0.99,0.82,4.1)
 	camera.rotation.x = 0.04
 
