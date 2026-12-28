@@ -29,13 +29,14 @@ func on_hurt(d,id:int,p):
 	last_hit[id] = d.kills
 	if p.hp<=0 or not p.build.held.any(func(slot): return slot.x==B.BACKSPLASH): return
 	if d.game.elapsed<retaliation.get(id,0.0): return
-	retaliation[id] = d.game.elapsed+B.cooldown(B.BACKSPLASH,p.haste)
 	for slot in p.build.held:
 		if slot.x==B.BACKSPLASH: tier = maxi(tier,slot.y)
+	retaliation[id] = d.game.elapsed+B.cooldown(B.BACKSPLASH,p.haste*(1+0.1*(tier-1)))
+	var power:float = d.cast_power(id,p,tier)
 	var count := 16 if top else 8
 	for i in count:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP,i*TAU/count)
-		var shot = d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,p.power*d.heft(p),id)
+		var shot = d._shoot(R.GREASE,p.position+Vector3.UP,dir*15+Vector3.DOWN*3,power,id)
 		# Keep the classic grease contact path, including its flammable field.
 		if shot: shot.visual = B.BACKSPLASH
 	tier = 1
