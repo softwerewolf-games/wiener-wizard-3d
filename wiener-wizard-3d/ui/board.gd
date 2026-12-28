@@ -780,14 +780,10 @@ func _inventory(o:Vector2,kit,aim:=false):
 		var width := 300
 		var height := 548
 		if ui.page=="upgrade":
-			var depth := Build.schools(kit.held) if rows<=2 else {}
-			var sets := depth.values().filter(func(n): return n>=2)
 			height = 446+rows*item_pitch
-			if sets: height += 20+mini(118,sets.size()*23)
 			pane.x += 14
 			width = 270
 			_panel_header(pane,width,height)
-			if sets: _sets(pane+Vector2(16,452+rows*item_pitch),depth)
 		else:
 			if aim: height = 490+rows*item_pitch
 			_panel_header(pane,width,height)
@@ -859,13 +855,6 @@ func _tome_strip(o:Vector2,ranks:Dictionary,pointer:Vector2):
 		draw_circle(badge,11,PLUM)
 		centered(str(rank),badge.x,badge.y,15,MUSTARD if rank==Tomes.MAX_RANK else CREAM)
 		if tile.has_point(pointer): _hover_label(tile,o+Vector2(119,0),book[0]+"  "+str(rank)+" / 5")
-
-func _sets(o:Vector2,depth:Dictionary):
-	var i = 0
-	for school in depth:
-		if depth[school]<2: continue
-		words("%s set  ×%d"%[school,depth[school]],o.x,o.y+i*minf(23,118.0/depth.size()),17,teal)
-		i += 1
 
 func _copy(s:String,x:float,y:float,width:int):
 	var rows := [""]
@@ -1133,7 +1122,7 @@ func _pause():
 			var stat:String = bonuses[i]
 			var pos := at+Vector2(22+198*(i%2),base+30+floori(i/2.0)*pitch)
 			words(stat.capitalize(),pos.x,pos.y,17,ink,0,124)
-			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency","Cling"] else ""
+			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency"] else ""
 			words("+%d"%p.build.stats[stat]+unit,pos.x+184,pos.y,17,teal,2,57)
 
 func _result():

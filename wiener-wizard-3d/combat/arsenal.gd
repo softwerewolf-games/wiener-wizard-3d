@@ -88,7 +88,6 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 				_heal(player,2 if double else 1)
 	if spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.STICKY_CONTROL]:
 		e.stuck = 2.5 if spell==B.STICKY_CONTROL else 1.3
-		if d.game.players.has(id): e.stuck *= 1+d.game.players[id].build.stats.get("Cling",0)*0.01
 	if reaction>=0: d.chains.start(id,reaction,spell,e.pos,damage)
 	d._damage(e,damage,from,spell,id)
 	if spell==B.STICKY_THRUST: e.push *= -8 if top else -4

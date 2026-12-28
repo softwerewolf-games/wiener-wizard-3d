@@ -159,7 +159,6 @@ func _mixed():
 	game._timeout_pick(1)
 	check(kit.tomes.ranks.values().has(2),"timeout prefers an owned rank")
 	kit.held = [Vector2i(B.BRINE_BOLT,1),Vector2i(B.ARC_LIGHTNING,1),Vector2i(B.STONE_SHOT,1)]
-	kit.update_sets(p)
 	var sources:Dictionary = kit._item_sources()
 	for i in TRIALS:
 		var code:int = kit.roll_item(p,i%2==0)
@@ -254,7 +253,6 @@ func _cards():
 	p.build.held = [Vector2i(B.SNOWBALL,3),Vector2i(B.STONE_SHOT,2),Vector2i(B.CLEAVE,1),
 		Vector2i(B.BRINE_BOLT,2),Vector2i(B.ARC_LIGHTNING,1),Vector2i(B.FIREBOLT,1)]
 	for code in [2,3,6,7,9,13,19,20,21,24]: p.build.receive(p,code)
-	p.build.update_sets(p)
 	for id in [T.CHAIN,T.SIZE,T.DIP,T.HASTE]: p.build.tomes.change(p,id,2)
 	game._begin_level_up()
 	await _shot("mid-run")

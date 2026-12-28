@@ -95,7 +95,7 @@ Grunts arrive in groups with reinforcements farther out. Each group shares a lim
 
 ### Building a loadout
 
-Each wizard has **six spell slots and four tome slots**. Choose new spells, upgrade them to tier 5 or [fuse a compatible pair](#master-spells) to free a slot. Two or three spells from a school grant set bonuses.
+Each wizard has **six spell slots and four tome slots**. Choose new spells, upgrade them to tier 5 or [fuse a compatible pair](#master-spells) to free a slot.
 
 A new tome stays with you for this run. Its next rank comes back in a future hand. At four books you can still raise them to rank 5. Chest items stack separately. See the [spellbook and tome rules](wiener-wizard-3d/combat/SPELL_ROSTER.md).
 

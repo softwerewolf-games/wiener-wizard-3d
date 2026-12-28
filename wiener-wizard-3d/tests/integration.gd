@@ -172,12 +172,8 @@ func _check_run():
 	check(restored.ranks()[12]==2,"and stay after saving again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
-	kit.held = [Vector2i(0,1),Vector2i(1,1)]
-	kit.update_sets(null)
-	check(kit.stats.BurnDamage==2,"two flame set")
-	kit.held.pop_back()
-	kit.update_sets(null)
-	check(kit.stats.is_empty(),"losing the school pair removes its bonus")
+	for code in [0,1,7]: kit.apply_choice(null,{"kind":"spell","code":code})
+	check(kit.held.size()==3 and kit.stats.is_empty(),"spells of one school add no hidden bonus")
 	game.fixed_seed = 0
 	game.start_run("solo")
 	await physics_frame
@@ -555,11 +551,11 @@ func _debug_loadout(game):
 	assert(game.debug_loadout(false,kit.held[0].x,-1) and kit.held.is_empty())
 	for tier in 5: assert(game.debug_loadout(false,0,1))
 	assert(not game.debug_loadout(false,0,1) and kit.held==[Vector2i(0,5)])
-	assert(game.debug_loadout(false,1,1) and kit.stats.BurnDamage==2)
+	assert(game.debug_loadout(false,1,1) and kit.stats.is_empty())
 	kit.toggle_aim(1)
 	d.automatic[1] = [0.45,0.25]
 	for tier in 5: assert(game.debug_loadout(false,0,-1))
-	check(kit.aimed==[0,-1] and d.automatic[1]==[0.25] and kit.stats.is_empty(),"debug tiers preserve other aim and cooldown, remove set bonuses")
+	check(kit.aimed==[0,-1] and d.automatic[1]==[0.25] and kit.stats.is_empty(),"debug tiers preserve other aim and cooldown")
 	for recipe in game.Build.RECIPES.size():
 		assert(game.debug_loadout(false,-1-recipe,1))
 		assert(not game.debug_loadout(false,-1-recipe,1))
