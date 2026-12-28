@@ -56,8 +56,11 @@ func _run():
 	_loyalty()
 	_leftovers()
 	_works()
+	_heft()
+	_gravy()
 	_builds()
 	_plague()
+	_buffet()
 	if folder: await _cards()
 	game.ui.hide()
 	game._spawn(2,1)
@@ -70,6 +73,7 @@ func _run():
 	check(d.chains.flights.is_empty(),"departing caster cancels flights")
 	_stress([T.SIZE,T.CHAIN,T.DIP,T.HASTE],[B.BRINE_BOLT,B.ARC_LIGHTNING,B.OIL_FLASK,B.FIREBOLT,B.SNOWBALL,B.STONE_SHOT],true)
 	_stress([T.LEFTOVERS,T.WORKS,T.CHAIN,T.HASTE],[B.ACID_SPRAY,B.ROT_AURA,B.ROT_BOMB,B.FLAME_BEAM,B.STICKY_BOUNCE,B.ARC_LIGHTNING],true)
+	_stress([T.GRAVY,T.HEALTH,T.LOYALTY,T.CHAIN],[B.GRISTLE_AURA,B.GRISTLE_SWEEP,B.GRISTLE_ON_HIT,B.BLOOD_PRICE,B.SNOWBALL,B.STONE_SHOT],true)
 	_stress([T.STAFF,T.LOYALTY,T.HASTE,T.SPEED],[B.STORM_RANGED,B.FLAME_RANGED,B.SENTRY,B.RICOCHET,B.FLAME_ON_HIT,B.FROST_AURA],false)
 	await game.ui.audio.finish_playback()
 	game.queue_free()
@@ -260,8 +264,8 @@ func _cards():
 	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
 	game.choices = [T.WORKS,T.LOYALTY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,true,false))
-	p.build.tomes.ranks = {T.LEFTOVERS:2,T.WORKS:3,T.CHAIN:1}
-	game.choices = game.choices.map(func(c): return p.build.tomes._card(c.code,p.build,false,false))
+	p.build.tomes.ranks = {T.GRAVY:2,T.HEALTH:1,T.LEFTOVERS:2}
+	game.choices = [T.HEALTH,T.GRAVY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("payoffs")
 	p.build.held[5] = Vector2i(B.FIREBOLT,1)
 	game.choices = []
@@ -447,14 +451,15 @@ func _post(pos:Vector3,hp:=1e6) -> Dictionary:
 
 func _engines():
 	var kit := Build.new()
-	for id in [T.WORKS,T.LEFTOVERS]: kit.tomes.ranks[id] = 5
+	for id in [T.GRAVY,T.LEFTOVERS]: kit.tomes.ranks[id] = 5
 	for id in [T.HEALTH,T.SIZE]: kit.tomes.ranks[id] = 1
 	var copy := T.new()
 	copy.sync(kit.tomes.packed())
 	check(copy.ranks==kit.tomes.ranks and copy.ranks.keys()==kit.tomes.ranks.keys(),"books past the eighth round-trip")
 	# Two matching spells call for their engine within two fresh hands.
 	for case in [[T.STAFF,B.STORM_RANGED,B.SENTRY],[T.SPEED,B.CLEAVE,B.ROT_AURA],[T.LOYALTY,B.RICOCHET,B.FLAME_ON_HIT],
-		[T.LEFTOVERS,B.ACID_SPRAY,B.ROT_BOMB]]:
+		[T.LEFTOVERS,B.ACID_SPRAY,B.ROT_BOMB],
+		[T.GRAVY,B.BLOOD_PRICE,B.GRISTLE_ON_HIT],[T.GRAVY,B.GRISTLE_AURA,B.GRISTLE_SWEEP]]:
 		var missed := 0
 		for i in TRIALS:
 			kit = Build.new()
@@ -473,6 +478,7 @@ func _engines():
 	check(not kit.tomes._available(kit,T.LEFTOVERS) and kit.tomes._available(kit,T.WORKS),"leftovers need a burn or poison")
 	kit.held = [Vector2i(B.ROT_AURA,1)]
 	check(kit.tomes._available(kit,T.LEFTOVERS) and not kit.tomes._available(kit,T.WORKS),"the works need two statuses")
+	check(not kit.tomes._available(kit,T.GRAVY),"no gravy without a spell that heals")
 	print("ENGINES packing, early offers, eligibility")
 
 func _speed():
@@ -713,6 +719,84 @@ func _works():
 	check(d.statuses.count(e)==1,"chilled and frozen are one status")
 	print("WORKS distinct statuses, owner only, flourish")
 
+func _heft():
+	for case in [[0,60,1.0],[1,0,1.06],[1,40,1.26],[5,0,1.3]]:
+		_clean([B.STONE_SHOT])
+		if case[0]: p.build.tomes.change(p,T.HEALTH,case[0])
+		p.build.add(p,"MaxHealth",case[1])
+		check(is_equal_approx(d.cast_power(1,p,1),case[2]),"rank %d and %d other health"%[case[0],case[1]])
+	var frail := game.PLAYER.new()
+	frail.equip(2,game.profile.available())
+	frail.build.tomes.change(frail,T.HEALTH,1)
+	check(frail.max_hp==98 and is_equal_approx(d.heft(frail),1.06),"a frail hero counts from their own start")
+	frail.free()
+	print("HEFT bonus health from any source, per hero")
+
+func _gravy():
+	_clean([B.GRISTLE_AURA],T.GRAVY,1)
+	var near = _post(p.position+Vector3(5,0,0))
+	var far = _post(p.position+Vector3(12,0,0))
+	d.heal(1,29)
+	d.gravy.step()
+	check(near.hp==near.full and p.hp==p.max_hp,"healing at full health counts, and the boat waits until full")
+	d.heal(1,1)
+	d.gravy.step()
+	check(is_equal_approx(near.full-near.hp,30.0) and far.hp==far.full and d.gravy.filled[1]<0.01,"a full boat hits everyone close for a share of max health")
+	check(d.events.any(func(v): return v[0]=="gravy") and not d.loyalty.active,"and shows")
+	d.heal(1,500)
+	d.gravy.step()
+	check(d.gravy.filled[1]==60.0 and is_equal_approx(near.full-near.hp,30.0),"it needs a moment and holds two helpings")
+	d.step += d.gravy.RECOVERY
+	near.pos = p.position+Vector3(40,0,0)
+	d.gravy.step()
+	check(d.gravy.filled[1]==60.0,"nobody close, nothing wasted")
+	p.hp = 0.0
+	d.heal(1,20)
+	check(p.hp==0,"healing never revives")
+	# Kills and damage from a blast must not fill the next one.
+	_clean([],T.GRAVY,5)
+	p.build.add(p,"Leech",100)
+	var ranks = p.ranks
+	p.ranks = ranks.duplicate()
+	p.ranks[game.Progress.BITE] = 5
+	p.hp = 10.0
+	for i in 12: _post(p.position+Vector3(3,0,0),5.0)
+	d.gravy.filled[1] = 15.0
+	_beat()
+	check(d.kills>0 and d.gravy.filled[1]<0.01 and p.hp>=22,"leech from a blast heals without filling")
+	check(d.gravy.spilled>0,"blast damage is set apart from Bite's")
+	p.ranks = ranks
+	game._physics_process(DT)
+	check(d.gravy.filled[1]<1.0 and d.gravy.spilled==0,"Bite pays out without filling")
+	# Every spell that heals has to reach the boat.
+	for spell in T.ENGINES[T.GRAVY]:
+		_clean([spell],T.GRAVY,1)
+		for i in 6: _post(p.position+Vector3(0,0,-2-i*0.5))
+		var most := 0.0
+		for i in 200:
+			_beat()
+			most = maxf(most,d.gravy.filled.get(1,0.0))
+		check(most>0,"%s fills the boat"%B.SPELLS[spell].title)
+	print("GRAVY threshold, overheal, range, recovery, no recursion")
+
+func _buffet():
+	var spells := [B.GRISTLE_AURA,B.GRISTLE_SWEEP,B.GRISTLE_ON_HIT,B.BLOOD_PRICE]
+	_bout(spells,-1,0,false)
+	var plain := _lost()
+	var line := "BUILD Blood Buffet: base %.0f"%plain
+	var scores := {}
+	for case in [[T.GRAVY,1],[T.GRAVY,3],[T.GRAVY,5],[T.HEALTH,1],[T.HEALTH,3],[T.HEALTH,5],[T.POWER,3],[T.LOYALTY,3],[T.SPEED,3]]:
+		_bout(spells,case[0],case[1],false)
+		if case[1]==3: scores[case[0]] = _lost()
+		line += ", %s %d %.2fx"%[T.BOOKS[case[0]][0],case[1],_lost()/plain]
+	for beef in [0,5]:
+		_bout(spells,T.GRAVY,3,false,func():
+			p.build.tomes.change(p,T.HEALTH,3)
+			p.build.add(p,"MaxHealth",14*beef))
+		line += ", both 3 and %d All Beef %.2fx"%[beef,_lost()/plain]
+	print(line)
+	for book in scores: check(book==T.GRAVY or scores[book]<scores[T.GRAVY],"Blood Buffet prefers Gravy Boat to %s"%T.BOOKS[book][0])
+
 # Food Poisoning needs bodies that die, and one bout of that is noisy. Mixed
 # statuses count all damage to bodies that do not, since ticks matter too.
 func _plague():
@@ -785,8 +869,9 @@ func _builds():
 		print(line)
 	p.velocity = Vector3.ZERO
 
-func _bout(spells:Array,book:int,rank:int,riding:bool) -> float:
+func _bout(spells:Array,book:int,rank:int,riding:bool,more:=Callable()) -> float:
 	_clean(spells.map(func(spell): return Vector2i(spell,2)),book,rank)
+	if more.is_valid(): more.call()
 	d.rng.seed = 47173
 	d.damage_dealt = 0.0
 	game.invulnerable[1] = INF

@@ -3,7 +3,7 @@ extends RefCounted
 # Run-only books. Only the host needs the history of offers. The four occupied
 # slots travel in acquisition order, independently of chest and school stats.
 const B = preload("spellbook.gd")
-enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY, LEFTOVERS, WORKS }
+enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY, LEFTOVERS, WORKS, GRAVY }
 const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
@@ -14,11 +14,12 @@ const BOOKS = [
 	["Extra Kick", "Damage", 8, "damage", "Raise the power of your spells."],
 	["Bullseye", "CritChance", 5, "crit_chance", "A critical cast has double power."],
 	["Roller Skates", "MoveSpeed", 5, "move_speed", "The faster you move, the more damage you deal."],
-	["Thick Bun", "MaxHealth", 12, "max_health", "Gain max health and heal that much."],
+	["Thick Bun", "MaxHealth", 12, "max_health", "The more max health you have, the more damage you deal."],
 	["Extra Staff", "ExtraStaff", 1, "extra_staff", "Your ally spells summon more allies, and they attack faster."],
 	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Every few hits, cast another of your spells for free."],
 	["Leftovers", "Leftovers", 20, "leftovers", "Enemies that die spread their burn and poison to others nearby."],
 	["The Works", "TheWorks", 6, "the_works", "Deal more damage for each status on an enemy, like burn or chill."],
+	["Gravy Boat", "GravyBoat", 1, "gravy_boat", "Healing sets off blasts of hot gravy around you."],
 ]
 const INSTANT = [
 	["Damage", 6, "+6% spell power"], ["MaxHealth", 9, "+9 max health"],
@@ -36,6 +37,7 @@ const ENGINES = {
 	LOYALTY:[B.STONE_SHOT,B.RICOCHET,B.TIDE_BOUNCE,B.STICKY_BOUNCE,B.FLAME_VOLLEY,B.FLAME_ON_HIT,
 		B.FROST_ON_HIT,B.GRISTLE_ON_HIT,B.FLAME_BEAM,B.STORM_BEAM],
 	LEFTOVERS:[B.ACID_SPRAY,B.ROT_BOMB,B.ROT_AURA,B.ROT_RANGED,B.FERMENT,B.FLAME_BEAM,B.FLAME_BOMB,B.NACHO_PUMP],
+	GRAVY:[B.GRISTLE_AURA,B.GRISTLE_SWEEP,B.GRISTLE_ON_HIT,B.BLOOD_PRICE],
 }
 # What each school leaves on an enemy, in the words the cards use.
 const LEAVES = {"Flame":"burn","Rot":"poison","Storm":"shock","Frost":"chill","Tide":"soak","Sticky":"gum"}
@@ -92,6 +94,16 @@ static func heirs(rank:int) -> int:
 static func share(rank:int) -> float:
 	return 0.65+0.05*rank
 
+# Gravy Boat: health healed for each blast.
+static func helping(rank:int) -> int:
+	return [0,30,25,21,18,15][rank]
+
+# And the damage of that blast, as a share of max health.
+static func ladle(rank:int) -> float:
+	return 0.26+0.04*rank
+
+const HEFT := 0.005 # Thick Bun: spell power for each point of added health.
+
 static func inflicts(kit) -> Array:
 	var found := []
 	for slot in kit.held:
@@ -138,6 +150,7 @@ func effect(id:int,rank:int,old:=0) -> String:
 		LOYALTY: return ("%d to "%punches(old) if old else "")+"%d hits per free cast"%punches(rank)
 		LEFTOVERS: return before+"+%d%% status damage"%n
 		WORKS: return before+"+%d%% damage per status"%n
+		GRAVY: return ("%d to "%helping(old) if old else "")+"%d HP healed per blast"%helping(rank)
 	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
 
 func _hint(id:int,kit,rank:int) -> String:
@@ -184,7 +197,7 @@ func _available(kit,id:int) -> bool:
 	if ranks.get(id,0)>=MAX_RANK: return false
 	if id==CRIT and kit.stats.get("CritChance",0)>=100: return false
 	if ranks.has(id): return true
-	if id==STAFF and not matches(kit,STAFF): return false
+	if id in [STAFF,GRAVY] and not matches(kit,id): return false
 	if id==LOYALTY and not kit.held.any(samplable): return false
 	if id==LEFTOVERS and not inflicts(kit).any(func(kind): return kind in ["burn","poison"]): return false
 	if id==WORKS and inflicts(kit).size()<2: return false

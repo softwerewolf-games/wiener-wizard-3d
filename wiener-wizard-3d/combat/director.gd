@@ -26,6 +26,7 @@ var fusion := Fusion.new(self)
 var chains := preload("chain_reaction.gd").new(self)
 var loyalty := preload("loyalty_card.gd").new(self)
 var statuses := preload("statuses.gd").new(self)
+var gravy := preload("gravy_boat.gd").new(self)
 # Whose spell is acting right now, or -1. Puddles and statuses remember it, so
 # a slow death still counts for the wizard who caused it.
 var culprit := -1
@@ -128,6 +129,7 @@ func tick(dt:float, commands:Dictionary):
 				arsenal.forget(id)
 				chains.forget(id)
 				loyalty.forget(id)
+				gravy.forget(id)
 				paces.erase(id)
 	_direct()
 	step += 1
@@ -152,6 +154,7 @@ func tick(dt:float, commands:Dictionary):
 	fusion.flow(dt)
 	ground.flow(dt)
 	loyalty.step()
+	gravy.step()
 	chains.step()
 	culprit = -1
 	if step%6==0:
@@ -310,6 +313,7 @@ func enter_stage(number:int,time:float):
 	fusion.reactions.clear()
 	chains.reset()
 	loyalty.reset()
+	gravy.reset()
 	paces.clear()
 	arsenal.trails.clear()
 	boss_id = -1
@@ -783,8 +787,19 @@ func momentum(id:int,p) -> float:
 	var rank:int = p.build.tomes.ranks.get(Build.Tomes.SPEED,0)
 	return 1.0+Build.Tomes.surge(rank,paces[id][0]) if rank and paces.has(id) else 1.0
 
+# Thick Bun: health beyond what the wizard started with is spell power.
+func heft(p) -> float:
+	return 1.0+Build.Tomes.HEFT*maxf(0.0,p.max_hp-p.base_hp) if p.build.tomes.ranks.has(Build.Tomes.HEALTH) else 1.0
+
+# Every heal a wizard earns comes through here. Revives and new health do not.
+func heal(id:int,amount:float,fills:=true):
+	var p = game.players.get(id)
+	if not p or p.hp<=0: return
+	p.hp = minf(p.max_hp,p.hp+amount)
+	if fills: gravy.fill(id,p,amount)
+
 func cast_power(id:int,p,tier:int) -> float:
-	var power:float = p.power*(1+0.45*(tier-1))*momentum(id,p)
+	var power:float = p.power*(1+0.45*(tier-1))*momentum(id,p)*heft(p)
 	var stats = p.build.stats
 	if stats.has("CritChance") and rng.randf()*100<stats.CritChance: power *= 2
 	return power
@@ -865,7 +880,7 @@ func _fuse_step(id:int,p,muzzle:Vector3,recipe:int,hand:int,sight) -> float:
 	var target = sight.target if hand>=0 else _target(muzzle)
 	if target and target.hp<=0: target = null
 	if not target and hand<0: return 0.0
-	var power:float = p.power*2.8*momentum(id,p)
+	var power:float = p.power*2.8*momentum(id,p)*heft(p)
 	if p.build.stats.has("CritChance") and rng.randf()*100<p.build.stats.CritChance: power *= 2
 	var at:Vector3 = target.pos if target else sight.point
 	if not fusion.cast(id,p,recipe,at,power): return 0.0
@@ -1370,9 +1385,10 @@ func _die(e):
 		if e.rewards.remaining==0: return
 		e.rewards.remaining -= 1
 	rewarded_kills += 1
-	for actor in game.players.values():
+	for id in game.players:
+		var actor = game.players[id]
 		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
-			actor.hp = minf(actor.max_hp,actor.hp+1)
+			heal(id,1,not e.has("gravied"))
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
 	if boss or rewarded_kills%19==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
@@ -1415,7 +1431,7 @@ func _collect(item,dt:float):
 	if distance<reach or item.age>8: item.pos = item.pos.move_toward(target,dt*24)
 	if distance<1.15:
 		if item.type==Rules.XP: game.award(item.amount)
-		else: p.hp = minf(p.max_hp,p.hp+20)
+		else: heal(id,20)
 		drops.erase(item.id)
 		_vfx("pickup",target,item.type,0.45)
 
