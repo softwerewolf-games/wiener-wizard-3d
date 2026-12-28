@@ -59,6 +59,18 @@ class BalanceTests(unittest.TestCase):
         self.assertIn("700 (was 600)", changed)
         self.assertNotIn("was", ww.balance_report(self.results(), self.targets, self.results())[0])
 
+    def test_squads_compare_with_playing_alone(self):
+        data = self.results()
+        squad = dict(data["rows"][0], what="squad", size=4, build="A + B", kills=1500, arriving=1250)
+        data["rows"].append(squad)
+        text, missed = ww.balance_report(data, self.targets)
+        self.assertIn("| early | 4 | 60 s | 1500 | 1250 | 120% |", text)
+        self.assertFalse(any("wizards" in line for line in missed))
+        squad.update(boss_seconds=30, kills=1000)
+        missed = ww.balance_report(data, self.targets)[1]
+        self.assertIn("4 wizards, early: the boss lasts 0.5× as long as alone", missed)
+        self.assertIn("4 wizards, early: kill only 80% as many enemies as arrive", missed)
+
     def test_one_tome_must_not_suit_every_build(self):
         data = self.results()
         for row in data["rows"]:

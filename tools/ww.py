@@ -92,9 +92,28 @@ def checks(binary, folder, network):
 TOME_SHARDS = 4
 
 
+SQUADS = (4, 2)
+
+
+def by_size(rows):
+    """Average results for each squad size and stage. Boss times average as speeds,
+    because the fast builds of a squad do most of the work."""
+    groups = {}
+    for row in rows:
+        if row["what"] in ("build", "squad"):
+            groups.setdefault((row.get("size", 1), row["phase"]), []).append(row)
+    return {key: dict({name: statistics.mean(row[name] for row in group)
+                       for name in ("kills", "arriving", "taken", "boss_downs", "downs")},
+                      boss_seconds=1 / statistics.mean(1 / row["boss_seconds"] for row in group))
+            for key, group in groups.items()}
+
+
 def balance_jobs(builds, quick):
     jobs = [["build", name] for name in builds]
     jobs += [["spells", str(i), "2"] for i in range(2)]
+    # Big squads take longest, so they go first.
+    jobs = [["squad", str(size), str(first), phase] for size in SQUADS for first in range(0, len(builds), 2)
+            for phase in ("late", "middle", "early")] + jobs
     if not quick:
         jobs = [["tomes", name, str(i), str(TOME_SHARDS)] for name in builds for i in range(TOME_SHARDS)] + jobs
     return jobs
@@ -164,6 +183,29 @@ def balance_report(data, targets, before=None):
                 if big[metric] > 3 * max(small[metric], 0.001):
                     missed.append(f"{phase}: {text} differ {big[metric] / max(small[metric], 0.001):.1f}×, "
                                   f"from {small['build']} to {big['build']}")
+    if pick(data, "squad"):
+        sizes, before_sizes = by_size(data["rows"]), by_size(before["rows"]) if before else {}
+        lines += ["", "## Squads", "", "Average over squads with different builds. Damage and falls are for each wizard. "
+                  "The game should feel about as hard as it does alone.", "",
+                  "| Stage | Wizards | Boss time | Kills a minute | Enemies arriving | Keeps up | Damage taken a minute | Falls a minute, boss / crowd |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for phase in targets:
+            for size in sorted(size for size, p in sizes if p == phase):
+                row, prior = sizes[size, phase], before_sizes.get((size, phase))
+                def seen(form):
+                    return form(row) + (f" (was {form(prior)})" if prior and form(prior) != form(row) else "")
+                lines.append(f"| {phase} | {size} | " + " | ".join(seen(form) for form in (
+                    lambda r: f"{r['boss_seconds']:.0f} s", lambda r: f"{r['kills']:.0f}", lambda r: f"{r['arriving']:.0f}",
+                    lambda r: f"{r['kills'] / r['arriving']:.0%}", lambda r: f"{r['taken']:.0f}",
+                    lambda r: f"{r['boss_downs']:.1f} / {r['downs']:.1f}")) + " |")
+                alone = sizes.get((1, phase))
+                if size == 1 or not alone:
+                    continue
+                pace = row["boss_seconds"] / alone["boss_seconds"]
+                if not 2 / 3 <= pace <= 1.5:
+                    missed.append(f"{size} wizards, {phase}: the boss lasts {pace:.1f}× as long as alone")
+                if row["kills"] < row["arriving"]:
+                    missed.append(f"{size} wizards, {phase}: kill only {row['kills'] / row['arriving']:.0%} as many enemies as arrive")
     tomes = pick(data, "tome")
     if tomes:
         names = list(dict.fromkeys(row["build"] for row in tomes))

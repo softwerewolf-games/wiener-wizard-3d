@@ -49,5 +49,6 @@ spice_spawns,0.05,Enemy numbers added by each level of spice
 cook_health,1.35,Health multiplier for The Cook
 cook_heat,0.12,Added to that multiplier by each level of heat
 boss_health_per_player,0.62,Boss health added by each extra wizard
+squad_spawns,0,Enemy numbers added by each extra wizard. XP and tickets from each pickup shrink to match
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance

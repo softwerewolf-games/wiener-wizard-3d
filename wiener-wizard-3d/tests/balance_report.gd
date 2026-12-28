@@ -5,6 +5,7 @@ extends SceneTree
 #   -- build "Kitchen Fire"         boss and crowd results for one build
 #   -- tomes "Kitchen Fire" 0 3    every third tome on that build, from the first
 #   -- spells 0 2                   every second spell on its own
+#   -- squad 4 0 late              four wizards with four builds, from the first
 const Balance = preload("res://combat/balance.gd")
 const Build = preload("res://combat/build.gd")
 const B = preload("res://combat/spellbook.gd")
@@ -18,6 +19,8 @@ const BOSS_TRIALS := 8 # Single fights vary more than crowds do.
 const BOSS_LIMIT := 150 # Seconds before a boss fight is called off.
 const WARM := 8 # Seconds for a crowd to gather. Also about how long one takes to walk up.
 const CROWD_TIME := 30
+const SQUAD_TRIALS := 2 # Squads take longer to play and average out more.
+const SQUAD_BOSS_TRIALS := 3
 const LAP := 14.0
 
 # The real session, with nothing that would stop play. A wizard who falls gets
@@ -81,6 +84,7 @@ func _run():
 	for fault in faults: push_error(fault)
 	if not faults:
 		if args[0]=="build": _build(args[1])
+		elif args[0]=="squad": _squad(int(args[1]),int(args[2]),args[3])
 		elif args[0]=="tomes": _tomes(args[1],int(args[2]),int(args[3]))
 		else: for spell in range(int(args[1]),B.SPELLS.size(),int(args[2])): _solo(spell)
 	await game.ui.audio.finish_playback()
@@ -142,6 +146,15 @@ static func faults() -> Array:
 		for pick in picks(row.get("items","")): if item_id(pick[0])<0: found.append("report_phases.csv, %s: unknown item %s"%[phase,pick[0]])
 	return found
 
+# The wizards playing, each with a row of report_builds.csv.
+var crew := []
+
+func _enlist(rows:Array):
+	crew = rows
+	for i in range(1,rows.size()):
+		game._spawn(i+1,i,game.profile.hero)
+		game.players[i+1].hold()
+
 func _setup(phase:String,trial:int,spells:Array,tomes:Array):
 	var row:Dictionary = Balance.sheet("report_phases")[phase]
 	var time := float(row.minute)*60
@@ -164,6 +177,14 @@ func _setup(phase:String,trial:int,spells:Array,tomes:Array):
 	game.invulnerable.clear()
 	game.taken = 0.0
 	game.downs = 0
+	for i in range(crew.size()-1,0,-1):
+		p = game.players[i+1]
+		_equip(row,picks(crew[i].spells),picks(crew[i].tomes))
+		_stand(Vector3(LAP,0,0).rotated(Vector3.UP,TAU*i/crew.size()))
+	p = game.players[1]
+	_equip(row,spells,tomes)
+
+func _equip(row:Dictionary,spells:Array,tomes:Array):
 	p.build = Build.new()
 	p.max_hp = hp
 	p.hp = hp
@@ -200,53 +221,66 @@ func _beat():
 func _boss(phase:String,trial:int,row:Dictionary,tomes:Array) -> Dictionary:
 	_setup(phase,trial,picks(row.spells),tomes)
 	var type:int = R.BILL if Balance.sheet("report_phases")[phase].boss=="bill" else R.COOK
-	var pace:float = float(row.speed)*p.speed_mult
 	d.next_spawn = game.elapsed
-	_laps(pace,WARM*60,float(row.distance))
+	_laps(WARM*60)
 	d._spawn_boss(type,d._flat(p.position)*0.3,false)
 	var boss = d.enemies[d.boss_id]
 	game.downs = 0
 	var ticks := 0
 	while boss.hp>0 and ticks<BOSS_LIMIT*60:
-		var away:Vector3 = d._flat(p.position-boss.pos)
-		var out := away.normalized() if away.length()>0.1 else Vector3.RIGHT
-		var drift := clampf((float(row.distance)-away.length())*0.5,-1,1)
-		_walk((out.rotated(Vector3.UP,PI/2)+out*drift*1.5).normalized()*pace)
+		_each(func(who):
+			var away:Vector3 = d._flat(p.position-boss.pos)
+			var out := away.normalized() if away.length()>0.1 else Vector3.RIGHT
+			var drift := clampf((float(who.distance)-away.length())*0.5,-1,1)
+			_walk((out.rotated(Vector3.UP,PI/2)+out*drift*1.5).normalized()*_pace(who)))
 		_beat()
 		ticks += 1
 	# An unfinished fight is projected from the damage so far.
 	var dealt:float = boss.full-maxf(0,boss.hp)
-	return {"seconds":ticks/60.0*boss.full/maxf(dealt,1.0),"downs":game.downs*3600.0/ticks}
+	return {"seconds":ticks/60.0*boss.full/maxf(dealt,1.0),"downs":game.downs*3600.0/ticks/crew.size()}
 
 # Laps of the park, optionally topping the crowd back up to a set size. With
 # nobody in reach the wizard goes after the nearest body, as a player would.
 # Otherwise spitters, who keep their distance, end up filling the crowd.
-func _laps(pace:float,ticks:int,reach:float,crowd:=0):
+func _laps(ticks:int,crowd:=0):
 	for i in ticks:
 		while d.enemies.size()<crowd: d._spawn(_type(),d._spawn_point(d.serial,d.rng.randf_range(12,20)))
-		var angle := atan2(p.position.z,p.position.x)+pace*DT/LAP
-		var step:Vector3 = (Vector3(cos(angle),0,sin(angle))*LAP-d._flat(p.position)).limit_length(pace*DT*1.5)/DT
-		var near = d._target(p.position,40.0)
-		if near:
-			var gap:Vector3 = d._flat(near.pos-p.position)
-			if gap.length()>reach: step = gap.normalized()*pace
-		_walk(step)
+		_each(_lap)
 		_beat()
+
+func _lap(who:Dictionary):
+	var pace := _pace(who)
+	var angle := atan2(p.position.z,p.position.x)+pace*DT/LAP
+	var step:Vector3 = (Vector3(cos(angle),0,sin(angle))*LAP-d._flat(p.position)).limit_length(pace*DT*1.5)/DT
+	var near = d._target(p.position,40.0)
+	if near:
+		var gap:Vector3 = d._flat(near.pos-p.position)
+		if gap.length()>float(who.distance): step = gap.normalized()*pace
+	_walk(step)
+
+func _pace(who:Dictionary) -> float:
+	return float(who.speed)*p.speed_mult
+
+# Move every wizard in turn.
+func _each(move:Callable):
+	for i in crew.size():
+		p = game.players[i+1]
+		move.call(crew[i])
+	p = game.players[1]
 
 # Kills a minute in a crowd that never runs out. It is as big as the one that
 # would be on its way at this point of a run.
 func _crowd(phase:String,trial:int,row:Dictionary,tomes:Array) -> Dictionary:
 	_setup(phase,trial,picks(row.spells),tomes)
 	var arriving:float = d.arrivals()*60
-	var pace:float = float(row.speed)*p.speed_mult
-	var crowd := roundi(arriving/60*WARM)
-	_laps(pace,WARM*60,float(row.distance),crowd)
+	var crowd := mini(roundi(arriving/60*WARM),d.MAX_MOBS-1)
+	_laps(WARM*60,crowd)
 	var began:int = d.kills
 	game.taken = 0.0
 	game.downs = 0
-	_laps(pace,CROWD_TIME*60,float(row.distance),crowd)
+	_laps(CROWD_TIME*60,crowd)
 	var minutes := CROWD_TIME/60.0
-	return {"kills":(d.kills-began)/minutes,"arriving":arriving,"taken":game.taken/minutes,"downs":game.downs/minutes}
+	return {"kills":(d.kills-began)/minutes,"arriving":arriving,"taken":game.taken/minutes/crew.size(),"downs":game.downs/minutes/crew.size()}
 
 # The mix the director sends at this point of a run.
 func _type() -> int:
@@ -261,9 +295,10 @@ func _mean(rows:Array) -> Dictionary:
 	for key in rows[0]: out[key] = rows.reduce(func(sum,r): return sum+r[key],0.0)/rows.size()
 	return out
 
-func _score(phase:String,row:Dictionary,tomes:Array) -> Dictionary:
-	var boss := _mean(range(BOSS_TRIALS).map(func(t): return _boss(phase,t,row,tomes)))
-	var crowd := _mean(range(TRIALS).map(func(t): return _crowd(phase,t,row,tomes)))
+func _score(phase:String,row:Dictionary,tomes:Array,fights:=BOSS_TRIALS,crowds:=TRIALS) -> Dictionary:
+	if crew.size()<2: crew = [row]
+	var boss := _mean(range(fights).map(func(t): return _boss(phase,t,row,tomes)))
+	var crowd := _mean(range(crowds).map(func(t): return _crowd(phase,t,row,tomes)))
 	return {"boss_seconds":boss.seconds,"boss_downs":boss.downs,"kills":crowd.kills,"arriving":crowd.arriving,"taken":crowd.taken,"downs":crowd.downs}
 
 func _tell(row:Dictionary):
@@ -273,6 +308,14 @@ func _build(name:String):
 	for phase in PHASES:
 		var row:Dictionary = Balance.sheet("report_builds")[name+"/"+phase]
 		_tell({"what":"build","build":name,"phase":phase}.merged(_score(phase,row,picks(row.tomes))))
+
+# Wizards with different builds, taken in order from the list. Damage and falls
+# are for each wizard.
+func _squad(size:int,first:int,phase:String):
+	var names := range(size).map(func(i): return builds()[(first+i)%builds().size()])
+	_enlist(names.map(func(name): return Balance.sheet("report_builds")[name+"/"+phase]))
+	_tell({"what":"squad","size":size,"build":" + ".join(names),"phase":phase}.merged(
+		_score(phase,crew[0],picks(crew[0].tomes),SQUAD_BOSS_TRIALS,SQUAD_TRIALS)))
 
 # What each tome is worth at rank 3 in the middle of a run, beside the
 # build's other tomes.

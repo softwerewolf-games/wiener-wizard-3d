@@ -31,6 +31,7 @@ var squad_level := 0
 var squad_xp := 0
 var pending_levels := 0
 var offer_kind := "level"
+var xp_change := 0.0 # Fractions of XP left over from sharing pickups.
 var ticket_change := {} # Peer id to fractions of a ticket from bonuses.
 var level_pause := false
 var level_timer := 0.0
@@ -189,6 +190,7 @@ func _begin():
 	heat = profile.heat if host else 0
 	squad_level = 0
 	squad_xp = 0
+	xp_change = 0.0
 	pending_levels = 0
 	level_pause = false
 	level_timer = 0.0
@@ -263,6 +265,7 @@ func _end_run():
 	resume_countdown = 0.0
 	squad_level = 0
 	squad_xp = 0
+	xp_change = 0.0
 	pending_levels = 0
 	busy.clear()
 	busy_peers.clear()
@@ -864,14 +867,18 @@ func award(amount:int):
 	if not host or mode!="playing": return
 	sound("pickup")
 	var leader = players.get(1)
+	var pay:float = amount * combat.stage_value() / combat.crowding()
 	for id in order:
 		var p = players[id]
-		var frac:float = ticket_change.get(id, 0.0) + amount * combat.stage_value() * (1.0 + 0.005 * p.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
+		var frac:float = ticket_change.get(id, 0.0) + pay * (1.0 + 0.005 * p.ranks[Progress.TIPS]) * (1.0 + combat.SPICE_TICKETS * combat.spice)
 		# Tiny pickups add up, so a small bonus is never rounded away.
 		var gained := floori(frac + 0.0001)
 		ticket_change[id] = maxf(0.0, frac - gained)
 		add_tickets(id, gained)
-	squad_xp += amount * combat.stage_value()
+	xp_change += pay
+	var earned := floori(xp_change + 0.0001)
+	xp_change = maxf(0.0, xp_change - earned)
+	squad_xp += earned
 	var leveled := 0
 	var req := need(squad_level, leader)
 	while squad_xp >= req:

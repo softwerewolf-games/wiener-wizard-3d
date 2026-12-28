@@ -328,6 +328,25 @@ func _check_run():
 	game.level_pause = false
 	game.pending_levels = 0
 	check(p.build.tickets==111 and mate.build.tickets==61,"ten pickups pay eleven tickets to each player with one pepper")
+	# A squad meets more enemies, so each pickup pays a smaller share. Fractions carry over.
+	p.build.tickets = 0
+	mate.build.tickets = 0
+	game.combat.spice = 0
+	game.ticket_change.clear()
+	game.xp_change = 0.0
+	game.squad_level = 30
+	game.squad_xp = 0
+	game.level_pause = true
+	game.combat.SQUAD_SPAWNS = 0.5
+	for _t in 9: game.award(1)
+	game.combat.SQUAD_SPAWNS = 0.0
+	check(game.squad_xp==6 and p.build.tickets==6 and mate.build.tickets==6,"nine shared pickups pay a pair as much as six pay one wizard")
+	game.level_pause = false
+	game.combat.spice = 1
+	game.squad_level = 0
+	game.squad_xp = 0
+	p.build.tickets = 111
+	mate.build.tickets = 61
 	check(game.prizes.interact_station(1,order_idx) and game.prizes.orders==1,"double order placed")
 	# 5. Sizzle Press (bumps spell tier).
 	mate.build.held = [Vector2i(game.Book.STONE_SHOT, 1)]
