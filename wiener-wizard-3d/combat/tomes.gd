@@ -9,7 +9,7 @@ const MAX_RANK := 5
 const BOOKS = [
 	["Family Size", "FamilySize", 8, "blast_radius", "Your spells hit a bigger area."],
 	["Chain Reaction", "ChainReaction", 1, "charge_linger", "Kills damage nearby enemies, and spell combos jump to other groups."],
-	["Double Dip", "DoubleDip", 4, "overload_damage", "Hit an enemy again within 2 seconds for more damage. Switching spells doubles it."],
+	["Double Dip", "DoubleDip", 3, "overload_damage", "Each hit on the same enemy makes the next one stronger."],
 	["Quick Service", "AttackSpeed", 7, "attack_speed", "You cast spells faster."],
 	["Extra Kick", "Damage", 8, "damage", "Your spells deal more damage."],
 	["Bullseye", "CritChance", 5, "crit_chance", "Your spells have a chance to deal double damage."],
@@ -102,6 +102,7 @@ static func helping(rank:int) -> int:
 static func ladle(rank:int) -> float:
 	return 0.26+0.04*rank
 
+const STREAK := 5 # Double Dip: earlier hits that count toward the next one.
 const HEFT := 0.005 # Thick Bun: spell power for each point of added health.
 
 static func inflicts(kit) -> Array:
@@ -141,7 +142,7 @@ func effect(id:int,rank:int,old:=0) -> String:
 		CHAIN:
 			var scale:float = 1.0+0.08*ranks.get(SIZE,0)
 			return "%d jump%s · %.1f m"%[jumps(rank),"" if jumps(rank)==1 else "s",reach(rank,scale)]
-		DIP: return "+%d%% / +%d%%"%[n,n*2]
+		DIP: return "+%d%% per hit, up to +%d%%"%[n,n*STREAK]
 		HASTE: return before+"+%d%% cast speed"%n
 		POWER: return before+"+%d%% power"%n
 		CRIT: return before+"+%d%% crit chance"%n

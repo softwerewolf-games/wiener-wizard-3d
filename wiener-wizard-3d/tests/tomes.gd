@@ -19,6 +19,7 @@ var d
 var p
 var folder := ""
 var failed := false
+var steady := 0.0
 
 func _initialize():
 	_run.call_deferred()
@@ -62,6 +63,7 @@ func _run():
 	_builds()
 	_plague()
 	_buffet()
+	_streak()
 	if folder: await _cards()
 	game.ui.hide()
 	game._spawn(2,1)
@@ -217,9 +219,16 @@ func _ownership():
 	d._damage(e,10,e.pos,B.CLEAVE,2)
 	d._damage(e,10,e.pos,B.STONE_SHOT,1)
 	d._damage(e,10,e.pos,B.STONE_SHOT,1)
-	game.elapsed += 2.1
+	check(is_equal_approx(e.full-e.hp,32.7),"Double Dip counts a teammate's hit, and each hit strengthens the next")
+	for i in 5: d._damage(e,10,e.pos,B.STONE_SHOT,1)
+	e.hp = e.full
 	d._damage(e,10,e.pos,B.STONE_SHOT,1)
-	check(is_equal_approx(e.full-e.hp,43.6),"Double Dip rewards alternating hits across owners and expires")
+	check(is_equal_approx(e.full-e.hp,14.5),"Double Dip stops growing after five hits")
+	e.hp = e.full
+	game.elapsed += 2.1
+	for i in 2: d._damage(e,10,e.pos,B.STONE_SHOT,1)
+	check(is_equal_approx(e.full-e.hp,20.9),"Double Dip starts over after two seconds")
+	e.hp = e.full
 	p.build.tomes.change(p,T.CHAIN,5)
 	var near = d._spawn(R.GRUNT,Vector3.RIGHT)
 	var far = d._spawn(R.GRUNT,Vector3.RIGHT*4)
@@ -860,10 +869,47 @@ func _plague():
 		print(line)
 		for rank in [1,3,5]: check((best[[T.WORKS,rank]]>best[[T.POWER,rank]])==(kit==mixed),"The Works %d pays only for variety"%rank)
 
+# Double Dip is for a lone tough enemy. Extra Kick is for the crowd.
+func _streak():
+	var kits := {
+		"beams":[B.FLAME_BEAM,B.STORM_BEAM],
+		"aura and rings":[B.ROT_AURA,B.ONION_RING],
+		"allies":[B.STORM_RANGED,B.FLAME_RANGED],
+		"basics":[B.STONE_SHOT,B.CLEAVE],
+		"slow":[B.FLAME_BOMB,B.STORM_STRIKE],
+	}
+	var crowd := 0.0
+	for kit in kits:
+		for lone in [true,false]:
+			var plain := _duel(kits[kit],-1,0) if lone else _outbreak(kits[kit],[],0,8.0)
+			var line := "DOUBLE DIP %s, %s: base %d"%[kit,"one tough enemy, full %d%% of the time"%roundi(steady*100) if lone else "crowd kills",plain]
+			var best := {}
+			for book in [T.DIP,T.POWER]:
+				for rank in [1,3,5]:
+					best[[book,rank]] = _duel(kits[kit],book,rank) if lone else _outbreak(kits[kit],[book],rank,8.0)
+					line += ", %s %d %.2fx"%[T.BOOKS[book][0],rank,best[[book,rank]]/plain]
+			print(line)
+			var edge:float = best[[T.DIP,5]]/best[[T.POWER,5]]
+			if lone: check(edge>0.98,"Double Dip keeps up with Extra Kick on one tough enemy, %s"%kit)
+			else: crowd += edge/kits.size()
+	# Kill counts wander by several percent a run, so judge the average.
+	check(crowd<0.9,"Extra Kick clears crowds better than Double Dip")
+
+func _duel(spells:Array,book:int,rank:int) -> float:
+	_clean(spells.map(func(spell): return Vector2i(spell,2)),book,rank)
+	d.rng.seed = 47173
+	game.invulnerable[1] = INF
+	var e := _post(p.position+Vector3(0,0,-3.5))
+	steady = 0.0
+	for i in 900:
+		_beat()
+		if e.get("streak",0)==T.STREAK and game.elapsed-e.last_time<=2.0: steady += 1.0/900
+	return _lost()
+
 func _lost() -> float:
 	return d.enemies.values().reduce(func(sum,e): return sum+e.full-e.hp,0.0)
 
-func _outbreak(spells:Array,books:Array,rank:int) -> float:
+func _outbreak(spells:Array,books:Array,rank:int,reach:=18.0) -> float:
 	var total := 0
 	for trial in 4:
 		_clean(spells.map(func(spell): return Vector2i(spell,2)))
@@ -874,7 +920,7 @@ func _outbreak(spells:Array,books:Array,rank:int) -> float:
 		for i in 600:
 			# Bodies stand in a wide ring and new ones take their place.
 			while d.enemies.size()<90:
-				var spot:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,d.serial*2.4)*d.rng.randf_range(3,18)
+				var spot:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,d.serial*2.4)*d.rng.randf_range(3,reach)
 				_post(spot+p.position,100.0)
 			_beat()
 		total += d.kills-start

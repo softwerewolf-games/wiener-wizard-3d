@@ -145,6 +145,30 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 - Offered only to wizards whose spells cause two different statuses. Acid is wet, so Kraut brings two by itself.
 - Condiments circle a body struck with three or more, one for each status.
 
+## Double Dip: stay on one enemy
+
+**Problem.** The bonus used to double when the spell changed. Spells cast themselves, so nobody chooses when that happens.
+
+| Rank | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Bonus for each earlier hit, up to five | 3% | 6% | 9% | 12% | 15% |
+| Most it can reach | 15% | 30% | 45% | 60% | 75% |
+
+- Counts direct hits from any wizard. Two seconds without one starts the count over.
+- Burn, poison and shock gain nothing from it and do not keep the count alive.
+
+**Measured at rank 5** with two tier 2 spells. Tough enemy: damage to one body that cannot die, over 15 s. Crowd: kills among 90 bodies with 100 health, average of three runs, which vary by several percent.
+
+| Spells | Tough enemy, Double Dip | Tough enemy, Extra Kick | Crowd, Double Dip | Crowd, Extra Kick | Time at full bonus |
+|---|---|---|---|---|---|
+| Pretzel Bite, Cleave | 1.68× | 1.40× | 1.00× | 1.95× | 93% |
+| Shock and Fire Familiars | 1.48× | 1.40× | 1.02× | 1.71× | 90% |
+| The Stink, Onion Rings | 1.46× | 1.40× | 1.01× | 1.40× | 51% |
+| Chili Bomb, Shock Strike | 1.44× | 1.40× | 0.96× | 1.53× | 77% |
+| Chili Beam, Shock Beam | 1.40× | 1.40× | 0.97× | 1.05× | 69% |
+
+**Watch.** This is a tome for bosses and elites. It does almost nothing against bodies that die in a few hits. Fast spells gain no more than slow ones, because five hits come quickly either way and much of a beam's damage is burn and shock.
+
 ## Thick Bun: your size is your strength
 
 **Problem.** Max health added nothing but safety, so no build wanted it.

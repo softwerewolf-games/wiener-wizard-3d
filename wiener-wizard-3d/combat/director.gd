@@ -1223,10 +1223,10 @@ func _lose_hp(e,amount:float,direct:bool):
 func _damage(e,amount:float,from:Vector3,spell:=-1,owner_id:=-1):
 	if owner_id>=0 and spell>=0 and amount>0 and e.hp>0 and game.players.has(owner_id):
 		var stats = game.players[owner_id].build.stats
-		if stats.has("DoubleDip") and game.elapsed-e.get("last_time",-INF)<=2.0:
-			amount *= 1+stats.DoubleDip*(0.01 if e.last_spell==spell else 0.02)
+		var streak:int = e.streak if game.elapsed-e.get("last_time",-INF)<=2.0 else 0
+		if stats.has("DoubleDip"): amount *= 1+stats.DoubleDip*0.01*streak
+		e.streak = mini(streak+1,Build.Tomes.STREAK)
 		e.last_time = game.elapsed
-		e.last_spell = spell
 		if stats.has("TheWorks"): amount *= statuses.works(e,stats.TheWorks,true)
 		if amount>=e.hp and stats.has("ChainReaction"):
 			chains.start(owner_id,chains.SPLASH,spell,e.pos,amount)
