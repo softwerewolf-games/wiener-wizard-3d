@@ -72,6 +72,12 @@ func show_message(message: String):
 	toast = message
 	lifetime = 3.7
 
+func show_press_result(gained:String,lost:String):
+	# Close the selection overlay before starting the result timer.
+	_sync()
+	toast = "Sizzle Press  ·  +1 %s  ·  −1 %s"%[gained,lost]
+	lifetime = 3.7
+
 func play_sound(cue: String):
 	if audio: audio.play(cue)
 
@@ -291,6 +297,7 @@ func _activate(action: String):
 				chest_anim = board.chest_settled()
 			else:
 				game.dismiss_chest()
+		"cancel_press": game.trade("cancel")
 		"reroll":
 			game.trade("reroll",0)
 			focus = 0
@@ -304,7 +311,7 @@ func _activate(action: String):
 			if action.begins_with("aim_"):
 				game.trade("aim",int(action.trim_prefix("aim_")))
 			elif action.begins_with("pick"):
-				game.choose(int(action.right(1)))
+				game.choose(int(action.trim_prefix("pick")))
 				focus = 0
 			elif action.begins_with("key"):
 				address.text += action.right(1)
@@ -457,7 +464,8 @@ func _input(event):
 		else: key = KEY_UP if event.axis_value<0 else KEY_DOWN
 	else: return
 	if key==KEY_ESCAPE:
-		if page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
+		if page=="upgrade" and game.get("offer_kind")=="press": _activate("cancel_press")
+		elif page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
 		elif page=="connecting": _activate("leave")
 		elif page=="lobby":
 			# One stray press must not break up the party.
@@ -475,7 +483,11 @@ func _input(event):
 	elif board.actions.is_empty(): return
 	elif page=="upgrade":
 		# Never let combat WASD/Space keys accidentally pick a level-up card.
-		if key in [KEY_LEFT,KEY_RIGHT]:
+		if game.get("offer_kind")=="press" and key in [KEY_UP,KEY_DOWN]:
+			var last:int = game.choices.size()
+			if key==KEY_DOWN: _highlight(0 if focus==last else mini(last,focus+Board.PRESS_COLUMNS))
+			else: _highlight(last-1 if focus==last else (last if focus<Board.PRESS_COLUMNS else focus-Board.PRESS_COLUMNS))
+		elif key in [KEY_LEFT,KEY_RIGHT]:
 			_step(-1 if key==KEY_LEFT else 1,false)
 		elif key==KEY_DOWN: _highlight(board.actions.size()-1)
 		elif key==KEY_UP:
@@ -483,7 +495,7 @@ func _input(event):
 		elif key==KEY_R and board.actions[-1].action=="reroll": _activate("reroll")
 		elif key in [KEY_ENTER,KEY_KP_ENTER] and focus<board.actions.size():
 			_activate(board.actions[focus].action)
-		elif key>=KEY_1 and key<KEY_1+game.choices.size():
+		elif key>=KEY_1 and key<KEY_1+mini(9,game.choices.size()):
 			_activate("pick"+str(key-KEY_1))
 		else: return
 	elif key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_TAB]:

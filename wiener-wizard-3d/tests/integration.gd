@@ -348,10 +348,45 @@ func _check_run():
 	p.build.tickets = 111
 	mate.build.tickets = 61
 	check(game.prizes.interact_station(1,order_idx) and game.prizes.orders==1,"double order placed")
-	# 5. Sizzle Press (bumps spell tier).
+	# 5. The player picks the gain. Only the host rolls the cost.
 	mate.build.held = [Vector2i(game.Book.STONE_SHOT, 1)]
-	check(game.prizes.interact_station(1, press_idx),"sizzle press activated")
-	check(mate.build.held[0].y == 2,"sizzle press upgrades spell tier")
+	var old_build = p.build
+	p.build = game.Build.new()
+	check(not game.prizes.interact_station(1,press_idx),"empty inventory cannot use the press")
+	p.build.receive(p,12)
+	check(not game.prizes.interact_station(1,press_idx),"one item cannot pay for its own copy")
+	p.build.receive(p,12)
+	check(not game.prizes.interact_station(1,press_idx),"two identical items cannot be traded")
+	p.build.receive(p,8)
+	p.build.receive(p,14)
+	p.build.rng.seed = 42
+	var payments := {}
+	for i in 32: payments[p.build.roll_press_payment(12)] = true
+	check(payments.size()==2 and 8 in payments and 14 in payments,"random payment can take either other item and protects the chosen stack")
+	p.build.remove_item(p,14)
+	p.build.remove_item(p,12)
+	var power:float = p.power
+	var haste:float = p.haste
+	check(game.prizes.interact_station(1,press_idx) and game.choices.size()==2,"two different items unlock the press without tickets")
+	var first_version:int = game.revision
+	game.trade("cancel")
+	check(not game.is_busy(1) and not game.prizes.is_used(press_idx),"cancel leaves press available")
+	game.prizes.interact_station(1,press_idx)
+	game._step_busy_timers(21)
+	check(not game.is_busy(1) and p.build.loot==[12,8],"timeout never trades automatically")
+	game.prizes.interact_station(1,press_idx)
+	game._act(1,"pick",0,first_version)
+	check(p.build.loot==[12,8],"stale press input ignored")
+	p.build.remove_item(p,12)
+	game.choose(1)
+	check(not game.prizes.is_used(press_idx) and p.build.loot==[8],"missing payment cancels the trade")
+	p.build.receive(p,12)
+	game.prizes.interact_station(1,press_idx)
+	game.choose(0)
+	check(game.choices.is_empty() and p.build.loot==[8,8] and is_equal_approx(p.power,power-0.1) and is_equal_approx(p.haste,haste+0.09),"one choice duplicates the item and removes the other item's effects")
+	check(mate.build.held[0].y==1 and game.prizes.is_used(press_idx),"press leaves squad spells alone and cannot be reused")
+	for code in p.build.loot.duplicate(): p.build.remove_item(p,code)
+	p.build = old_build
 	# Mid-run Bill spawn at 3:00 and rare reward on kill.
 	game.elapsed = game.combat.BILL_TIMES[0] + 1.0
 	game.combat._direct()

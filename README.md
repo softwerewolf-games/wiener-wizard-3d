@@ -133,7 +133,7 @@ Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage 
 |---|---|---|
 | High-Striker | up to 10 | Stand close to charge it. Each charger chooses from three cards. Gold grants two tome ranks. An unused second rank gives +6% spell power |
 | Rush Bell | up to 5 | Calls a tough horde, each marked with a skull. Clear it to win everyone a rare item |
-| Sizzle Press | up to 3 | Costs tickets. Raises each wizard's best spell a tier |
+| Sizzle Press | up to 3 | Requires two different items. Pick one to duplicate and lose one random copy of another item. One trade per press, no tickets |
 | Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
 | Double Order | up to 2 | Adds a Cook to this stage's boss fight, and a rare item each for winning |
 

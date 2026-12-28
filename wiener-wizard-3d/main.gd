@@ -41,12 +41,12 @@ var level_timer := 0.0
 var waiting_level := false
 var level_picks := {} # Peer id to the card they took. Empty while they choose.
 var rerolls_used := 0
-var busy := {} # Host: peer_id -> {"kind": "chest"|"shrine", "timer": float, "golden": bool}
-var busy_peers := [] # Replicated list of peer_ids currently choosing in a chest/shrine modal.
+var busy := {} # Host: peer_id -> {"kind": "chest"|"shrine"|"press", "timer": float, "golden": bool}
+var busy_peers := [] # Replicated list of peer_ids currently choosing in a personal modal.
 var queued_boons := {} # Host: peer_id -> Array[bool] (true = golden) deferred during a squad level-up.
 var chest_reveal := {} # Local client: active chest reveal card payload.
 var chest_version := 0
-var personal_boon := false # Local client: true when choices are from a personal shrine boon.
+var personal_boon := false # Local client: true when choices are from a personal offer.
 var team_paused := false
 var paused := false
 var paused_by := 0
@@ -618,6 +618,7 @@ func _physics_process(dt):
 				frame += 1
 				if frame % 4 == 0: _broadcast()
 		return
+	if offer_kind=="press": level_timer = maxf(0.0,level_timer-dt)
 	if host and not busy.is_empty() and all_alive_busy():
 		_step_busy_timers(dt)
 		if kind == "host":
@@ -761,7 +762,7 @@ func _receive(tick:int,idx:int,total:int,part:PackedByteArray):
 		_sync(tick,data[0],data[1],data[2],data[3])
 		prizes.apply_state(data[4])
 		busy_peers = data[5] if data[5] is Array else []
-		level_timer = data[6]
+		if offer_kind!="press": level_timer = data[6]
 		combat.rush_bonus = data[7]
 		combat.last_call = data[8]
 		combat.stage_start = data[10]
@@ -972,6 +973,42 @@ func _begin_personal_boon(id:int, golden:bool):
 	_send_level_offer(id, false, reason, false, LEVEL_TIMEOUT)
 	_refresh_mouse()
 
+func offer_press(id:int,idx:int) -> bool:
+	if not host or level_pause or busy.has(id): return false
+	for entry in busy.values():
+		if entry.get("station",-1) == idx: return false
+	var cards:Array = players[id].build.press_choices()
+	if cards.size()<2: return false
+	busy[id] = {"kind":"press","station":idx,"timer":LEVEL_TIMEOUT}
+	offers[id] = cards
+	_send_level_offer(id,false,"press",false,LEVEL_TIMEOUT)
+	return true
+
+func _press_action(id:int,action:String,index:int):
+	if action=="cancel":
+		_end_personal_offer(id)
+		return
+	if action!="pick" or index<0 or index>=offers[id].size(): return
+	var target:int = offers[id][index].code
+	var payment:int = prizes.finish_press(id,busy[id].station,target)
+	_end_personal_offer(id)
+	if payment<0: return
+	if id==me: _press_result(target,payment)
+	elif kind=="host": _press_result.rpc_id(id,target,payment)
+
+@rpc("authority","reliable")
+func _press_result(target:int,payment:int):
+	if mode=="playing" and is_instance_valid(ui):
+		ui.show_press_result(Build.ITEMS[target][0],Build.ITEMS[payment][0])
+
+func _end_personal_offer(id:int):
+	offers.erase(id)
+	busy.erase(id)
+	invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + 1.0)
+	_send_level_offer(id, false, "level", false, 0.0)
+	_drain_queued_boon(id)
+	_refresh_mouse()
+
 func open_chest_reveal(id:int, reward:Dictionary, chest_kind:int):
 	if not host or not players.has(id): return
 	revisions[id] = revisions.get(id, 0) + 1
@@ -1039,6 +1076,8 @@ func _step_busy_timers(dt:float):
 		if entry.timer <= 0.0:
 			if entry.kind == "chest":
 				_end_chest(id, revisions.get(id, 0))
+			elif entry.kind == "press":
+				_end_personal_offer(id)
 			elif offers.has(id):
 				_timeout_pick(id)
 			else:
@@ -1208,6 +1247,9 @@ func _act(id,action:String,index:int,version:int):
 		return
 	if revisions.get(id,0)!=version: return
 	if offers.has(id):
+		if busy.get(id,{}).get("kind")=="press":
+			_press_action(id,action,index)
+			return
 		if action=="reroll":
 			_reroll(id)
 			return
@@ -1217,14 +1259,10 @@ func _act(id,action:String,index:int,version:int):
 		if run_log:
 			var shrine:bool = busy.get(id,{}).get("kind","")=="shrine"
 			run_log.picked(id,offers[id],index,("golden" if busy[id].golden else "boon") if shrine else offer_kind)
-		offers.erase(id)
 		if busy.get(id, {}).get("kind", "") == "shrine":
-			busy.erase(id)
-			invulnerable[id] = maxf(invulnerable.get(id, 0.0), elapsed + 1.0)
-			_send_level_offer(id, false, "level", false, 0.0)
-			_drain_queued_boon(id)
-			_refresh_mouse()
+			_end_personal_offer(id)
 			return
+		offers.erase(id)
 		level_picks[id] = item.title
 		if offers.is_empty():
 			_check_level_done()
@@ -1277,6 +1315,9 @@ func _rally():
 
 func next_stage():
 	if not host or mode!="playing" or combat.stage>=combat.STAGES: return
+	# Station indices belong to the old park. Abandon any unconfirmed trades.
+	for id in busy.keys():
+		if busy[id].kind=="press": _end_personal_offer(id)
 	_rally()
 	for item in combat.drops.values():
 		if item.type==combat.Rules.XP: award(item.amount)

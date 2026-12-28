@@ -10,6 +10,8 @@ var order := [1,2,3,4]
 var colors := [Color.ORANGE,Color.AQUA,Color.HOT_PINK,Color.VIOLET]
 var combat := {"wave":4,"wave_ticks":840,"enemy_count":33,"boss_name":"Bill the Grillmaster • Last Call","boss_ratio":0.67,"kills":1492,"carnage":0.0}
 var choices := []
+var offer_kind := "level"
+var level_timer := 20.0
 var chest_reveal := {}
 var me := 1
 var host := true
@@ -418,6 +420,32 @@ func _exercise():
 	_press(KEY_SPACE)
 	assert(chosen==-1) # Space never confirms a level-up card.
 	await _frame("upgrade",4)
+	offer_kind = "press"
+	var press_kit = UI.Board.Build.new()
+	for code in UI.Board.Build.ITEMS.size(): press_kit.loot.append(code)
+	choices = press_kit.press_choices()
+	ui.arm_choice_lock()
+	await _frame("upgrade",choices.size()+1)
+	ui.choice_lock = 0.0
+	for i in choices.size():
+		var slot:Rect2 = ui.board.actions[i].rect
+		assert(slot.size.x==slot.size.y and ui.board.action_at(slot.get_center())==i)
+	ui.focus = 12-UI.Board.PRESS_COLUMNS
+	_pad(JOY_BUTTON_DPAD_DOWN)
+	assert(ui.focus==12 and choices[ui.focus].title=="Sharp Cheddar")
+	_press(KEY_ENTER)
+	assert(chosen==12)
+	chosen = -1
+	ui.show_press_result("Sharp Cheddar","Free Coffee")
+	assert(ui.page=="playing" and ui.lifetime>0 and "+1 Sharp Cheddar" in ui.toast and "−1 Free Coffee" in ui.toast)
+	press_kit.loot = [12,12,8]
+	choices = press_kit.press_choices()
+	ui.arm_choice_lock()
+	await _frame("upgrade",choices.size()+1)
+	ui.choice_lock = 0.0
+	_pad(JOY_BUTTON_B)
+	assert(traded=="cancel")
+	offer_kind = "level"
 	# Every item turns on the card.
 	var prize = ui.board.show_chest.prize
 	assert(prize.MODELS.keys()==UI.Board.ITEM_ART)
