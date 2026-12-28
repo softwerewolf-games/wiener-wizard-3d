@@ -14,9 +14,7 @@ const Planner = preload("res://arena/planner.gd")
 # The fence's inner face is the reference for movement, combat and scenery.
 const CLASSIC := 250.0
 # Ground in a generated park, as a multiple of the classic one's.
-# Twice the ground is an experiment, played with -- --double-park. It still has
-# empty wedges between the long runs, so tests/flow.gd fails its coverage.
-static var area := 2.0 if "--double-park" in OS.get_cmdline_user_args() else 1.0
+static var area := 2.0
 # Limits of the park being played. Parks still being drawn keep to their own radius.
 static var fence := CLASSIC
 static var rim := CLASSIC-0.5

@@ -12,7 +12,7 @@ This checkout contains the standalone Godot 4.8 game. The mobile prototype lives
 
 After moving anything in the park, or changing how slides move, run `tests/flow.gd` with `-- --out=<folder>`. It rides production wizards between every pair of nearby runs, lists each hand-off that breaks and where, and draws `flow.png` and `tour.png`. Add new runs through `courses()` in `arena/grounds.gd` so it knows about them.
 
-`-- --double-park` draws parks with twice the ground, for playtests. It is an experiment: `tests/flow.gd -- --area=2` still fails on coverage.
+Generated parks have twice the classic park's ground (`area` in `arena/grounds.gd`). `tests/flow.gd -- --area=1` tries another size. Wide parks have empty wedges between the long runs, so their coverage floor is 65%, against 80% for the classic size. Raise it when something fills them.
 
 Seed 0 is the hand-built classic park, used by bots and benchmarks. Real runs draw a new park from their seed in `arena/planner.gd`. After changing the planner, ride about 20 seeds it has not seen with `tests/flow.gd -- --seed=<n> --quick`, several at a time. Send anything the planner decides through `Grounds.plan()`, because joined players build from the host's plan and never plan themselves.
 
