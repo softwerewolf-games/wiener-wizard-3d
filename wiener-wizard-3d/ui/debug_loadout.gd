@@ -85,7 +85,7 @@ func draw(b,kit):
 		if tab==TOMES:
 			var book:Array = Build.Tomes.BOOKS[code]
 			value = kit.tomes.ranks.get(code,0)
-			entry = [book[0],kit.tomes.effect(code,value) if value else book[4]]
+			entry = [book[0],kit.tomes.effect(code,value) if value else book[3]]
 			limit = 0 if not value and kit.tomes.ranks.size()>=Build.Tomes.LIMIT else Build.Tomes.MAX_RANK
 		elif items: value = kit.loot.count(code)
 		else:
@@ -93,7 +93,7 @@ func draw(b,kit):
 				if slot.x==code: value = slot.y
 		b.box(Rect2(x,y-30,582,60),b.paper,8,2 if value else 0,b.accent)
 		var icon = b.art("items/"+b.ITEM_ART[code]) if items else b.spell(code)
-		if tab==TOMES: icon = b.art("perks/"+Build.Tomes.BOOKS[code][3])
+		if tab==TOMES: icon = b.art("perks/"+Build.Tomes.BOOKS[code][2])
 		b.picture(icon,x+33,y,48)
 		b.words(entry[0],x+68,y-11,21,b.accent if value else b.ink,0,335)
 		b.words(entry[1],x+68,y+12,16,b.muted,0,335,false)

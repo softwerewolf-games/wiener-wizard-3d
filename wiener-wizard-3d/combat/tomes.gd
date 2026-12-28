@@ -7,19 +7,19 @@ enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY, LEFT
 const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
-	["Family Size", "FamilySize", 8, "blast_radius", "Your spells hit a bigger area."],
-	["Chain Reaction", "ChainReaction", 1, "charge_linger", "Kills damage nearby enemies, and spell combos jump to other groups."],
-	["Double Dip", "DoubleDip", 3, "overload_damage", "Each hit on the same enemy makes the next one stronger."],
-	["Quick Service", "AttackSpeed", 7, "attack_speed", "You cast spells faster."],
-	["Extra Kick", "Damage", 8, "damage", "Your spells deal more damage."],
-	["Bullseye", "CritChance", 5, "crit_chance", "Your spells have a chance to deal double damage."],
-	["Roller Skates", "MoveSpeed", 5, "move_speed", "The faster you move, the more damage you deal."],
-	["Thick Bun", "MaxHealth", 12, "max_health", "The more max health you have, the more damage you deal."],
-	["Extra Staff", "ExtraStaff", 1, "extra_staff", "Your ally spells summon more allies, and they attack faster."],
-	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Every few hits, cast another of your spells for free."],
-	["Leftovers", "Leftovers", 20, "leftovers", "Enemies that die spread their burn and poison to others nearby."],
-	["The Works", "TheWorks", 6, "the_works", "Deal more damage for each status on an enemy, like burn or chill."],
-	["Gravy Boat", "GravyBoat", 1, "gravy_boat", "Healing sets off blasts of hot gravy around you."],
+	["Family Size", "FamilySize", "blast_radius", "Your spells hit a bigger area."],
+	["Chain Reaction", "ChainReaction", "charge_linger", "Kills damage nearby enemies, and spell combos jump to other groups."],
+	["Double Dip", "DoubleDip", "overload_damage", "Each hit on the same enemy makes the next one stronger."],
+	["Quick Service", "AttackSpeed", "attack_speed", "You cast spells faster."],
+	["Extra Kick", "Damage", "damage", "Your spells deal more damage."],
+	["Bullseye", "CritChance", "crit_chance", "Your spells have a chance to deal double damage."],
+	["Roller Skates", "MoveSpeed", "move_speed", "The faster you move, the more damage you deal."],
+	["Thick Bun", "MaxHealth", "max_health", "The more max health you have, the more damage you deal."],
+	["Extra Staff", "ExtraStaff", "extra_staff", "Your ally spells summon more allies, and they attack faster."],
+	["Loyalty Card", "LoyaltyCard", "punch_card", "Every few hits, cast another of your spells for free."],
+	["Leftovers", "Leftovers", "leftovers", "Enemies that die spread their burn and poison to others nearby."],
+	["The Works", "TheWorks", "the_works", "Deal more damage for each status on an enemy, like burn or chill."],
+	["Gravy Boat", "GravyBoat", "gravy_boat", "Healing sets off blasts of hot gravy around you."],
 ]
 const INSTANT = [
 	["Damage", 6, "+6% spell power"], ["MaxHealth", 9, "+9 max health"],
@@ -62,24 +62,46 @@ func sync(value:int):
 		ranks[(value >> 3) & 15] = value & 7
 		value >>= 7
 
+# Numbers from balance/tomes.csv, by rank.
+const Balance = preload("balance.gd")
+static var JUMPS := Balance.ranks("chain_reaction/jumps")
+static var RANGE := Balance.ranks("chain_reaction/range")
+static var SURGE := Balance.ranks("roller_skates/power")
+static var HANDS := Balance.ranks("extra_staff/allies")
+static var HUSTLE := Balance.ranks("extra_staff/ally_speed")
+static var PUNCHES := Balance.ranks("loyalty_card/hits")
+static var HEIRS := Balance.ranks("leftovers/enemies")
+static var SHARE := Balance.ranks("leftovers/strength")
+static var HELPING := Balance.ranks("gravy_boat/healing")
+static var LADLE := Balance.ranks("gravy_boat/damage")
+# What each book adds to its stat. The others only record their rank there.
+static var AMOUNTS := {SIZE:Balance.ranks("family_size/reach"),DIP:Balance.ranks("double_dip/damage"),
+	HASTE:Balance.ranks("quick_service/cast_speed"),POWER:Balance.ranks("extra_kick/power"),
+	CRIT:Balance.ranks("bullseye/crit_chance"),SPEED:Balance.ranks("roller_skates/move_speed"),
+	HEALTH:Balance.ranks("thick_bun/max_health"),LEFTOVERS:Balance.ranks("leftovers/damage"),
+	WORKS:Balance.ranks("the_works/damage")}
+
+static func amount(id:int,rank:int):
+	return Balance.tidy(AMOUNTS[id][rank]) if AMOUNTS.has(id) else rank
+
 static func jumps(rank:int) -> int:
-	return (rank+1)/2
+	return int(JUMPS[rank])
 
 static func reach(rank:int,scale:float) -> float:
-	return (7+rank)*scale if rank else 0.0
+	return RANGE[rank]*scale
 
 const RUN := 9.0 # The run speed every wizard starts from.
 const FULL_SLIDE := 42.0
 
 # Roller Skates: spell power for each m/s above a run.
 static func surge(rank:int,speed:float) -> float:
-	return 0.006*rank*clampf(speed-RUN,0.0,FULL_SLIDE-RUN)
+	return 0.01*SURGE[rank]*clampf(speed-RUN,0.0,FULL_SLIDE-RUN)
 
 static func staff(rank:int) -> int:
-	return (rank+1)/2
+	return int(HANDS[rank])
 
 static func punches(rank:int) -> int:
-	return [0,8,6,5,4,3][rank]
+	return int(PUNCHES[rank])
 
 # Whole attacks that can go off anywhere. Lasting objects and spells with a
 # price or a condition stay in the wizard's own hands.
@@ -89,21 +111,18 @@ static func samplable(slot) -> bool:
 
 # Leftovers: how many bodies catch what a dying one carried, and how much of it.
 static func heirs(rank:int) -> int:
-	return rank+2 if rank else 0
+	return int(HEIRS[rank])
 
 static func share(rank:int) -> float:
-	return 0.65+0.05*rank
+	return 0.01*SHARE[rank]
 
 # Gravy Boat: health healed for each blast.
 static func helping(rank:int) -> int:
-	return [0,30,25,21,18,15][rank]
+	return int(HELPING[rank])
 
 # And the damage of that blast, as a share of max health.
 static func ladle(rank:int) -> float:
-	return 0.26+0.04*rank
-
-const STREAK := 5 # Double Dip: earlier hits that count toward the next one.
-const HEFT := 0.005 # Thick Bun: spell power for each point of added health.
+	return 0.01*LADLE[rank]
 
 static func inflicts(kit) -> Array:
 	var found := []
@@ -129,34 +148,34 @@ func change(p,id:int,delta:int,debug:=false) -> bool:
 		ranks.erase(id)
 	if rank==0 or rank==MAX_RANK: pending.erase(id)
 	var book:Array = BOOKS[id]
-	p.build.add(p,book[1],book[2]*delta)
-	if p.build.stats[book[1]]==0: p.build.stats.erase(book[1])
+	p.build.add(p,book[1],amount(id,rank)-amount(id,old))
+	if is_zero_approx(p.build.stats[book[1]]): p.build.stats.erase(book[1])
 	return true
 
 # The preview is the contribution of the book. Other sources are preserved.
 func effect(id:int,rank:int,old:=0) -> String:
-	var n:int = BOOKS[id][2]*rank
-	var before := "+%d%% to "%(BOOKS[id][2]*old) if old else ""
+	var n = amount(id,rank)
+	var before := "+%s%% to "%amount(id,old) if old else ""
 	match id:
-		SIZE: return before+"+%d%% reach"%n
+		SIZE: return before+"+%s%% reach"%n
 		CHAIN:
-			var scale:float = 1.0+0.08*ranks.get(SIZE,0)
+			var scale:float = 1.0+0.01*amount(SIZE,ranks.get(SIZE,0))
 			return "%d jump%s · %.1f m"%[jumps(rank),"" if jumps(rank)==1 else "s",reach(rank,scale)]
-		DIP: return "+%d%% per hit, up to +%d%%"%[n,n*STREAK]
-		HASTE: return before+"+%d%% cast speed"%n
-		POWER: return before+"+%d%% power"%n
-		CRIT: return before+"+%d%% crit chance"%n
+		DIP: return "+%s%% per hit, up to +%s%%"%[n,Balance.tidy(n*Balance.rule("streak_hits"))]
+		HASTE: return before+"+%s%% cast speed"%n
+		POWER: return before+"+%s%% power"%n
+		CRIT: return before+"+%s%% crit chance"%n
 		SPEED: return ("+%d%% to "%roundi(surge(old,38)*100) if old else "")+"+%d%% power at 38 m/s"%roundi(surge(rank,38)*100)
-		STAFF: return "+%d all%s · +%d%% speed"%[staff(rank),"y" if staff(rank)==1 else "ies",15*rank]
+		STAFF: return "+%d all%s · +%s%% speed"%[staff(rank),"y" if staff(rank)==1 else "ies",Balance.tidy(HUSTLE[rank])]
 		LOYALTY: return ("%d to "%punches(old) if old else "")+"%d hits per free cast"%punches(rank)
-		LEFTOVERS: return before+"+%d%% status damage"%n
-		WORKS: return before+"+%d%% damage per status"%n
+		LEFTOVERS: return before+"+%s%% status damage"%n
+		WORKS: return before+"+%s%% damage per status"%n
 		GRAVY: return ("%d to "%helping(old) if old else "")+"%d HP healed per blast"%helping(rank)
-	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
+	return ("+%s to "%amount(id,old) if old else "")+"+%s max HP"%n
 
 func _hint(id:int,rank:int) -> String:
 	if id==LEFTOVERS: return "Enemies that die spread their burn and poison to %d others nearby."%heirs(rank)
-	return BOOKS[id][4]
+	return BOOKS[id][3]
 
 func _card(id:int,kit,golden:bool,shrine:bool) -> Dictionary:
 	var old:int = ranks.get(id,0)

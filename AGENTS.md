@@ -35,6 +35,7 @@ Use `python3 tools/ship.py --dest artifacts/ship-preview` for a local rehearsal.
 | Park geometry, physics, prizes | arena/ | arena/check.gd, tests/flow.gd |
 | Park textures and models | tools/build_tiles.py, arena/paint.gd, props.gd, scenery.gd | tests/park_preview.gd |
 | Spells, enemies, serialization, visuals | combat/director.gd, ground.gd, fusion.gd, rules.gd, parade.gd | combat/test_combat.gd |
+| Damage, cooldowns, health and tome numbers | balance/*.csv, combat/balance.gd, [guide](wiener-wizard-3d/balance/README.md) | tests/balance.gd, tests/tomes.gd |
 | Look of each spell, props | combat/fx/plates.gd, combat/props/, tools/build_props.py | combat/test_combat.gd, tests/prop_preview.gd |
 | Authority, session lifecycle, prediction | main.gd | tests/integration.gd, tests/session.sh |
 | Steam codes, lobby, transport | net/, steam/src/, tools/build_steam.py | tests/steam.gd, [live relay test](steam/README.md) |

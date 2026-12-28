@@ -11,6 +11,8 @@ const CONTACT = 0.94 # Puddles have wavy edges. Require a visible overlap.
 const HOP = 0.045 # Seconds for a charge to cross into the next puddle.
 const CHARGE_TIME = 0.28
 const PULSE = 0.1
+static var SCALD := R.Balance.rule("wizard_burn")
+static var VENOM := R.Balance.rule("wizard_poison")
 
 # Share of a charge lost on entering a puddle, after mobile's field.rs.
 # Mobile's blood is too thick to carry a spark past a cell or two. Ours never does.
@@ -462,16 +464,16 @@ func _touch(f,e):
 			if e.ice>0: freeze(f) # A chilled body carries the cold in with it.
 		R.ICE: e.slip = 0.7
 		R.GAS:
-			d.poison(e,1.0,6*f.power)
+			d.poison(e,1.0,R.GAS_POISON*f.power)
 		R.ACID:
-			d.poison(e,2.8,9*f.power)
+			d.poison(e,2.8,R.ACID_POISON*f.power)
 			e.wet = maxf(e.wet,1.3)
 		R.LAVA:
 			e.wet = 0.0
-			d.scorch(e,f.power*1.3,0.0,6.0)
-			d.statuses.hurt(e,d.culprit,6*f.power,6*f.power,R.FIRE,"fire")
+			d.scorch(e,f.power*R.GROUND_BURN,0.0,6.0)
+			d.statuses.hurt(e,d.culprit,R.LAVA_HEAT*f.power,R.LAVA_HEAT*f.power,R.FIRE,"fire")
 		R.INFERNO:
-			d.scorch(e,f.power*1.3*f.hot)
+			d.scorch(e,f.power*R.GROUND_BURN*f.hot)
 
 func _ail(id:int) -> Dictionary:
 	if not ails.has(id): ails[id] = {"burn":0.0,"wet":0.0,"toxic":0.0}
@@ -509,6 +511,6 @@ func expose(id:int,p):
 					# A soaking dries off before the fire can take hold.
 					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
 					else: ail.burn = maxf(ail.burn,2.2)
-	if ail.burn>0: d.game.scald(id,PULSE*9.0)
-	if ail.toxic>0: d.game.scald(id,PULSE*8.0)
+	if ail.burn>0: d.game.scald(id,PULSE*SCALD)
+	if ail.toxic>0: d.game.scald(id,PULSE*VENOM)
 	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(icy)<<4|int(ail.toxic>0)<<5

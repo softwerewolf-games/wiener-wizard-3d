@@ -903,7 +903,7 @@ func _duel(spells:Array,book:int,rank:int) -> float:
 	steady = 0.0
 	for i in 900:
 		_beat()
-		if e.get("streak",0)==T.STREAK and game.elapsed-e.last_time<=2.0: steady += 1.0/900
+		if e.get("streak",0)==d.STREAK and game.elapsed-e.last_time<=2.0: steady += 1.0/900
 	return _lost()
 
 func _lost() -> float:

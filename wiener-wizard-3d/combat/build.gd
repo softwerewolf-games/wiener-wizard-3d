@@ -141,7 +141,7 @@ func debug_item(p,code:int,delta:int) -> bool:
 			if stats[key]==0: stats.erase(key)
 	return true
 
-func add(p,key:String,amount:int):
+func add(p,key:String,amount):
 	stats[key] = stats.get(key,0)+amount
 	match key:
 		"Damage": p.power += amount*0.01
@@ -165,10 +165,13 @@ static func label(slot) -> String:
 const MAX_TIER := 5
 # What one more tier adds, for the upgrade card. The exceptions deal no damage
 # of their own.
-const TIER_GAINS = {B.FROST_CONTROL:"+10% cast speed",B.GRISTLE_TANK:"+1s duration · +10% cast speed",
-	B.BUSTED_KEG:"Bigger pool · +10% cast speed"}
 static func tier_gain(code:int) -> String:
-	return TIER_GAINS.get(code,"+45% power · +10% cast speed")
+	var speed := "+%s%% cast speed"%B.Balance.tidy(B.TIER_SPEED*100)
+	match code:
+		B.FROST_CONTROL: return speed
+		B.GRISTLE_TANK: return "+%ss duration · "%B.Balance.tidy(B.DURATION_STEP[code])+speed
+		B.BUSTED_KEG: return "Bigger pool · "+speed
+	return "+%s%% power · "%B.Balance.tidy(B.Balance.rule("tier_power")*100)+speed
 
 func recipes() -> Array:
 	var available := []
