@@ -1,7 +1,7 @@
 id,name,hp,speed,damage,special_damage,notes
-grunt,Grunt,19,3.45,8,,Bite
-charger,Charger,30,5.25,13,,Charge
-spitter,Spitter,24,3.2,8,,Spit
-brute,Brute,85,2.9,17,,Slam
-bill,Bill,1800,4.8,24,20,Charge. Special: the wall of fire
-cook,The Cook,2400,5.2,18,30,Thrown pan. Special: the leap
+grunt,Grunt,19,3.45,12,,Bite
+charger,Charger,30,5.25,19,,Charge
+spitter,Spitter,24,3.2,12,,Spit
+brute,Brute,85,2.9,25,,Slam
+bill,Bill,1800,4.8,26,24,Charge. Special: the wall of fire
+cook,The Cook,2400,5.2,22,28,Thrown pan. Special: the leap

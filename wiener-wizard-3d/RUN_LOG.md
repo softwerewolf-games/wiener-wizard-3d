@@ -42,7 +42,7 @@ Every line has `e` (what it is), `t` (run clock in seconds, which stops in menus
 
 A `sample` covers `seconds` of play:
 
-- `stage`, `wave`, `last_call`, `boss` (name and share of health left) and `toughness`, the enemy health multiplier
+- `stage`, `wave`, `last_call`, `boss` (name, share of health left and metres to the nearest wizard) and `toughness`, the enemy health multiplier
 - `alive`, `spawned`, `killed` and `fled` enemies. Fled ones were left too far behind
 - `kill_time`: seconds from first hit to death, added up for each kind of enemy. Divide by `killed`
 - `frame_ms`, `worst_ms` and `tick_ms` for performance, with counts of `shots` and `fields`

@@ -272,6 +272,28 @@ The bot played the recorded build against the old Cook in 38 s and lost 36 healt
 
 **Watch.** Kitchen Fire, Full Staff and Free Samples need 166 to 229 s for the ten-minute Cook in the bot's hands. It shoots at the crowd instead of the boss and carries only four items, so a player should be much faster. If not, raise `boss_spawn_slow` toward 1.3 for a smaller crowd.
 
+### Damage that sticks
+
+**Goal.** A weak build should be in danger, not just slow.
+
+The second recorded run rang the bell at 2:26 with a scattered build. The Cook still had 67% of his health when the player quit after 207 s, but the player never felt threatened. The recording showed why:
+
+- Hits took 441 health and hearts gave 436 back. A heart drops every 19 kills, and after 8 s it flew to a hurt wizard from anywhere in the park.
+- The Cook landed three pans, then nothing for the last two minutes. He could only attack within 45 m, and the wizard moves at about 15 m/s to his 5 to 6.
+
+What changed:
+
+- Hearts stay where they fall and fade after 24 s. Walk within 8 m to pull one in. `heart_fly` brings the old behaviour back.
+- Regular enemies start with about 50% more damage. Bill and The Cook rise by less, and The Cook's leap drops from 30 to 28, because growth lifts them too.
+- Enemy damage grows by 7% a minute, up from 5%.
+- The Cook leaps at a wizard from any distance, 36 m at a time.
+
+Replaying the recorded hits, 1.75 times the damage was still survivable while hearts flew. With hearts that stay, 1.5 times the damage ends the run at 3:52, during The Cook's fury. That replay guesses that a third of the hearts get picked up, so the next recording has to confirm it. It also cannot know how a player would react.
+
+The bot takes 1.5 to 1.8 times as much damage as before and its boss times barely move.
+
+**Watch.** If good builds die too, lower `damage_growth` first for late deaths, or enemy damage for early ones. Raise `heart_health` if hearts feel pointless.
+
 The sections below were measured before these passes.
 
 ## Measured in the build matrix
