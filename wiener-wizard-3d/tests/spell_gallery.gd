@@ -83,6 +83,10 @@ func _capture():
 				quit(1)
 				return
 		game.elapsed += 10
+	await game.ui.audio.finish_playback()
+	game.queue_free()
+	await process_frame
+	await process_frame
 	print("PASS rendered ",chosen.size()," spells")
 	quit()
 

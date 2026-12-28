@@ -6,6 +6,7 @@ extends CharacterBody3D
 # Left / right mouse, RT / RB - hold to fire the two aimed spells
 
 
+const Progress = preload("res://progression.gd")
 const COSTUME = preload("res://actors/costume.gd")
 const EFFECTS = preload("res://actors/effects.gd")
 const SPEED := 9.0
@@ -53,7 +54,7 @@ func usable(spell:int) -> bool:
 
 func equip(index:int, spells:int):
 	hero = index
-	var starter = preload("res://progression.gd").HEROES[index][1]
+	var starter = Progress.HEROES[index][1]
 	allowed = spells
 	build.held = [Vector2i(starter,1)]
 	match hero:
@@ -63,9 +64,18 @@ func equip(index:int, spells:int):
 	base_hp = max_hp
 	hp = max_hp
 
+# Only the host applies growth. Clients receive level and the resulting
+# stats together in the regular snapshot.
+func advance_level(target:int):
+	if target<=level: return
+	var gains := Progress.gains(hero)
+	for stat in gains:
+		build.add(self,stat,gains[stat]*(target-level))
+	level = target
+
 var level := 0
 var xp := 0.0
-var ranks = preload("res://progression.gd").new().ranks()
+var ranks = Progress.new().ranks()
 var saved_once := false
 var pending := 0
 var revive := 0.0

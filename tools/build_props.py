@@ -516,6 +516,27 @@ def fishbone():
 
 # --- Meat ------------------------------------------------------------------
 
+def espresso():
+    m = Model()
+    m.ball((0, 0, 0), (111, 74, 56), lambda p: CRUST if p[1] < 0 else BAKED, rows=6, columns=10, line=10)
+    for side in (-1, 1):
+        m.tube([(x, 12 * sin(x / 28), side * 55 * (1 - (x / 111) ** 2) ** .5, 9)
+                for x in range(-90, 91, 30)], BLACK, columns=5, line=0)
+        dots(m, [(-40, -36, 42 * side), (-23, -40, 44 * side)], 9, TAN)
+    return m
+
+
+def bowling():
+    m = Model()
+    m.ball((0, 0, 0), (102, 102, 102), lambda p: MEAT if p[1] < 30 else DEEP, rows=8, columns=12, line=10)
+    for side in (-1, 1):
+        for x, y in ((-40, -35), (12, -47), (4, 12)):
+            z = side * (102 ** 2 - x * x - y * y) ** .5
+            m.ball((x, y, z), (18, 18, 9), BLACK, rows=4, columns=7, line=0)
+        dots(m, [(58, -18, side * 82), (52, -34, side * 82)], 10, FAT)
+    return m
+
+
 def meatball():
     m = Model()
     m.ball((0, 0, 0), (100, 92, 96), lambda p: (206, 40, 44) if p[1] < -10 else (116, 22, 28), rows=6, columns=8, line=13)
@@ -796,7 +817,7 @@ def skull():
 PROPS = [bite, crumb, rod, knot, croissant, flake, chili, bean, scoop, can, popper, burner, pot, wing, cone, icicle, cube, chip,
          scoops, cooler, snowflake, spear, bottle, packet, star, cart, jug, fry, dog, grilled, pickle, keg, syrup, nacho, trap,
          gumball, taffy, wad, kraut, shred, egg, jar, fishbone, meatball, heart, droplet, beefcake, beef_fist, beef_coil,
-         beef_leg, sausage, sausage_arm, sausage_leg, kebab, cleaver, cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion, skull]
+         beef_leg, sausage, sausage_arm, sausage_leg, kebab, cleaver, cleaver_hot, cleaver_ice, cleaver_blood, mallet, grinder, onion, skull, espresso, bowling]
 
 # These keep their own origin, at the feet or the joint. Everything else is centred.
 JOINTED = {beefcake, beef_fist, beef_coil, beef_leg, sausage, sausage_arm, sausage_leg}

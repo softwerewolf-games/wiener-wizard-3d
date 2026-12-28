@@ -112,9 +112,10 @@ func _sizes() -> int:
 	var bad := []
 	for i in Costume.Progress.HEROES.size():
 		dog.dress(i)
-		if absf(_span(dog).y-shape.height)>0.001: bad.append(Costume.Progress.HEROES[i][0]+" changed size")
-	for slug in ROSTER:
-		dog.fit(slug)
+		var slug = Costume.Progress.HEROES[i][4]
+		if slug not in ROSTER:
+			if absf(_span(dog).y-shape.height)>0.001: bad.append(slug+" changed size")
+			continue
 		var span := _span(dog)
 		tall[slug] = span.y
 		if absf(span.x)>0.001: bad.append(slug+" is off the ground")

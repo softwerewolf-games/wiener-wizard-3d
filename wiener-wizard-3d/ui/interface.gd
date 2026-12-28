@@ -476,7 +476,7 @@ func _input(event):
 		else: return
 	elif page=="debug" and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		loadout.turn(self,-1 if key==KEY_PAGEUP else 1)
-	elif page in ["grimoire","counter","records"] and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
+	elif page in ["grimoire","counter","records","roster"] and key in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		_activate("prev" if key==KEY_PAGEUP else "next")
 	elif page in ["grimoire","counter","records"] and key==KEY_TAB:
 		_step(1,false)

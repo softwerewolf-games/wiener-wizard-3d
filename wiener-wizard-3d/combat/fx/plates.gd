@@ -15,6 +15,8 @@ enum { POOF, DRILL, DING, SLASH, SHOCK, ICE, SPLASH, GUM, FIRE, REEK, BLOOD, SEA
 
 # Prop, size, motion, turns, wake, width of the streak behind it.
 const SHOTS = {
+	B.DOUBLE_SHOT: ["espresso",0.95,TUMBLE,16.0,SMOKE,0.18],
+	B.GUTTER_BALL: ["bowling",1.6,ROLL,12.0,CRUMBS,0.4],
 	B.FIREBOLT: ["chili",1.25,POINT,7.0,FLAMES,0.7],
 	B.OIL_FLASK: ["jug",1.05,TUMBLE,10.0,DRIPS,0.2],
 	B.BRINE_BOLT: ["dog",0.9,TUMBLE,6.0,ORB,0.6],
@@ -49,6 +51,8 @@ const SHOTS = {
 }
 # What flies off a single target: prop, how many, size, and the accent.
 const HITS = {
+	B.DOUBLE_SHOT: ["crumb",4,0.23,POOF],
+	B.GUTTER_BALL: ["star",5,0.3,DING],
 	B.STONE_SHOT: ["crumb",13,0.42,POOF],
 	B.KINETIC_PIERCE: ["crumb",6,0.22,DRILL],
 	B.STORM_PIERCE: ["star",3,0.22,SHOCK],

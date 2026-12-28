@@ -19,6 +19,7 @@ func _run():
 	game.set_physics_process(false)
 	game.start_run("solo")
 	await process_frame
+	for hero in Session.Progress.HEROES.size(): Session.Progress.gains(hero)
 	for spell in B.SPELLS.size(): _named("spells",B.SPELLS[spell].id,B.SPELLS[spell].title)
 	for recipe in Fusion.NAMES.size(): _named("masters",Fusion.NAMES[recipe],Build.RECIPES[recipe][0])
 	for id in Build.Tomes.BOOKS.size(): Build.tier_gain(id)

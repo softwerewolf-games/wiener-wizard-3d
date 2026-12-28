@@ -1177,9 +1177,9 @@ func _pause():
 		for i in bonuses.size():
 			var stat:String = bonuses[i]
 			var pos := at+Vector2(22+198*(i%2),base+30+floori(i/2.0)*pitch)
-			words(stat.capitalize(),pos.x,pos.y,17,ink,0,124)
+			words("Regen / 10s" if stat=="Regen" else stat.capitalize(),pos.x,pos.y,17,ink,0,124)
 			var unit := "%" if stat in ["Damage","AttackSpeed","MoveSpeed","FamilySize","DoubleDip","CritChance","Leech","Dodge","FireResistance","ChillPotency","FluidDepth","Duration","AcidPotency","Leftovers","TheWorks"] else ""
-			words("+%d"%p.build.stats[stat]+unit,pos.x+184,pos.y,17,teal,2,57)
+			words("+%s"%Book.Balance.tidy(p.build.stats[stat])+unit,pos.x+184,pos.y,17,teal,2,57)
 
 func _result():
 	var won:bool = ui.page=="victory"
@@ -1317,18 +1317,24 @@ func _roster():
 
 func _roster_card(hero:Array,unlocked:bool):
 	plate(Rect2(628,550,574,102),CREAM)
+	var growth:String = game.profile.growth_text(ui.preview)
 	if unlocked:
-		picture(spell(hero[1]),682,604,70)
-		sign_text("Starting spell",Vector2(733,585),19,150,MUSTARD,0)
-		words(Book.SPELLS[hero[1]].title,890,585,21,CREAM,0,295)
-		words(hero[3],733,621,18,CREAM,0,450)
+		picture(spell(hero[1]),680,603,67)
+		var has_perk:bool = hero[3]!=""
+		var y := 578 if has_perk else 585
+		sign_text("Starting spell",Vector2(730,y),19,151,MUSTARD,0)
+		words(Book.SPELLS[hero[1]].title,888,y,21,CREAM,0,295)
+		if has_perk: words(hero[3],730,603,17,CREAM,0,455)
+		words("Per level   "+growth,730,626 if has_perk else 620,18,MUSTARD,0,455)
 	else:
 		var badge:Array = game.profile.BADGES[hero[2]]
 		var progress = game.profile.value(hero[2])
-		sign_text("How to unlock",Vector2(652,583),23,210,MUSTARD,0)
-		meter(Rect2(882,575,183,16),float(progress)/badge[2],MINT)
-		words("%d / %d"%[progress,badge[2]],1178,583,19,CREAM,2,105)
-		words(badge[3],652,621,23,CREAM,0,526)
+		picture(spell(hero[1]),676,580,34)
+		words(Book.SPELLS[hero[1]].title,704,580,19,CREAM,0,168)
+		meter(Rect2(882,572,183,16),float(progress)/badge[2],MINT)
+		words("%d / %d"%[progress,badge[2]],1178,580,19,CREAM,2,105)
+		words("Per level   "+growth,652,605,18,MUSTARD,0,526)
+		words(badge[3],652,629,18,CREAM,0,526)
 	plate(Rect2(656,503,518,52),PLUM,RED)
 	sign_text(hero[0],Vector2(915,529),35,410)
 	if not unlocked:

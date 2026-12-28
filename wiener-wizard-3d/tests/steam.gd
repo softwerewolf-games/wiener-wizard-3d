@@ -252,6 +252,9 @@ func _run():
 	host.award(12)
 	await _frames(8)
 	check(host.level_pause and late.choices.size()==3 and guest.choices.size()==3,"shared XP triggers 1-of-3 co-op level-up pause")
+	var level:int = host.squad_level
+	check(level>0 and is_equal_approx(guest.players[1].power,host.players[1].power) and guest.players[1].build.stats.Damage==1.5*level,"host damage growth replicates")
+	check(late.players[2].build.stats.AcidPotency==2*level and guest.players[2].build.stats.FluidDepth==level,"guest growth matches on both peers")
 	var tickets:int = host.tickets_of(4)
 	check(late.reroll_price()==3,"the guest sees their discounted reroll price")
 	late.trade("reroll")

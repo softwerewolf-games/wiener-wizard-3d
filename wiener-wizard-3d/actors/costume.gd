@@ -24,7 +24,7 @@ func build(accent: Color, shape: CapsuleShape3D) -> void:
 
 func dress(index: int) -> void:
 	if index == _index: return
-	fit(Progress.HEROES[index][0].to_lower().replace(" ", "_"))
+	fit(Progress.HEROES[index][4])
 	_index = index
 
 func fit(slug: String) -> void:

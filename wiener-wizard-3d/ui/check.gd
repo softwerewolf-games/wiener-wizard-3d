@@ -199,7 +199,7 @@ func _exercise():
 	# The results card uses the same atlas as the small roster buttons.
 	var portraits = UI.Board.PORTRAITS
 	var columns := UI.Board.PORTRAIT_COLUMNS
-	var cell := Vector2i(720,816)
+	var cell := Vector2i(360,408)
 	assert(portraits.get_size()==Vector2(cell*Vector2i(columns,ceili(float(profile.HEROES.size())/columns))))
 	if pictures:
 		var sheet:Image = portraits.get_image()
@@ -254,15 +254,25 @@ func _exercise():
 	_check_number_scale()
 	_check_audio()
 	ui._activate("roster")
-	await _frame("roster",12)
+	await _frame("roster",46)
 	assert(ui.board.actions[4].action=="entry4")
-	assert(ui.board.actions[3].rect.position.y>ui.board.actions[0].rect.position.y)
+	assert(ui.board.actions[5].rect.position.y>ui.board.actions[0].rect.position.y)
 	assert(UI._grid_step(10,37,1,true)==15)
 	assert(UI._grid_step(34,37,1,true)==36)
 	assert(UI._grid_step(36,37,1,true)==37)
 	assert(UI._grid_step(36,37,1,false)==0)
 	_press(KEY_DOWN)
-	assert(ui.focus==3 and ui.preview==3)
+	assert(ui.focus==5 and ui.preview==5)
+	_press(KEY_PAGEDOWN)
+	assert(ui.preview==20)
+	_press(KEY_PAGEDOWN)
+	assert(ui.preview==35)
+	await process_frame
+	await process_frame
+	assert(ui.board.actions[35].rect.has_area() and not ui.board.actions[5].rect.has_area())
+	_press(KEY_PAGEUP)
+	_press(KEY_PAGEUP)
+	assert(ui.preview==5)
 	_pad(JOY_BUTTON_DPAD_UP)
 	_press(KEY_RIGHT)
 	assert(ui.focus==1 and ui.preview==1 and profile.hero==0)
@@ -297,8 +307,8 @@ func _exercise():
 	_pad(JOY_BUTTON_A)
 	assert(profile.disabled==1<<3)
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
-	await _frame("grimoire",8)
-	assert(ui.leaf==ui.pages-1 and ui.board.actions[5].action=="entry60")
+	await _frame("grimoire",10)
+	assert(ui.leaf==ui.pages-1 and ui.board.actions[7].action=="entry62")
 	_press(KEY_PAGEDOWN)
 	await _frame("grimoire",13)
 	assert(ui.leaf==0)
@@ -583,7 +593,12 @@ func _exercise():
 	mode = "lobby"
 	await _frame("lobby",5)
 	ui._activate("wizard")
-	await _frame("roster",12)
+	await _frame("roster",46)
+	profile.apply({"wave":8})
+	_press(KEY_LEFT)
+	assert(ui.preview==36 and profile.hero==0)
+	_press(KEY_ENTER)
+	assert(profile.hero==36 and ui.board.actions[ui.focus].action=="heat0")
 	_press(KEY_ESCAPE)
 	await _frame("lobby",5)
 	_press(KEY_ESCAPE)
@@ -653,23 +668,23 @@ func _scene_check():
 	await process_frame
 	await process_frame
 	_press(KEY_ENTER)
-	await _frame("roster",12)
+	await _frame("roster",46)
 	var crew = scene.preview.crew
 	assert(crew[0].visible and not crew[1].visible and not crew[2].visible)
 	for i in range(1,5):
 		_press(KEY_RIGHT)
 		assert(crew[0]._index==i and scene.profile.hero==0)
 		assert(crew[0]._paint.albedo_color==Color.BLACK)
-		await _frame("roster",12)
+		await _frame("roster",46)
 	_press(KEY_ESCAPE)
 	await _frame("menu",7)
 	assert(ui.focus==0 and crew[0]._index==0 and crew[1].visible and crew[2].visible)
 	scene.profile.apply({"acid_spray":300})
 	_press(KEY_ENTER)
-	await _frame("roster",12)
-	var moldy:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
-	_mouse(moldy,true)
-	_mouse(moldy,false)
+	await _frame("roster",46)
+	var brat:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
+	_mouse(brat,true)
+	_mouse(brat,false)
 	assert(scene.profile.hero==1 and crew[0]._index==1)
 	assert(crew[0]._paint.albedo_color!=Color.BLACK)
 	_pad(JOY_BUTTON_B)

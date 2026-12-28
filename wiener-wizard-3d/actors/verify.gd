@@ -67,7 +67,7 @@ func _start() -> void:
 	preview._process(1.0 / 60)
 	_test(preview.camera == null and preview._costume.visible and -preview._costume.basis.z.z > 0,"menu faces +Z and leaves camera alone")
 	var paths := []
-	for i in 5:
+	for i in PLAYER.COSTUME.Progress.HEROES.size():
 		preview.hero = i
 		var model = preview._costume._model
 		_test(model.find_children("*","MeshInstance3D").size()>=1 and preview._costume._paint.albedo_texture!=null and not paths.has(model.scene_file_path),"unique textured wizard %d" % i)

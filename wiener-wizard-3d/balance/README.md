@@ -4,12 +4,14 @@ Edit these files in Excel, Numbers, Google Sheets or a text editor. Save as CSV 
 
 | File | What it sets |
 |---|---|
+| [growth.csv](growth.csv) | One or two automatic stat increases for each wizard per level |
 | [spells.csv](spells.csv) | Damage, cooldown, reach and duration of every spell |
 | [masters.csv](masters.csv) | Damage and cooldown of the six master spells |
 | [tomes.csv](tomes.csv) | What each tome gives at each rank |
 | [enemies.csv](enemies.csv) | Enemy health, speed and damage |
 | [rules.csv](rules.csv) | Tiers, burn, poison, shock, freezing, critical hits, and how enemies grow over a run |
 
+- **Wizard growth** uses the model ID in the first column. Set a positive amount for each stat, leaving both secondary fields empty for a single bonus. Use the stat keys in `GROWTH_LABELS` in [progression.gd](../progression.gd). Percentage bonuses use percentage points. Max health, burn and shock use flat amounts. Regen means HP restored per ten seconds.
 - **Damage** is one hit from a tier 1 spell with no bonuses. Each tier adds `tier_power`, which is 45%.
 - **Cooldown** and **duration** are in seconds. **Reach** is in metres.
 - A blank cell means the value does not apply to that spell. Filling it in does nothing.

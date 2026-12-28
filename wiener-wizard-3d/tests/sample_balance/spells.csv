@@ -60,3 +60,5 @@ gristle_on_hit,Blood Burst,17,,1.033,,,,,The hit. Shards deal shard_power of thi
 blood_price,Blood Price,36,,1.5,2.5,,,,
 kill_streak,Hot Streak,18,,0.633,2.5,,,,Damage grows with your kills
 ferment,Ferment,18,,0.5,2.5,,,,Damage grows with waiting time. Never fires sooner than 2 s apart whatever the cooldown
+double_shot,Double Shot,14,,0.7,,,,,Per bean
+gutter_ball,Gutter Ball,22,,1.35,,,,,Gains damage after each of the first four hits

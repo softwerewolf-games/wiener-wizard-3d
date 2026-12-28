@@ -1211,6 +1211,36 @@ def ferment():
     return m
 
 
+@spell
+def double_shot():
+    """A pair of roasted espresso beans."""
+    m, sheet = kit()
+    for side in (-1, 1):
+        lean = turned(0, 0, -28, at=(side * .32, side * .22, -side * .14))
+        roast = skin(sheet, "#a14a21" if side < 0 else "#773219", (64, 48), spots=9, marks=6)
+        m.ball(lean((0, 0, 0)), (.34, .51, .24), roast, 12, 10, turn=(0, 0, -28))
+        m.tube([(*lean((.045 * sin(t * 5), t * .47, .236 * (1 - .85 * t * t) ** .5)), .04)
+                for t in (-1, -.7, -.4, 0, .4, .7, 1)], "#341409", 6, 2)
+        glint(m, *lean((-.18, .21, .20)), .095)
+    return m
+
+
+@spell
+def gutter_ball():
+    """A bowling ball made of meat."""
+    m, sheet = kit()
+    meat = skin(sheet, "#b73822", (96, 64), spots=28, marks=10)
+    m.ball((0, 0, 0), .57, meat, 16, 12)
+    for x, y in ((-.22, .21), (.05, .30), (.02, -.03)):
+        z = (.57 ** 2 - x * x - y * y) ** .5
+        m.ball((x, y, z), (.104, .104, .054), "#311323", 9, 6, INK * .6)
+    glint(m, .35, .12, .45, .14)
+    for i in range(3):
+        m.tube([(-.20 + i * .21, -.28 - i * .09, .31, .065),
+                (-.65 + i * .18, -.66 - i * .09, .31, .012)], "#ffb532", 6, line=INK * .65)
+    return m
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[1:] or SPELLS:

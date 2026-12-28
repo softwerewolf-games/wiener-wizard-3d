@@ -69,6 +69,7 @@ func _run():
 		_lineup()
 		return
 	_test_roster()
+	_test_signature_shots()
 	_reset()
 	_test_spell_fx()
 	_test_hearth()
@@ -682,6 +683,7 @@ func _test_roster():
 			else:
 				_check(combat.automatic[1][0]>0,"accepted "+entry.id)
 			if index==Book.BLOOD_PRICE: _check(p.hp==76,"blood price charged once")
+			if index==Book.DOUBLE_SHOT: _check(combat.shots.size()==2,"paired espresso shots")
 			if index==Book.FLAME_VOLLEY: _check(combat.shots.size()==5,"fan of five")
 			if index==Book.ACID_SPRAY: _check(combat.shots.size()==2,"acid volley")
 			if index==Book.NECROMANCY: _check(combat.fields.values().all(func(f): return f.type!=R.BLOOD),"spend the blood")
@@ -715,6 +717,7 @@ func _test_roster():
 					remote_fx = remote_fx or _has_spell_masks(replica)
 			_check(local_fx and remote_fx,"host and replica render "+entry.id)
 			match index:
+				Book.GUTTER_BALL: _check(far.full-far.hp>near.full-near.hp and near.hp<near.full,"bowling through a target gains power")
 				Book.STONE_SHOT: _check(near.hp<near.full and far.hp==far.full,"single victim")
 				Book.KINETIC_PIERCE,Book.RICOCHET,Book.STORM_BEAM:
 					_check(near.hp<near.full and far.hp<far.full,"multi-target "+entry.id)
@@ -753,9 +756,32 @@ func _test_roster():
 	_check(slick.type==R.INFERNO,"flame trap ignites grease")
 	combat._impact(R.SNOW,Vector3.ZERO,1,1)
 	_check(not combat.fields.has(slick.id),"snow cone extinguishes burning ground")
-	_check(seen.size()==61 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 playable mobile spells")
+	_check(seen.size()==63 and seen.has("ferment") and not seen.has("tide_beam") and not seen.has("storm_thrust"),"61 mobile spells and two original weapons")
 	replica.free()
 	print("ROSTER_TEST ",seen.size()," spells across ",Book.PAGES.size()," pages")
+
+func _test_signature_shots():
+	const STEP := 1.0/60
+	_reset()
+	var p = players[1]
+	p.build.held = [Vector2i(Book.DOUBLE_SHOT,5)]
+	var target = combat._spawn(R.BRUTE,Vector3.FORWARD*5)
+	combat._index_enemies([target])
+	combat._cast_step(1,p,STEP,{})
+	_check(combat.shots.size()==3,"top Double Shot adds a middle bean")
+	for shot in combat.shots.values():
+		_check(shot.vel.normalized().dot(shot.pos.direction_to(combat._center(target)))>0.999,"beans converge")
+	_reset()
+	p = players[1]
+	p.build.held = [Vector2i(Book.GUTTER_BALL,5)]
+	for i in 16: combat._spawn(R.BRUTE,Vector3.FORWARD*(2+i))
+	combat._index_enemies(combat.enemies.values())
+	combat._cast_step(1,p,STEP,{})
+	for frame in 60:
+		for shot in combat.shots.values(): combat._fly(shot,STEP)
+	var targets = combat.enemies.values()
+	_check(targets.back().hp<targets.back().full,"top Gutter Ball rolls past the normal hit limit")
+	_check(is_equal_approx(targets[4].hp,targets[5].hp),"Gutter Ball damage caps after four hits")
 
 func _test_onion_rings():
 	const DT = 1.0/60

@@ -2,7 +2,7 @@ extends SceneTree
 
 # Contact sheet of every clip for one wizard. Needs a display:
 # godot --path . --script res://tests/rig_preview.gd  ->  ../artifacts/rig.png
-# After --, add --hero=0..4 to pick the wizard, --back for larger chase camera views only (rig-back.png),
+# After --, add --hero=0..36 to pick the wizard, --back for larger chase camera views only (rig-back.png),
 # or --all for every wizard side by side (rig-all.png).
 const Dog = preload("res://actors/costume.gd")
 const DT := 1.0/60
