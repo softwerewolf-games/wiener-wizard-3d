@@ -294,6 +294,24 @@ The bot takes 1.5 to 1.8 times as much damage as before and its boss times barel
 
 **Watch.** If good builds die too, lower `damage_growth` first for late deaths, or enemy damage for early ones. Raise `heart_health` if hearts feel pointless.
 
+### Enemies that reach you
+
+**Goal.** Moving should be a skill, not a way to switch the enemies off.
+
+The third recorded run, on the numbers above, beat The Cook at 4:52 in 53 s without dropping below 70% health. Damage was not the problem. Usually 0 or 1 enemies were within 12 m, and seven hits landed in five minutes. A wizard averages 10 to 15 m/s, and grunts walked at about 4. Spit and pans flew at 16 m/s toward where the wizard had stood.
+
+What changed:
+
+- Enemies move about twice as fast. Grunts start at 8 m/s, just under a wizard's 9 m/s run, and pass it later through the usual growth.
+- Spit, pans, charges and The Cook's leap aim at where the wizard is going (`aim_lead`). Shots fly at 24 m/s (`shot_speed`). Turning or stopping still dodges them.
+- 70% of nearby packs arrive in front of a moving wizard, further out so they can be seen (`spawn_ahead`).
+- Enemy health grows about twice as fast (`growth_seconds` 230 to 120), which also raises The Cook. His base health is 3,000, up from 2,400.
+- Damage starts lower than in the previous pass, at 10 for a grunt instead of 12, and grows by 15% a minute instead of 7%. The stage damage multipliers are gone because growth covers them.
+
+Replaying the recorded route and picks: about three times as many enemies close by, two to three times the damage, and The Cook takes about 105 s instead of 40. The replay cannot dodge and overstates damage by several times, so only compare its numbers with each other.
+
+**Watch.** The bot now falls far more often than the report's targets, and weak boss killers such as Full Staff need many minutes for The Cook. Four network bots die within 39 s on these numbers, so co-op may be too hard. If it is too much, lower enemy speed first, then `aim_lead`, then raise `growth_seconds`. The network test runs on the fixed sample numbers so that tuning cannot cut it short.
+
 The sections below were measured before these passes.
 
 ## Measured in the build matrix

@@ -102,6 +102,11 @@ static var HEART_KILLS := maxi(1,int(Rules.Balance.rule("heart_kills")))
 static var HEART_HEALTH := Rules.Balance.rule("heart_health")
 static var HEART_FLY := Rules.Balance.rule("heart_fly")
 const HEART_LIFE := 24.0
+static var AIM_LEAD := Rules.Balance.rule("aim_lead")
+static var ENEMY_SHOT := Rules.Balance.rule("shot_speed")
+static var SPAWN_AHEAD := Rules.Balance.rule("spawn_ahead")
+const AHEAD_SPEED := 4.0 # Slower wizards are surrounded instead.
+const CHASE_LEAD := 1.0 # Seconds a chasing enemy looks ahead at most.
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
@@ -318,6 +323,20 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
 	return pos.limit_length(Grounds.SPAWN_LIMIT)
 
+# In front of a wizard on the move, and further out so the pack can be seen coming.
+func _ambush_point(index:int,distance:float) -> Vector3:
+	var roster:Array = game.players.keys().filter(func(id): return game.players[id].hp>0 and not _is_busy(id))
+	if roster and SPAWN_AHEAD>0 and rng.randf()<SPAWN_AHEAD:
+		var p = game.players[roster[index%roster.size()]]
+		var way := _flat(p.velocity)
+		if way.length()>AHEAD_SPEED:
+			return (_flat(p.position)+way.normalized().rotated(Vector3.UP,rng.randf_range(-0.8,0.8))*(distance+way.length()*0.6)).limit_length(Grounds.SPAWN_LIMIT)
+	return _spawn_point(index,distance)
+
+# Where a wizard will be in a moment, as far as enemies can tell.
+func _guess(p,seconds:float) -> Vector3:
+	return p.position+_flat(p.velocity)*AIM_LEAD*seconds
+
 func stage_time() -> float:
 	return game.elapsed - stage_start
 
@@ -468,7 +487,7 @@ func _direct():
 		if stage>=7 and roll<12: type = Rules.BRUTE
 		elif stage>=5 and roll<28: type = Rules.SPITTER
 		elif stage>=3 and roll<48: type = Rules.CHARGER
-		var enemy = _spawn(type,_spawn_point(serial,rng.randf_range(12,20)))
+		var enemy = _spawn(type,_ambush_point(serial,rng.randf_range(12,20)))
 		if type==Rules.GRUNT:
 			rewards.remaining += 1
 			enemy.rewards = rewards
@@ -741,7 +760,8 @@ func _steer(e,dt:float,targets=null):
 			e.target = p.position+Vector3.UP
 			if action==Rules.LEAP:
 				# Mark the landing spot from the first moment of the wind-up.
-				e.target = e.pos+(delta if dist<Rules.LEAP_REACH else delta/dist*Rules.LEAP_REACH)
+				var path := _flat(_guess(p,Rules.WIND[Rules.LEAP]+Rules.LEAP_TIME)-e.pos)
+				e.target = e.pos+path.limit_length(Rules.LEAP_REACH)
 				var mark = _make_field(Rules.MARK,e.target,1,0,0.3,3.0)
 				e.mark = mark.id if mark else -1
 			return
@@ -762,6 +782,9 @@ func _steer(e,dt:float,targets=null):
 		var gap:float = dist-Player.BODY_RADIUS-MOB_RADIUS*Rules.SIZE[e.type]
 		if gap < speed*dt: speed = maxf(0.0,gap/dt)
 	var forward = delta.normalized()
+	if AIM_LEAD>0 and speed>0 and dist>3:
+		var path := _flat(_guess(p,minf(CHASE_LEAD,dist/speed))-e.pos)
+		if path.dot(delta)>0: forward = path.normalized()
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
 	if e.blocked and not boss: speed = 0.0
@@ -798,6 +821,15 @@ func _leap(e,dt:float):
 func _attack(e):
 	var boss = e.type>=Rules.BILL
 	var origin = e.pos+Vector3.UP*Rules.SIZE[e.type]*1.4
+	var prey := _nearest(e.pos) if AIM_LEAD>0 and e.action in [Rules.SPIT,Rules.FAN,Rules.RUSH] else -1
+	if prey>=0:
+		var p = game.players[prey]
+		var pace:float = ENEMY_SHOT if e.action!=Rules.RUSH else (30.0 if boss else 23.0)
+		# Solve for the meeting point in a few steps, with a limit for wizards who outrun the shot.
+		var at:Vector3 = p.position
+		for i in 4: at = _guess(p,minf(1.5,at.distance_to(e.pos)/pace))
+		e.target = at+Vector3.UP
+		e.face = atan2(e.pos.x-e.target.x,e.pos.z-e.target.z)
 	var dir:Vector3 = (e.target-origin).normalized()
 	e.wait = Rules.RECOVERY[e.action]
 	match e.action:
@@ -807,7 +839,7 @@ func _attack(e):
 			return
 		Rules.SPIT,Rules.FAN:
 			for i in range(-Rules.BLADES,Rules.BLADES+1) if boss else [0]:
-				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*16,might(e),-1)
+				_shoot(Rules.PAN if boss else Rules.GLOB,origin,dir.rotated(Vector3.UP,i*Rules.BLADE_STEP)*ENEMY_SHOT,might(e),-1)
 		Rules.WAVE:
 			# The sheet rises behind Bill. Its radius carries where the gaps fall.
 			var ahead := Vector3.FORWARD.rotated(Vector3.UP,e.face)

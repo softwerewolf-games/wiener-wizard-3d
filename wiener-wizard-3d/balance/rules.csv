@@ -34,15 +34,15 @@ streak_hits,5,Double Dip: earlier hits that count
 streak_seconds,2,Double Dip: seconds without a hit before the count starts over
 health_power,0.005,Thick Bun: damage for each point of added max health. 0.005 is 0.5%
 boss_status_cap,0.02,Share of a boss's health that burn poison and shock can take each second
-growth_seconds,230,Enemy health grows by its starting amount every this many seconds
+growth_seconds,120,Enemy health grows by its starting amount every this many seconds
 growth_curve,540,Seconds until the faster late growth adds another full amount. Lower is harder
 last_call_growth,2,Extra seconds of growth for each second of Last Call
 stage_1_health,1,Enemy health multiplier
 stage_2_health,1.5,Enemy health multiplier
 stage_3_health,2.25,Enemy health multiplier
 stage_1_damage,1,Enemy damage multiplier
-stage_2_damage,1.1,Enemy damage multiplier
-stage_3_damage,1.2,Enemy damage multiplier
+stage_2_damage,1,Enemy damage multiplier
+stage_3_damage,1,Enemy damage multiplier
 spice_health,0.08,Enemy health added by each level of spice
 spice_damage,0.04,Enemy damage added by each level of spice
 spice_spawns,0.05,Enemy numbers added by each level of spice
@@ -50,7 +50,7 @@ cook_health,1.35,Health multiplier for The Cook
 cook_heat,0.12,Added to that multiplier by each level of heat
 boss_health_per_player,0.8,Boss health added by each extra wizard
 squad_spawns,0.5,Enemy numbers added by each extra wizard. XP and tickets from each pickup shrink to match
-damage_growth,0.07,Enemy damage added by each minute of the run. 0.05 is 5%
+damage_growth,0.15,Enemy damage added by each minute of the run. 0.15 is 15%
 cook_stage_seconds,400,The Cook is never weaker than at 11 minutes plus this many seconds for each later stage
 boss_spawn_slow,1,How many times longer enemy packs take while a boss is alive
 boss_fury_after,75,Seconds a boss fights before growing furious
@@ -59,5 +59,8 @@ heart_kills,19,A heart drops every this many kills
 heart_health,20,Health from one heart
 heart_fly,0,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
 cook_leap_range,400,Metres from which The Cook leaps at a wizard
+aim_lead,0.9,"How well enemies aim and run at where a wizard is going. 0 is where they stand, 1 is a perfect guess"
+shot_speed,24,Metres a second of spit and thrown pans
+spawn_ahead,0.7,Share of nearby packs that arrive in front of a moving wizard
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance

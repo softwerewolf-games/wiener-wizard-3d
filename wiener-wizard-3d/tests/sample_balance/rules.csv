@@ -59,5 +59,8 @@ heart_kills,19,A heart drops every this many kills
 heart_health,20,Health from one heart
 heart_fly,8,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
 cook_leap_range,45,Metres from which The Cook leaps at a wizard
+aim_lead,0,"How well enemies aim and run at where a wizard is going. 0 is where they stand, 1 is a perfect guess"
+shot_speed,16,Metres a second of spit and thrown pans
+spawn_ahead,0,Share of nearby packs that arrive in front of a moving wizard
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance
