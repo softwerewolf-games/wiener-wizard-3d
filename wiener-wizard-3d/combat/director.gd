@@ -25,6 +25,10 @@ var ground := Ground.new(self)
 var fusion := Fusion.new(self)
 var chains := preload("chain_reaction.gd").new(self)
 var loyalty := preload("loyalty_card.gd").new(self)
+var statuses := preload("statuses.gd").new(self)
+# Whose spell is acting right now, or -1. Puddles and statuses remember it, so
+# a slow death still counts for the wizard who caused it.
+var culprit := -1
 # Roller Skates remembers a wizard's best speed through a landing or turn.
 const COAST := 0.75
 var paces := {}
@@ -41,8 +45,10 @@ const SNAP := 4.0 # Longer steps are teleports, not movement.
 func record(key:String,amount:=1):
 	deeds[key] = deeds.get(key,0)+amount
 
-func dash_fire(pos:Vector3,power:float):
+func dash_fire(pos:Vector3,power:float,id:=-1):
+	culprit = id
 	_field(Rules.INFERNO,pos,power)
+	culprit = -1
 
 func _height(pos:Vector3) -> float:
 	return terrain.call(pos) if terrain.is_valid() else 0.0
@@ -132,6 +138,8 @@ func tick(dt:float, commands:Dictionary):
 	# Steering reads last tick's buckets. Rebuild after movement so projectile
 	# collisions always query the exact current positions.
 	var mobs = enemies.values()
+	culprit = -1
+	statuses.prepare()
 	for e in mobs:
 		_enemy_step(e,dt,targets)
 	_index_enemies(mobs)
@@ -145,6 +153,7 @@ func tick(dt:float, commands:Dictionary):
 	ground.flow(dt)
 	loyalty.step()
 	chains.step()
+	culprit = -1
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
 	indexed = false
@@ -453,6 +462,7 @@ func _spawn(type:int,pos:Vector3) -> Dictionary:
 		"action":Rules.WALK,"wind":0.0,"dash":0.0,"wait":rng.randf_range(0.3,1.35),
 		"target":Vector3.ZERO,"phase":0,"hit":{},"final":false,"elite":false,
 		"ice":0.0,"oil":0.0,"wet":0.0,"toxic":0.0,"burn":0.0,"flash":0.0,
+		"burn_by":-1,"toxic_by":-1,"jolt_by":-1,
 		"stuck":0.0,"venom":0.0,"heat":0.0,"shock":0.0,"goo":0.0,"jolt":0.0,"cold":0.0,"cube":0.0,"slip":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"sap":0.0,"push":Vector3.ZERO,"avoid":Vector3.ZERO,"blocked":false,"candy":-1,
 		"stagger":0.0,"air":0.0,"hop":0.0,"mark":-1,"pending_damage":0.0,"show_at":0}
 	enemies[e.id] = e
@@ -573,15 +583,16 @@ func _steer(e,dt:float,targets=null):
 		var remaining:float = e[status]
 		if remaining!=0: e[status] = maxf(0,remaining-dt)
 	if e.type>=Rules.BILL: e.sap = minf(e.full*BOSS_SAP,e.sap+e.full*BOSS_SAP*dt)
-	if e.burn>0: _drain(e,dt*e.heat,"fire")
-	if e.toxic>0: _drain(e,dt*e.venom,"poison")
+	if e.burn>0: statuses.hurt(e,e.burn_by,dt*e.heat,e.heat,Rules.FIRE,"fire")
+	if e.toxic>0: statuses.hurt(e,e.toxic_by,dt*e.venom,e.venom,Rules.GAS,"poison")
 	if e.jolt>0:
 		e.jolt -= dt
 		e.beat -= dt
 		if e.beat<=0:
 			e.beat = Ground.PULSE
 			e.flash = 0.1
-			_drain(e,e.volt*e.amp*(Rules.SOAKED if e.wet>0 else 1.0),Book.SPELLS[Rules.SHOCK].id,"Chain")
+			var pulse:float = e.volt*e.amp*(Rules.SOAKED if e.wet>0 else 1.0)
+			statuses.hurt(e,e.jolt_by,pulse,pulse,Rules.SHOCK,Book.SPELLS[Rules.SHOCK].id,"Chain")
 	if e.hp<=0: return
 	# Gently clear space around wizards who are busy opening a chest or picking a shrine boon.
 	var busy_map = game.get("busy")
@@ -784,6 +795,7 @@ func shot_speed(p,dir:Vector3) -> float:
 	return SHOT_SPEED+maxf(0.0,_flat(p.velocity).dot(dir))
 
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
+	culprit = id
 	_pace(id,p)
 	if p.get("hero")==4 and step%12==0:
 		for nearby in enemies.values():
@@ -953,6 +965,7 @@ func _shoot(type:int,pos:Vector3,velocity:Vector3,power:float,owner_id:int):
 	return shots[id]
 
 func _fly(s,dt:float):
+	culprit = -2-s.caster if s.caster<-1 else s.caster
 	var start = s.pos
 	if s.get("spell",-1)==Book.DISCUS: arsenal.redirect(self,s,dt)
 	s.life -= dt
@@ -1027,8 +1040,16 @@ func scorch(e,power:float,bonus:=0.0,time:=2.5):
 	if e.oil>0:
 		heat *= 2
 		time *= 1.6
-	if e.burn<=0 or heat>e.heat: e.heat = heat
+	if e.burn<=0 or heat>=e.heat:
+		e.heat = heat
+		e.burn_by = culprit
 	e.burn = maxf(e.burn,time)
+
+# Poison keeps the stronger dose and whoever gave it.
+func poison(e,time:float,venom:float):
+	if e.toxic<=0 or venom>=e.venom: e.toxic_by = culprit
+	e.toxic = maxf(e.toxic,time)
+	e.venom = maxf(e.venom,venom)
 
 func thaw(e):
 	e.ice = 0.0
@@ -1117,6 +1138,7 @@ func _impact(spell:int,pos:Vector3,power:float,caster:int,visual:=-1):
 			Rules.GAS:
 				e.toxic = 3.0
 				e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
+				e.toxic_by = owner_id
 		_damage(e,hit,pos,spell,owner_id)
 		if spell==Rules.FIRE and arsenal.tier>=3: e.push *= 1.8
 	if spell==Rules.FIRE and stats.has("OilResidue"):
@@ -1161,6 +1183,7 @@ func jolt(e,volt:float,amp:float,time:float):
 	if volt*amp>=e.volt*e.amp:
 		e.volt = volt
 		e.amp = amp
+		e.jolt_by = culprit
 	e.jolt = maxf(e.jolt,time)
 	e.shock = maxf(e.shock,time+0.05)
 
@@ -1189,6 +1212,7 @@ func _damage(e,amount:float,from:Vector3,spell:=-1,owner_id:=-1):
 			amount *= 1+stats.DoubleDip*(0.01 if e.last_spell==spell else 0.02)
 		e.last_time = game.elapsed
 		e.last_spell = spell
+		if stats.has("TheWorks"): amount *= statuses.works(e,stats.TheWorks,true)
 		if amount>=e.hp and stats.has("ChainReaction"):
 			chains.start(owner_id,chains.SPLASH,spell,e.pos,amount)
 		loyalty.punch(owner_id,spell,e)
@@ -1263,11 +1287,13 @@ func _make_field(type:int,pos:Vector3,power:float,face:float,radius:float,life:f
 	var id = _id()
 	fields[id] = {"id":id,"type":type,"pos":_flat(pos)+Vector3.UP*_height(pos),"face":face,"power":power,
 		"tier":arsenal.tier,"radius":radius,"full":radius,"life":life,"tick":0.0,"hit":{},
-		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"vent":0.0,"hot":1.0}
+		"charge":0.0,"fuse":0.0,"beat":0.0,"volt":0.0,"amp":0.0,"warm":0.0,"cold":0.0,"vent":0.0,"hot":1.0,
+		"by":culprit,"spark":-1}
 	ground.added(fields[id])
 	return fields[id]
 
 func _field_step(f,dt:float):
+	culprit = f.get("owner",f.by)
 	f.life -= dt
 	if f.life<=0:
 		ground.dried(f)
@@ -1314,6 +1340,8 @@ func _die(e):
 	var eaten:bool = e.get("source","")==Book.SPELLS[Book.NECROMANCY].id
 	if not eaten: _bleed(e)
 	fusion.died(e)
+	statuses.spread(e)
+	culprit = e.toxic_by
 	# Top tier kraut passes on everything, however little is left.
 	var plague:bool = e.toxic>0 and game.players.values().any(func(p): return Vector2i(Book.ACID_SPRAY,5) in p.build.held)
 	if e.toxic>0.75 or plague:
@@ -1322,16 +1350,19 @@ func _die(e):
 		for actor in game.players.values(): reach = maxf(reach,3.0+actor.build.stats.get("Virulence",0))
 		for near in _near(e.pos,reach):
 			if near.hp<=0 or near.pos.distance_squared_to(e.pos)>=reach*reach: continue
-			near.toxic = maxf(near.toxic,e.toxic if plague else e.toxic*0.5)
-			near.venom = maxf(near.venom,e.venom)
+			poison(near,e.toxic if plague else e.toxic*0.5,e.venom if plague else e.venom*statuses.fade(e.toxic_by))
 		ground._drop(Rules.GAS,e.pos,1.4,1.0,2.0)
+	culprit = e.burn_by
 	if e.burn>0:
 		# A burning body lights the ground and anybody pressed up against it.
 		ground.burn_area(e.pos,0.5,1.0)
-		for near in _near(e.pos,2.0):
-			if near.hp>0 and near.pos.distance_squared_to(e.pos)<4.0: scorch(near,e.heat*0.07)
+		if statuses.fade(e.burn_by)==1.0:
+			for near in _near(e.pos,2.0):
+				if near.hp>0 and near.pos.distance_squared_to(e.pos)<4.0: scorch(near,e.heat*0.07)
 	# A body that drops while shocked discharges into whatever it lands in.
+	culprit = e.jolt_by
 	if e.shock>0 and e.volt>0: ground.electrify(e.pos,0.8,e.volt*0.75,e.amp)
+	culprit = -1
 	fields.erase(e.mark)
 	var boss = e.type>=Rules.BILL and e.has("title")
 	_vfx("pop",e.pos+Vector3.UP*Rules.SIZE[e.type],Rules.HEART,Rules.SIZE[e.type],Vector3.ZERO,Book.NECROMANCY if eaten else -1)

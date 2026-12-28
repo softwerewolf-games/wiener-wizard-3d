@@ -1,6 +1,6 @@
-# Six builds and the first three tomes
+# Six builds and their tomes
 
-Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.md). Slice 1 is built: Roller Skates, Extra Staff and Loyalty Card. Slices 2 and 3 are not. All numbers are starting values for a playtest.
+Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.md). Slice 1 is built: Roller Skates, Extra Staff and Loyalty Card. So are Leftovers and The Works from slice 2. Bullseye past 100% and slice 3 are not. All numbers are starting values for a playtest.
 
 ## Target builds
 
@@ -10,10 +10,10 @@ Design spec, December 27, 2026. Follows [the itemization plan](ITEMIZATION_PLAN.
 | Drive-Thru | Damage from surfing | Roller Grill, Squeeze Bottle, cleaves, auras | Roller Skates, reworked | Built |
 | Full Staff | A crowd of allies | Familiars, Beefcake, Blood Sausage, deployables | Extra Staff, new | Built |
 | Free Samples | Hits set off more spells | Pinball Pretzel, Extra Chili, Jalapeño Popper, beams | Loyalty Card, new | Built |
-| Food Poisoning | Infect everything and walk away | Kraut, The Stink, Rot Bomb, Chili Beam, The Vat | Leftovers, new | Slice 2 |
+| Food Poisoning | Infect everything and walk away | Kraut, The Stink, Rot Bomb, Chili Beam, The Vat | Leftovers, new | Built |
 | Blood Buffet | Stand in the pack | Meat Sweats, Blood Cleave, Blood Price, Backsplash | Thick Bun, reworked, and Gravy Boat, new | Slice 3 |
 
-Shared payoffs come with slice 2: **The Works** (damage per different status on a target) and Bullseye critting past 100%.
+Shared payoffs: **The Works** (damage per different status on a target) is built. Bullseye critting past 100% is not.
 
 ## Rules for every engine tome
 
@@ -113,12 +113,44 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 
 **Implementation.** Count punches in `_damage`, which already receives the owner and spell of every direct hit. Queue the cast and release it after the hit loops, as `chain_reaction.gd` does. Mark free shots so later hits add no punches. Skip the cast above 72 of the 96 shot slots.
 
+## Leftovers: infect one, lose the room
+
+**Problem.** Burn, poison and shock had no owner. Their kills never counted for anyone's tomes, and only the spell's own numbers could make them stronger.
+
+**Rule**
+
+| Rank | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Burn, poison and shock damage | +20% | +40% | +60% | +80% | +100% |
+| Bodies that catch a dying one's burn and poison | 3 | 4 | 5 | 6 | 7 |
+| Strength passed on | 70% | 75% | 80% | 85% | 90% |
+
+- The nearest bodies within 5 m catch it for three seconds. Family Size widens the reach. A body that already has a stronger dose is skipped, and a wet one cannot catch fire.
+- A kill by your status can start Chain Reaction's splash. It counts as a hit worth six seconds of that status.
+- Status damage still adds no Loyalty Card punches and does not refresh Double Dip.
+
+**Ownership.** The host tracks which wizard is acting (`culprit` in `director.gd`). Shots, puddles and constructs restore it when they act later. Burn, poison and shock each remember who applied the strongest dose. Lightning through a teammate's puddle belongs to whoever sent it. Enemy spit belongs to nobody.
+
+**Bounded.** Ordinary contagion passes poison at full strength, so under this tome it fades by the same share. Handed-on fire ignores oil, so it never gets hotter. A top tier Kraut still passes poison on in full, as before.
+
+**Look.** A thin streak of fire or poison runs from the dying body to those that catch it, at most six a tick.
+
+**Watch.** Statuses drain at most 2% of a boss's health a second, so this tome does little against bosses. The Works fills that gap through direct hits.
+
+## The Works: stack different statuses
+
+- +6% damage per rank for each different status on the target, for direct hits and your own burn, poison and shock.
+- Seven count: burn, poison, soak, oil, gum, shock and chill. Fire clears chill, and water clears burn and oil, so no loadout holds all seven at once.
+- With one status it is weaker than Extra Kick. With two it is stronger.
+- Offered only to wizards whose spells cause two different statuses. Acid is wet, so Kraut brings two by itself.
+- Condiments circle a body struck with three or more, one for each status.
+
 ## Dealing toward a build
 
 - Give each engine tome a list of matching spells. Before the third level hand, offer one that matches the starter or a held spell.
 - Holding two matching spells guarantees that engine within two fresh level hands, if a slot is free.
 - Keep the existing rule that a new tome's next rank returns within two hands.
-- Card hints name a spell the wizard holds, for example "Your Shock Familiar gets a coworker."
+- Card text says in plain English what the tome does.
 
 ## Shared plumbing
 
@@ -134,6 +166,22 @@ These weights do the job of Risk of Rain 2's proc coefficients. A filling card, 
 | Drive-Thru | 4,693 | 1.94× | 2.51× | 3.09× | 1.24× |
 | Full Staff | 936 | 2.16× | 3.89× | 5.66× | 1.24× |
 | Free Samples | 4,557 | 1.29× | 1.41× | 1.70× | 1.24× |
+
+Food Poisoning needs bodies that die, so it counts kills in 10 seconds among 90 enemies that keep coming back, averaged over four seeds. Differences under about 10% are noise.
+
+| Food Poisoning | Kills against 60 without tomes |
+|---|---|
+| Leftovers, rank 1 / 3 / 5 | 1.21× / 1.64× / 3.56× |
+| Leftovers III with The Works III | 2.57× |
+| Leftovers III with Chain Reaction III | 1.82× |
+| Extra Kick III, Loyalty Card III, The Works III | 1.19×, 1.23×, 1.13× |
+
+The Works, by total damage including statuses:
+
+| Loadout | Rank 1 | Rank 3 | Rank 5 | Extra Kick 1 / 3 / 5 |
+|---|---|---|---|---|
+| Kraut, Gum Ball, Shock Mustard, Snow Cone | 1.18× | 1.54× | 1.90× | 1.08× / 1.24× / 1.40× |
+| Pretzel Bite, Cleave, Shish Kebab, The Stink | 1.05× | 1.14× | 1.24× | 1.08× / 1.24× / 1.40× |
 
 The first numbers in this spec gave Loyalty Card 1.18× at rank 3, so its card got shorter and its casts went to full power. Ally spells deal a fifth of the damage of the others before tomes, so Extra Staff got more attack speed. **Allies may still need a base damage increase.**
 

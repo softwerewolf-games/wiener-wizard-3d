@@ -90,6 +90,7 @@ func flow(dt:float):
 			reactions.append(r)
 			continue
 		budget -= 1
+		d.culprit = r.owner
 		if r.recipe==CANDY: _pop(r)
 		elif r.set_off: _set_off(r)
 		else: _prime(r)
@@ -271,8 +272,7 @@ func _roll(f,dt:float):
 	var radius:float = (f.radius+1.7)*extent
 	for e in _reach(at,radius):
 		e.goo = maxf(e.goo,3.0)
-		e.toxic = maxf(e.toxic,5.0)
-		e.venom = maxf(e.venom,f.power*8*(1+_stats(f.owner).get("AcidPotency",0)*0.01))
+		d.poison(e,5.0,f.power*8*(1+_stats(f.owner).get("AcidPotency",0)*0.01))
 		if e.candy<0 or f.gen<e.candy:
 			e.candy = f.gen
 			e.sweet = [f.owner,f.power]

@@ -81,6 +81,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 			e.toxic = 3.0
 			e.venom = power*8*(1+stats.get("AcidPotency",0)*0.01)
 			if spell==B.ROT_AURA and top: e.venom *= 2
+			e.toxic_by = id
 		"Gristle":
 			if spell in [B.GRISTLE_AURA,B.GRISTLE_ON_HIT,B.GRISTLE_SWEEP]:
 				var double:bool = top and player and (spell==B.GRISTLE_ON_HIT or (spell==B.GRISTLE_AURA and player.hp*2<player.max_hp))

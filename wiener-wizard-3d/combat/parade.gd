@@ -311,7 +311,7 @@ func _particles(dt:float):
 		var pair:Array = sparks[index]
 		var data:Array = pair[0]
 		var kind:String = data[0]
-		pair[1] += dt*(1.8 if kind in ["pop","ticket"] else 3.3)
+		pair[1] += dt*(1.8 if kind in ["pop","ticket","works"] else 3.3)
 		var t:float = pair[1]
 		if t>=1:
 			sparks.remove_at(index)
@@ -328,6 +328,15 @@ func _particles(dt:float):
 			var above:Vector3 = p+Vector3.UP*(2.4+t*2.4)
 			_part(LIGHT,above,Vector3(1.7,0.95,0.12)*grow,SUN,turn)
 			_part(LIGHT,above,Vector3(1.15,0.45,0.16)*grow,RED,turn)
+			continue
+		if kind=="works":
+			# The Works: ketchup, mustard, relish and onion ring the body, one
+			# squirt for each status it carries.
+			var grow := minf(1,t*7)*minf(1,(1-t)*4)
+			for j in int(radius):
+				var angle:float = j*TAU/radius+t*5
+				var at := p+Vector3(cos(angle)*1.5,1.5+t*1.2,sin(angle)*1.5)
+				_part(LIGHT,at,Vector3(0.42,0.42,0.42)*grow,[RED,SUN,MINT,WHITE][j%4],Basis(Vector3.UP,angle))
 			continue
 		if kind=="blast": _ring(p,radius*sqrt(t),c)
 		var shape := Vector3(0.12,0.31,0.12)*(1-t)

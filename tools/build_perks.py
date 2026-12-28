@@ -420,6 +420,24 @@ def leech():
 
 
 @icon("perks")
+def leftovers():
+    """A takeaway box from last week, with something growing out of it."""
+    m, sheet = kit()
+    place = turned(10, 26, -6, at=(0, -.24, 0))
+    r = sheet.region(128, 56, "#f6f1e6")
+    shade(r, 40, 80, .20)
+    r.poly([(8, 34), (20, 20), (32, 34), (20, 48)], "#d8302a", 2).creases(6, 6, 8, 2)
+    block(m, (.98, .84, .82), r, (40, 40, 48), 1.24, move=place)
+    slime = skin(sheet, SLIME, (48, 40), marks=3)
+    for x, y, z, size in ((-.32, .46, .10, .27), (.04, .54, .06, .33), (.36, .46, .08, .26), (.02, .48, .30, .24)): m.ball(place((x, y, z)), size, slime, 10, 8)
+    drip(m, [(-.30, .44, .54, .09), (-.29, .16, .54, .08), (-.29, -.04, .53, .08)], slime, move=place)
+    drip(m, [(.26, .44, .55, .08), (.26, .24, .54, .07)], slime, move=place)
+    for s in (-1, 1): m.plate([(-.44, 0), (.44, 0), (.30, .36), (-.30, .36)], .05, "#fffaf0", paired(place, turned(0, 90, 0, at=(s * .60, .40, 0))))
+    for x, y, size in ((-.42, .56, .34), (.06, .74, .38), (.50, .56, .32)): wisp(m, x, y, size, "#a6e04a")
+    return m
+
+
+@icon("perks")
 def max_health():
     """Max health."""
     m, sheet = kit()
@@ -454,6 +472,21 @@ def oil_residue():
     m.tube([(x + .06, y + .03, z, .07), (x - .05, y - .06, z, .09), (x - .09, y - .24, z, .06), (x - .09, -.44, z, .07), (x - .08, -.58, z, .14)], oil, 7, 2)
     puddle(m, (x + .12, -.66, 0), .60, .42, oil, 2, .09)
     fling(m, (x - .08, -.62), "#f0a81e", (x + .34, -.32, 0, .07), (x - .46, -.28, 0, .06))
+    return m
+
+
+@icon("perks")
+def the_works():
+    """A dog with everything on it."""
+    m, sheet = kit()
+    place = paired(turned(24, 14, 16, at=(0, -.10, 0)), scaled(1.24))
+    bun(m, sheet, move=place)
+    link(m, [(-.70, .10, 0, .17), (0, .06, 0, .18), (.70, .10, 0, .17)], "#c4442c", smooth=4, knots=False, move=place)
+    m.tube([(-.56 + .14 * i, .27, .09 * (-1) ** i, .045) for i in range(9)], "#ffcf28", 6, 3, move=place)
+    for i, (x, z) in enumerate(((-.48, -.12), (-.26, .16), (-.05, -.15), (.18, .16), (.38, -.13), (.52, .12))):
+        m.ball(place((x, .29, z)), .075, (LEAF, "#e8453a", "#fff6e4")[i % 3], 7, 5, INK * .7)
+    for x, z in ((-.36, .05), (.08, .03), (.46, .0)): m.tube([(x - .08, .30, z, .03), (x, .40, z, .04), (x + .09, .32, z, .03)], "#a65ac8", 6, 2, move=place)
+    sparks(m, (0, .22, .1), (62, 90, 118), .50, .74)
     return m
 
 

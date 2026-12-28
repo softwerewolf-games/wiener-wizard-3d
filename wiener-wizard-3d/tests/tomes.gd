@@ -54,7 +54,10 @@ func _run():
 	_speed()
 	_staff()
 	_loyalty()
+	_leftovers()
+	_works()
 	_builds()
+	_plague()
 	if folder: await _cards()
 	game.ui.hide()
 	game._spawn(2,1)
@@ -64,7 +67,9 @@ func _run():
 		await _reaction(element,3,false)
 	_limits()
 	game._peer_left(2)
+	check(d.chains.flights.is_empty(),"departing caster cancels flights")
 	_stress([T.SIZE,T.CHAIN,T.DIP,T.HASTE],[B.BRINE_BOLT,B.ARC_LIGHTNING,B.OIL_FLASK,B.FIREBOLT,B.SNOWBALL,B.STONE_SHOT],true)
+	_stress([T.LEFTOVERS,T.WORKS,T.CHAIN,T.HASTE],[B.ACID_SPRAY,B.ROT_AURA,B.ROT_BOMB,B.FLAME_BEAM,B.STICKY_BOUNCE,B.ARC_LIGHTNING],true)
 	_stress([T.STAFF,T.LOYALTY,T.HASTE,T.SPEED],[B.STORM_RANGED,B.FLAME_RANGED,B.SENTRY,B.RICOCHET,B.FLAME_ON_HIT,B.FROST_AURA],false)
 	await game.ui.audio.finish_playback()
 	game.queue_free()
@@ -256,6 +261,10 @@ func _cards():
 	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
 	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
 	await _shot("engines")
+	game.choices = [T.WORKS,T.LOYALTY,T.LEFTOVERS].map(func(id): return p.build.tomes._card(id,p.build,true,false))
+	p.build.tomes.ranks = {T.LEFTOVERS:2,T.WORKS:3,T.CHAIN:1}
+	game.choices = game.choices.map(func(c): return p.build.tomes._card(c.code,p.build,false,false))
+	await _shot("payoffs")
 	p.build.held[5] = Vector2i(B.FIREBOLT,1)
 	game.choices = []
 	game.offers.clear()
@@ -375,7 +384,6 @@ func _limits():
 	print("LIMITS aimed ownership, delayed boss damage, recovery")
 
 func _stress(books:Array,spells:Array,chaining:bool):
-	check(not chaining or d.chains.flights.is_empty(),"departing caster cancels flights")
 	d.enter_stage(1,game.elapsed)
 	d.next_spawn = INF
 	d.rng.seed = 47173
@@ -441,13 +449,14 @@ func _post(pos:Vector3,hp:=1e6) -> Dictionary:
 
 func _engines():
 	var kit := Build.new()
-	for id in [T.LOYALTY,T.STAFF]: kit.tomes.ranks[id] = 5
+	for id in [T.WORKS,T.LEFTOVERS]: kit.tomes.ranks[id] = 5
 	for id in [T.HEALTH,T.SIZE]: kit.tomes.ranks[id] = 1
 	var copy := T.new()
 	copy.sync(kit.tomes.packed())
 	check(copy.ranks==kit.tomes.ranks and copy.ranks.keys()==kit.tomes.ranks.keys(),"books past the eighth round-trip")
 	# Two matching spells call for their engine within two fresh hands.
-	for case in [[T.STAFF,B.STORM_RANGED,B.SENTRY],[T.SPEED,B.CLEAVE,B.ROT_AURA],[T.LOYALTY,B.RICOCHET,B.FLAME_ON_HIT]]:
+	for case in [[T.STAFF,B.STORM_RANGED,B.SENTRY],[T.SPEED,B.CLEAVE,B.ROT_AURA],[T.LOYALTY,B.RICOCHET,B.FLAME_ON_HIT],
+		[T.LEFTOVERS,B.ACID_SPRAY,B.ROT_BOMB]]:
 		var missed := 0
 		for i in TRIALS:
 			kit = Build.new()
@@ -462,6 +471,10 @@ func _engines():
 	check(not kit.tomes._available(kit,T.STAFF) and kit.tomes._available(kit,T.LOYALTY),"no staff to hire without an ally spell")
 	kit.held = [Vector2i(B.STORM_RANGED,1)]
 	check(kit.tomes._available(kit,T.STAFF) and not kit.tomes._available(kit,T.LOYALTY),"no loyalty card without a spell to give away")
+	kit.held = [Vector2i(B.STONE_SHOT,1),Vector2i(B.SNOWBALL,1)]
+	check(not kit.tomes._available(kit,T.LEFTOVERS) and kit.tomes._available(kit,T.WORKS),"leftovers need a burn or poison")
+	kit.held = [Vector2i(B.ROT_AURA,1)]
+	check(kit.tomes._available(kit,T.LEFTOVERS) and not kit.tomes._available(kit,T.WORKS),"the works need two statuses")
 	print("ENGINES packing, early offers, eligibility")
 
 func _speed():
@@ -583,6 +596,172 @@ func _loyalty():
 	d._drain(body,5,"fire")
 	check(is_equal_approx(d.loyalty.cards[1],2.0),"statuses and bursts add none")
 	print("LOYALTY punches, turns, no recursion, crowd limit")
+
+# Every way a status can start should name the wizard behind it.
+func _leftovers():
+	var ways := {
+		"direct hit":[B.ACID_SPRAY,"toxic_by"],"aura":[B.ROT_AURA,"toxic_by"],"fire bomb":[B.FLAME_BOMB,"burn_by"],
+		"familiar":[B.ROT_RANGED,"toxic_by"],"beam":[B.FLAME_BEAM,"burn_by"],"cheese":[B.NACHO_PUMP,"burn_by"],
+		"lightning":[B.ARC_LIGHTNING,"jolt_by"],
+	}
+	for way in ways:
+		_clean([ways[way][0]])
+		var e = _post(Vector3(0,0,1))
+		for i in 150: _beat()
+		check(e[ways[way][1]]==1 and d.culprit==-1,"%s names its wizard"%way)
+	# Puddles keep their owner, and lightning belongs to whoever sent it.
+	_clean()
+	d.culprit = 1
+	d.ground.pour(R.ACID,Vector3.ZERO,1.5,1.0,4.0)
+	d.culprit = 2
+	d.ground.electrify(Vector3.ZERO,1.0,1.0,1.0)
+	d.culprit = -1
+	var wader = _post(Vector3.ZERO)
+	for i in 30: _beat()
+	check(wader.toxic_by==1 and wader.jolt_by==2,"poured acid and a teammate's charge stay apart")
+	_clean()
+	d.ground._drop(R.ACID,Vector3.ZERO,1.2,0.6,3.0,true)
+	wader = _post(Vector3.ZERO)
+	for i in 30: _beat()
+	check(wader.toxic>0 and wader.toxic_by==-1,"enemy spit belongs to nobody")
+	d.culprit = 2
+	d.poison(wader,1.0,50.0)
+	d.culprit = 1
+	d.poison(wader,3.0,8.0)
+	check(wader.toxic_by==2 and wader.venom==50.0,"the stronger dose keeps its owner")
+	d.culprit = -1
+	# Extra damage, and only on the owner's own statuses.
+	for case in [[0,1,8.0],[1,1,9.6],[5,1,16.0],[5,2,8.0]]:
+		_clean()
+		if case[0]: p.build.tomes.change(p,T.LEFTOVERS,case[0])
+		var e = _post(Vector3.ZERO)
+		e.toxic = 9.0
+		e.venom = 8.0
+		e.toxic_by = case[1]
+		for i in 60: _beat()
+		check(absf(e.full-e.hp-case[2])<0.3,"rank %d status damage"%case[0])
+	# A dying body feeds its nearest neighbours, weaker each time.
+	for rank in [0,1,5]:
+		_clean()
+		if rank: p.build.tomes.change(p,T.LEFTOVERS,rank)
+		var e = _post(Vector3.ZERO,0.01)
+		for i in 9: _post(Vector3.RIGHT.rotated(Vector3.UP,i*TAU/9)*4)
+		e.toxic = 3.0
+		e.venom = 20.0
+		e.toxic_by = 1
+		_beat()
+		var sick = d.enemies.values().filter(func(m): return m.toxic>0)
+		check(sick.size()==T.heirs(rank),"rank %d reaches %d bodies, not %d"%[rank,T.heirs(rank),sick.size()])
+		check(sick.all(func(m): return is_equal_approx(m.venom,20*T.share(rank)) and m.toxic_by==1),"heirs get a weaker dose under the same name")
+	# Oil doubles a fresh burn. A handed-on burn must not double again.
+	_clean([],T.LEFTOVERS,5)
+	var line := []
+	for i in 12:
+		var e = _post(Vector3(i*1.5-9,0,0),30.0)
+		e.oil = 60.0
+		line.append(e)
+	line[0].burn = 3.0
+	line[0].heat = 40.0
+	line[0].burn_by = 1
+	var hottest := 0.0
+	for i in 600:
+		_beat()
+		for e in d.enemies.values(): hottest = maxf(hottest,e.heat)
+	check(hottest<=40.0,"handed-on fire never gets hotter")
+	# In an endless crowd of frail bodies the gas each one lets out keeps
+	# going, book or not. Whatever is stronger than that has to fade.
+	for rank in [0,5]:
+		_clean()
+		if rank: p.build.tomes.change(p,T.LEFTOVERS,rank)
+		var source = _post(Vector3.ZERO,1.0)
+		source.toxic = 3.0
+		source.venom = 60.0
+		source.toxic_by = 1
+		var strong := 0
+		for i in 1800:
+			while d.enemies.size()<40: _post(Vector3(d.rng.randf_range(-4,4),0,d.rng.randf_range(-4,4)),1.0)
+			_beat()
+			if d.enemies.values().any(func(e): return e.toxic>0 and e.venom>6.0): strong = i
+		print("OUTBREAK rank ",rank," stronger than gas for ",snappedf(strong*DT,0.1),"s, still gassy ",d.enemies.values().any(func(e): return e.toxic>0))
+		check(rank==0 or strong<1500,"an outbreak fades to gas even in an endless crowd")
+	# A status kill splashes for Chain Reaction, once.
+	for books in [[T.CHAIN],[T.LEFTOVERS],[T.CHAIN,T.LEFTOVERS]]:
+		_clean()
+		for book in books: p.build.tomes.change(p,book,1)
+		var e = _post(Vector3.ZERO,0.01)
+		var near = _post(Vector3.RIGHT*1.5)
+		e.burn = 2.0
+		e.heat = 20.0
+		e.burn_by = 1
+		_beat()
+		check((near.full-near.hp>30)==(books.size()==2) and not d.chains.flights,"status kills splash only with both books")
+	print("LEFTOVERS ownership, damage, heirs, fading, splash")
+
+func _works():
+	for kinds in 5:
+		_clean([B.STONE_SHOT],T.WORKS,3)
+		var e = _post(Vector3.ZERO)
+		for status in ["toxic","burn","goo","shock"].slice(0,kinds): e[status] = 5.0
+		d._damage(e,100,Vector3.BACK,B.STONE_SHOT,1)
+		check(absf(e.full-e.hp-100*(1+0.18*kinds))<0.2,"%d statuses add %d%%"%[kinds,18*kinds])
+		check(d.events.any(func(v): return v[0]=="works")==(kinds>=3),"three statuses show")
+		var before:float = e.hp
+		d._damage(e,100,Vector3.BACK,B.STONE_SHOT,2)
+		check(absf(before-e.hp-100)<0.2,"only for the wizard with the book")
+	_clean([],T.WORKS,5)
+	var e = _post(Vector3.ZERO)
+	e.ice = 5.0
+	e.cube = 5.0
+	check(d.statuses.count(e)==1,"chilled and frozen are one status")
+	print("WORKS distinct statuses, owner only, flourish")
+
+# Food Poisoning needs bodies that die, and one bout of that is noisy. Mixed
+# statuses count all damage to bodies that do not, since ticks matter too.
+func _plague():
+	var spells := [B.ACID_SPRAY,B.ROT_AURA,B.ROT_BOMB,B.FLAME_BEAM]
+	var plain := _outbreak(spells,[],0)
+	var line := "BUILD Food Poisoning: base kills %.0f"%plain
+	var scores := {}
+	for case in [[T.LEFTOVERS,1],[T.LEFTOVERS,3],[T.LEFTOVERS,5],[T.WORKS,3],[T.POWER,3],[T.CHAIN,3],[T.LOYALTY,3]]:
+		var kills := _outbreak(spells,[case[0]],case[1])
+		if case[1]==3: scores[case[0]] = kills
+		line += ", %s %d %.2fx"%[T.BOOKS[case[0]][0],case[1],kills/plain]
+	for partner in [T.WORKS,T.CHAIN]: line += ", with %s 3 %.2fx"%[T.BOOKS[partner][0],_outbreak(spells,[T.LEFTOVERS,partner],3)/plain]
+	print(line)
+	for book in scores: check(book==T.LEFTOVERS or scores[book]<scores[T.LEFTOVERS],"Food Poisoning prefers Leftovers to %s"%T.BOOKS[book][0])
+	var mixed := [B.ACID_SPRAY,B.STICKY_BOUNCE,B.ARC_LIGHTNING,B.SNOWBALL]
+	for kit in [mixed,[B.STONE_SHOT,B.CLEAVE,B.SKEWER,B.ROT_AURA]]:
+		_bout(kit,-1,0,false)
+		plain = _lost()
+		line = "BUILD %s: base %.0f"%["four statuses" if kit==mixed else "one status",plain]
+		var best := {}
+		for book in [T.WORKS,T.POWER]:
+			for rank in [1,3,5]:
+				_bout(kit,book,rank,false)
+				best[[book,rank]] = _lost()
+				line += ", %s %d %.2fx"%[T.BOOKS[book][0],rank,_lost()/plain]
+		print(line)
+		for rank in [1,3,5]: check((best[[T.WORKS,rank]]>best[[T.POWER,rank]])==(kit==mixed),"The Works %d pays only for variety"%rank)
+
+func _lost() -> float:
+	return d.enemies.values().reduce(func(sum,e): return sum+e.full-e.hp,0.0)
+
+func _outbreak(spells:Array,books:Array,rank:int) -> float:
+	var total := 0
+	for trial in 4:
+		_clean(spells.map(func(spell): return Vector2i(spell,2)))
+		for book in books: p.build.tomes.change(p,book,rank)
+		d.rng.seed = 47173+trial
+		game.invulnerable[1] = INF
+		var start:int = d.kills
+		for i in 600:
+			# Bodies stand in a wide ring and new ones take their place.
+			while d.enemies.size()<90:
+				var spot:Vector3 = Vector3.RIGHT.rotated(Vector3.UP,d.serial*2.4)*d.rng.randf_range(3,18)
+				_post(spot+p.position,100.0)
+			_beat()
+		total += d.kills-start
+	return total/4.0
 
 # Each build should prefer its own engine to the other two. The riding wizard
 # laps the crowd at slide speed, while the others hold their ground.

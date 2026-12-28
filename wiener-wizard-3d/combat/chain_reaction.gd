@@ -113,6 +113,7 @@ func _launch(f) -> bool:
 	return true
 
 func _burst(f):
+	d.culprit = f.owner
 	var at:Vector3 = f.point
 	var radius:float = f.radius
 	var power:float = f.damage/24.0

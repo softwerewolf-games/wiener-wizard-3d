@@ -81,6 +81,7 @@ func _cast(id:int,p,hit) -> bool:
 	if dir==Vector3.ZERO: dir = Vector3.FORWARD
 	var power:float = d.cast_power(id,p,slot.y)
 	active = true
+	d.culprit = id
 	d.arsenal.tier = slot.y
 	d._vfx("ticket",at,0,1.0)
 	# Start just short of the body, so aimed shots and swings land on it.
