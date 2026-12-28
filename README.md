@@ -103,7 +103,9 @@ A new tome stays with you for this run. Its next rank comes back in a future han
 
 Try **Hotdog Water + Shock Mustard**. Soak several groups, then hit one with lightning. **Chain Reaction** lets the strike jump to another wet group. **Family Size** widens pools and increases the gap each spark can cross. The same books carry fire across oil or shards between frozen packs. A teammate can lay the trail.
 
-Follow the **Loot** marker to find chests. Press **E** or stand on one for a moment to open it. The base price starts at 12 tickets and rises by half with each chest you open. On Hot or higher, chests cost 25% more before your Coupon Book discount. Discounted prices round down to whole tickets. Teal Prize Chests give you an item suited to your current loadout. Gold chests grant a unique power to the squad for the rest of the run. If the squad already has that power, the opener gets a rare item.
+Follow the **Loot** marker to find chests. Press **E** (**X** on a controller) to open one. The base price starts at 12 tickets and rises by half with each chest you open. On Hot or higher, chests cost 25% more before your Coupon Book discount. Discounted prices round down to whole tickets. Teal Prize Chests give you an item suited to your current loadout. Gold chests grant a unique power to the squad for the rest of the run. If the squad already has that power, the opener gets a rare item.
+
+Every boss, and the last elite of a Rush Bell horde, drops a **free Gold Chest** where it falls. Each wizard can open it once for their own rare item. It costs no tickets and does not raise the price of your next chest. Look for the **Free** marker or the yellow square on the minimap. Chests you leave behind are gone when the squad takes the gate.
 
 ### Permanent power-ups
 
@@ -123,7 +125,7 @@ A run has three stages, each in a new fairground. Find the **Last Call Bell** an
 
 | Stage clock | Event |
 |---|---|
-| 3:00 and 8:00 | Bill crashes the party. He drops tickets and rare items |
+| 3:00 and 8:00 | Bill crashes the party. He drops tickets and a free Gold Chest |
 | 4:00 and 7:00 | A 30 second swarm |
 | 10:00 | Last Call. Enemies pour in and toughen quickly until you leave |
 
@@ -132,10 +134,10 @@ Enemies have 1×, 1.5× and 2.25× health and deal 1×, 1.25× and 1.5× damage 
 | Objective | Per stage | What it does |
 |---|---|---|
 | High-Striker | up to 10 | Stand close to charge it. Each charger chooses from three cards. Gold grants two tome ranks. An unused second rank gives +6% spell power |
-| Rush Bell | up to 5 | Calls a tough horde, each marked with a skull. Clear it to win everyone a rare item |
+| Rush Bell | up to 5 | Calls a tough horde, each marked with a skull. Clear it and the last one drops a free Gold Chest |
 | Sizzle Press | up to 3 | Requires two different items. Pick one to duplicate and lose one random copy of another item. One trade per press, no tickets |
 | Ghost Pepper | up to 4 | For the rest of the run, 8% more enemy health, 4% more damage, 5% faster spawns and 10% more tickets |
-| Double Order | up to 2 | Adds a Cook to this stage's boss fight, and a rare item each for winning |
+| Double Order | up to 2 | Adds a Cook to this stage's boss fight, who drops a free Gold Chest too |
 
 The minimap uses an overhead view of the current fairground. It turns with your camera and shows 140 metres around you. The cream arrow is you. Mint squares mark chests, purple dots mark shrines, red dots mark Rush Bells, orange dots mark Sizzle Presses, pink dots mark Ghost Peppers and cream dots mark Double Orders. A plus marks a downed teammate.
 

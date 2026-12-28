@@ -38,9 +38,13 @@ var orders := 0 # Extra Cooks this stage.
 var gate:MeshInstance3D
 var gate_open := false
 var gate_countdown := 0.0
+# Free Gold Chests left by bosses and Rush Bell hordes. Each wizard opens each one once.
+var drops := [] # {id, pos, from, taken: peer ids}
+var drop_nodes := {} # Drop id to its MeshInstance3D.
+var _drop_serial := 0
+var _drop_mesh:Mesh
 var boss_here := false # Copied from the host, which alone knows a final boss.
 var _trial_check := 0
-var _chest_hold := {} # peer_id -> {idx, time}
 var _beacon_time := 0.0
 var _charge_ring:MeshInstance3D
 var _charge_puck:MeshInstance3D
@@ -51,6 +55,7 @@ func setup(session):
 	bell_discovered = false
 	boxes.clear()
 	nodes.clear()
+	drop_nodes.clear()
 	for child in get_children():
 		child.queue_free()
 	var meshes := {
@@ -63,6 +68,7 @@ func setup(session):
 		Grounds.STATION_ORDER: _model(Props.order),
 		Grounds.STATION_BOSS_BELL: _model(Props.bell.bind(GOLD,CRIMSON,1.35,true)),
 	}
+	_drop_mesh = meshes[Grounds.STATION_RELIC]
 	var golden := _model(Props.shrine.bind(Props.GOLD))
 	var st_list:Array = game.park.grounds.stations
 	_reset_used(st_list.size())
@@ -127,10 +133,10 @@ func enter_stage():
 	shrine_progress = 0.0
 	boss_countdown = 0.0
 	trials.clear()
+	drops.clear()
 	orders = 0
 	gate_open = false
 	gate_countdown = 0.0
-	_chest_hold.clear()
 	setup(game)
 
 func _model(draw:Callable) -> Mesh:
@@ -139,7 +145,7 @@ func _model(draw:Callable) -> Mesh:
 	draw.call(art)
 	return art.bake()
 
-# The prompt, auto-open check and purchase all use the opener's price.
+# The prompt and purchase both use the opener's price.
 func chest_cost(peer_id:int = 1) -> int:
 	var p = game.players.get(peer_id) if game else null
 	var opened:int = p.build.chests_opened if p else 0
@@ -176,10 +182,10 @@ func update(mask:int):
 		game.combat.twin = bool(mask & 1)
 
 func state() -> Array:
-	return [collected, used, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered, trials, orders, gate_open, gate_countdown, game.combat.finals_alive()]
+	return [collected, used, presses_used, active_shrine, shrine_progress, boss_countdown, bell_discovered, trials, orders, gate_open, gate_countdown, game.combat.finals_alive(), drops]
 
 func apply_state(data:Array):
-	if data.size() < 12: return
+	if data.size() < 13: return
 	if collected != data[0]:
 		update(data[0])
 	if data[1] is PackedByteArray:
@@ -194,6 +200,7 @@ func apply_state(data:Array):
 	gate_open = data[9]
 	gate_countdown = data[10]
 	boss_here = data[11]
+	drops = data[12]
 	_refresh_visibility()
 
 func _refresh_visibility():
@@ -205,6 +212,66 @@ func _refresh_visibility():
 		else:
 			nodes[i].visible = not is_used(i)
 	if is_instance_valid(gate): gate.visible = gate_open
+	_refresh_drops()
+
+# Each screen shows only the chests its own wizard has yet to open.
+func _refresh_drops():
+	if drops.is_empty() and drop_nodes.is_empty(): return
+	var waiting := waiting_drops(game.me)
+	for id in drop_nodes.keys():
+		if not waiting.any(func(drop): return drop.id == id):
+			drop_nodes[id].queue_free()
+			drop_nodes.erase(id)
+	for drop in waiting:
+		if drop_nodes.has(drop.id): continue
+		var node := MeshInstance3D.new()
+		node.mesh = _drop_mesh
+		node.position = drop.pos
+		node.scale = Vector3.ONE * 0.1
+		add_child(node)
+		drop_nodes[drop.id] = node
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func waiting_drops(peer_id:int) -> Array:
+	return drops.filter(func(drop): return peer_id not in drop.taken)
+
+func drop_chest(pos:Vector3, from:String):
+	# Two bosses can fall on the same spot. Keep their chests apart.
+	for i in 6:
+		if not drops.any(func(drop): return Vector2(drop.pos.x-pos.x, drop.pos.z-pos.z).length() < 2.5): break
+		pos += Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 6.0) * 3.0
+	pos = Vector3(pos.x, 0, pos.z).limit_length(Grounds.spawn_limit)
+	pos.y = game.park.ground_height(pos)
+	_drop_serial += 1
+	drops.append({"id": _drop_serial, "pos": pos, "from": from, "taken": []})
+	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
+	_refresh_drops()
+
+func open_drop(peer_id:int, drop:Dictionary) -> bool:
+	if not game.host or not game.players.has(peer_id) or peer_id in drop.taken: return false
+	drop.taken.append(peer_id)
+	# A free chest leaves the price of the next one alone.
+	_give_chest(peer_id, _chest_item(game.players[peer_id], true), true, drop.from + "_chest")
+	game.fx([["blast", drop.pos + Vector3.UP, 2, 4.5]])
+	_refresh_drops()
+	return true
+
+func _nearest_drop(pos:Vector3, peer_id:int) -> Dictionary:
+	var best := {}
+	var best_d2 := 25.0
+	for drop in waiting_drops(peer_id):
+		var d2 := pos.distance_squared_to(drop.pos)
+		if d2 < best_d2 and absf(pos.y - drop.pos.y) < 4.0:
+			best_d2 = d2
+			best = drop
+	return best
+
+# The dropped chest within reach, unless a station is closer.
+func _drop_in_reach(pos:Vector3, peer_id:int, station:int) -> Dictionary:
+	if drops.is_empty(): return {}
+	var drop := _nearest_drop(pos, peer_id)
+	if drop.is_empty() or station < 0: return drop
+	return drop if pos.distance_squared_to(drop.pos) <= pos.distance_squared_to(game.park.grounds.stations[station].pos) else {}
 
 func _process(dt:float):
 	_beacon_time += dt
@@ -213,6 +280,8 @@ func _process(dt:float):
 		if not nodes[i].visible: continue
 		if st_list[i].kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST]:
 			nodes[i].position.y = st_list[i].pos.y + 0.08 * sin(_beacon_time * 3.0 + i)
+	for drop in drops:
+		if drop_nodes.has(drop.id): drop_nodes[drop.id].position.y = drop.pos.y + 0.08 * sin(_beacon_time * 3.0 + drop.id)
 	if is_instance_valid(_charge_ring) and is_instance_valid(_charge_puck):
 		var show_charge := active_shrine >= 0 and active_shrine < st_list.size() and not is_used(active_shrine) and shrine_progress > 0.001
 		_charge_ring.visible = show_charge
@@ -286,35 +355,24 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 			if shrine_progress <= 0.0:
 				active_shrine = -1
 
-	# 3. Check explicit interact [E / X] for Chests, Rush Bells, Sizzle Presses, and Last Call Bell.
+	# A dropped chest stays until everyone still here has opened it.
+	if not drops.is_empty():
+		drops = drops.filter(func(drop): return game.order.any(func(id): return id not in drop.taken))
+
+	# 3. Chests, bells, presses and the rest only ever answer to [E / X].
 	for id in game.order:
 		var p = game.players[id]
-		if p.hp <= 0 or game.is_busy(id):
-			_chest_hold.erase(id)
-			continue
-		var cmd:Dictionary = inputs.get(id, {})
-		var pressed:bool = cmd.get("interact", false)
+		if p.hp <= 0 or game.is_busy(id) or not inputs.get(id, {}).get("interact", false): continue
 		var near_idx := _nearest_interactable(p.position)
-		if near_idx < 0:
-			_chest_hold.erase(id)
+		var drop := _drop_in_reach(p.position, id, near_idx)
+		if not drop.is_empty():
+			open_drop(id, drop)
 			continue
+		if near_idx < 0: continue
 		var st:Dictionary = st_list[near_idx]
-		# Standing on an affordable chest opens it after a moment. Pressing [E] is instant.
-		if not pressed and st.kind in [Grounds.STATION_RELIC, Grounds.STATION_CHEST] and game.tickets_of(id) >= chest_cost(id) and p.position.distance_squared_to(st.pos) <= 6.25:
-			var hold:Dictionary = _chest_hold.get(id, {"idx": near_idx, "time": 0.0})
-			if hold.idx != near_idx:
-				hold = {"idx": near_idx, "time": 0.0}
-			hold.time += dt
-			_chest_hold[id] = hold
-			if hold.time >= 0.65:
-				pressed = true
-				_chest_hold.erase(id)
-		elif not pressed:
-			_chest_hold.erase(id)
-		if pressed:
-			var wallet:int = game.tickets_of(id)
-			if interact_station(id, near_idx) and game.run_log and st.kind != Grounds.STATION_SIZZLE_PRESS:
-				game.run_log.station(id,st.kind,wallet-game.tickets_of(id))
+		var wallet:int = game.tickets_of(id)
+		if interact_station(id, near_idx) and game.run_log and st.kind != Grounds.STATION_SIZZLE_PRESS:
+			game.run_log.station(id,st.kind,wallet-game.tickets_of(id))
 
 	_refresh_visibility()
 
@@ -356,7 +414,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			game.combat.trigger_rush_horde(st.pos, idx)
 			var count:int = game.combat.trial_left(idx)
 			trials[idx] = [count, count]
-			game._announce("Rush Bell! Clear the horde to win rare items!")
+			game._announce("Rush Bell! Clear the horde for a free Gold Chest!")
 			game.fx([["blast", st.pos + Vector3.UP, 0, 6.0]])
 			_refresh_visibility()
 			return true
@@ -378,7 +436,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 				return false
 			_mark_used(idx)
 			orders += 1
-			game._announce("Double Order! One more Cook, one more rare item each!")
+			game._announce("Double Order! One more Cook, one more free Gold Chest!")
 			game.fx([["blast", st.pos + Vector3.UP, 2, 5.0]])
 			_refresh_visibility()
 			return true
@@ -432,13 +490,17 @@ func _grant_personal_chest(peer_id:int,st:Dictionary):
 		# An already owned gold power pays a rare item instead.
 		reward = _chest_item(p,gold)
 		first_item = reward.code
-	# One personal roll per paid chest. Grant both before showing the reveal.
+	_give_chest(peer_id,reward,gold,"gold_chest" if gold else "chest",first_item)
+	game.fx([["blast",st.pos+Vector3.UP,st.meta%3 if new_power else 2,4.0 if new_power else 4.5]])
+
+func _give_chest(peer_id:int,reward:Dictionary,gold:bool,from:String,first_item:int=reward.code):
+	var p = game.players[peer_id]
+	# One personal roll per chest. Grant both before showing the reveal.
 	var chance:int = p.ranks[Progress.SCRAPS]*Progress.SCRAPS_CHANCE
 	if chance>0 and p.build.rng.randi_range(1,100)<=chance:
 		reward.bonus = _chest_item(p,false,first_item)
-	if game.run_log: game.run_log.about("item",peer_id,{"from":"gold_chest" if gold else "chest","got":[reward.title]+([reward.bonus.title] if reward.has("bonus") else [])})
-	game.open_chest_reveal(peer_id,reward,st.kind)
-	game.fx([["blast",st.pos+Vector3.UP,st.meta%3 if new_power else 2,4.0 if new_power else 4.5]])
+	if game.run_log: game.run_log.about("item",peer_id,{"from":from,"got":[reward.title]+([reward.bonus.title] if reward.has("bonus") else [])})
+	game.open_chest_reveal(peer_id,reward,Grounds.STATION_RELIC if gold else Grounds.STATION_CHEST)
 
 func _step_trials():
 	if trials.is_empty(): return
@@ -448,26 +510,16 @@ func _step_trials():
 		trials[idx][0] = game.combat.trial_left(idx)
 		if trials[idx][0] > 0: continue
 		trials.erase(idx)
-		game._announce("Horde cleared! Rare items for the squad!")
-		_grant_shared_items(game.park.grounds.stations[idx].pos, true)
+		game._announce("Horde cleared! It dropped a free Gold Chest!")
+		drop_chest(game.combat.fallen.get(idx, game.park.grounds.stations[idx].pos), "elite")
+		game.combat.fallen.erase(idx)
 
 # The last boss of a stage is down. Stay and loot, or take the gate.
 func open_gate():
 	gate_open = true
 	bell_discovered = true
 	boss_countdown = 0.0
-	var at := gate.position
-	for i in 1 + orders: _grant_shared_items(at, true)
 	_refresh_visibility()
-
-func _grant_shared_items(pos:Vector3, rare_only:bool):
-	for id in game.order:
-		var p = game.players[id]
-		var code:int = p.build.roll_item(p, rare_only)
-		var label:String = p.build.receive(p, code)
-		if game.run_log: game.run_log.about("item",id,{"from":"squad reward","got":[p.build.ITEMS[code][0]]})
-		game._notify_peer(id, ("Rare Item: " if rare_only else "Prize Chest: ") + label)
-	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
 
 func finish_press(id:int,idx:int,target:int) -> int:
 	if not game.host or is_used(idx): return -1
@@ -502,6 +554,8 @@ func _station_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 			var label := "Charging Golden High-Striker..." if is_golden(sh) else "Charging High-Striker..."
 			return {"text": label, "ratio": shrine_progress, "color": GOLD if is_golden(sh) else TEAL}
 	var idx := _nearest_interactable(pos)
+	if not _drop_in_reach(pos, peer_id, idx).is_empty():
+		return {"text": "[E] Gold Chest  ·  Free rare item", "affordable": true, "color": GOLD}
 	if idx < 0:
 		# Check nearby uncharged shrine.
 		for i in st_list.size():
@@ -518,7 +572,7 @@ func _station_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 			var cost := chest_cost(peer_id)
 			return {"text": "[E] Prize Chest  ·  %d Tickets" % cost, "affordable": wallet >= cost, "color": GOLD}
 		Grounds.STATION_RUSH_BELL:
-			return {"text": "[E] Rush Bell  ·  Beat a horde for Rare Items", "affordable": true, "color": CRIMSON}
+			return {"text": "[E] Rush Bell  ·  Beat a horde for a free Gold Chest", "affordable": true, "color": CRIMSON}
 		Grounds.STATION_SIZZLE_PRESS:
 			if not game.players[peer_id].build.can_press():
 				return {"text":"Sizzle Press  ·  Need two different items", "affordable":false, "color":COPPER}
@@ -526,7 +580,7 @@ func _station_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 		Grounds.STATION_PEPPER:
 			return {"text": "[E] Ghost Pepper  ·  Tougher crowd, +10% Tickets", "affordable": true, "color": PEPPER}
 		Grounds.STATION_ORDER:
-			return {"text": "[E] Double Order  ·  +1 Cook, +1 Rare item each", "affordable": true, "color": GOLD}
+			return {"text": "[E] Double Order  ·  +1 Cook, +1 free Gold Chest", "affordable": true, "color": GOLD}
 		Grounds.STATION_BOSS_BELL:
 			if gate_countdown > 0.0:
 				return {"text": "Leaving in %d..." % ceili(gate_countdown), "affordable": true, "color": TEAL}
