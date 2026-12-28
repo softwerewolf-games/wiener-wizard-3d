@@ -14,8 +14,6 @@ const RELIC_INFO := [
 ]
 const CHEST_BASE := 12.0
 const CHEST_GROWTH := 1.5
-const PRESS_BASE := 18.0
-const PRESS_GROWTH := 1.35
 const GATE_TICKETS := 25
 const GOLD = Color("ffc243")
 const TEAL = Color("19c9bd")
@@ -122,7 +120,7 @@ func _reset_used(count:int):
 static func is_golden(st:Dictionary) -> bool:
 	return st.kind == Grounds.STATION_SHRINE and st.meta == 0
 
-# Powers, chest and press prices carry through the run. The rest starts over.
+# Powers and chest prices carry through the run. The rest starts over.
 func enter_stage():
 	_reset_used(game.park.grounds.stations.size())
 	active_shrine = -1
@@ -150,9 +148,6 @@ func chest_cost(peer_id:int = 1) -> int:
 	# Round the discounted price down so even the first rank saves a ticket.
 	var discount:int = p.ranks[Progress.COUPONS]*Progress.COUPON_DISCOUNT if p else 0
 	return maxi(1,price*(100-discount)/100)
-
-func press_cost() -> int:
-	return roundi(PRESS_BASE * pow(PRESS_GROWTH, presses_used))
 
 func is_used(index:int) -> bool:
 	var byte_idx := index >> 3
@@ -318,7 +313,8 @@ func step(dt:float = 1.0/60.0, inputs:Dictionary = {}):
 			_chest_hold.erase(id)
 		if pressed:
 			var wallet:int = game.tickets_of(id)
-			if interact_station(id, near_idx) and game.run_log: game.run_log.station(id,st.kind,wallet-game.tickets_of(id))
+			if interact_station(id, near_idx) and game.run_log and st.kind != Grounds.STATION_SIZZLE_PRESS:
+				game.run_log.station(id,st.kind,wallet-game.tickets_of(id))
 
 	_refresh_visibility()
 
@@ -366,15 +362,7 @@ func interact_station(peer_id:int, idx:int) -> bool:
 			return true
 		Grounds.STATION_SIZZLE_PRESS:
 			if is_used(idx): return false
-			var cost := press_cost()
-			if not game.spend_tickets(peer_id, cost):
-				game._notify_peer(peer_id, "Need %d Tickets for Sizzle Press" % cost)
-				return false
-			_mark_used(idx)
-			presses_used += 1
-			_apply_sizzle_press(st.pos)
-			_refresh_visibility()
-			return true
+			return game.offer_press(peer_id,idx)
 		Grounds.STATION_PEPPER:
 			if is_used(idx): return false
 			_mark_used(idx)
@@ -481,13 +469,21 @@ func _grant_shared_items(pos:Vector3, rare_only:bool):
 		game._notify_peer(id, ("Rare Item: " if rare_only else "Prize Chest: ") + label)
 	game.fx([["blast", pos + Vector3.UP, 2, 4.5]])
 
-func _apply_sizzle_press(pos:Vector3):
-	for id in game.order:
-		var p = game.players[id]
-		var msg:String = p.build.upgrade_best_spell(p)
-		if game.run_log: game.run_log.about("item",id,{"from":"sizzle_press","got":[msg]})
-		game._notify_peer(id, "Sizzle Press: " + msg)
+func finish_press(id:int,idx:int,target:int) -> int:
+	if not game.host or is_used(idx): return -1
+	var p = game.players[id]
+	var payment:int = p.build.roll_press_payment(target)
+	if payment<0 or not p.build.remove_item(p,payment): return -1
+	p.build.receive(p,target)
+	_mark_used(idx)
+	presses_used += 1
+	_refresh_visibility()
+	if game.run_log:
+		game.run_log.station(id,Grounds.STATION_SIZZLE_PRESS,0)
+		game.run_log.about("item",id,{"from":"sizzle_press","got":[Build.ITEMS[target][0]],"spent":Build.ITEMS[payment][0]})
+	var pos:Vector3 = game.park.grounds.stations[idx].pos
 	game.fx([["blast", pos + Vector3.UP * 1.2, 0, 5.0]])
+	return payment
 
 func nearby_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 	var prompt := _station_prompt(pos, peer_id)
@@ -524,8 +520,9 @@ func _station_prompt(pos:Vector3, peer_id:int = 1) -> Dictionary:
 		Grounds.STATION_RUSH_BELL:
 			return {"text": "[E] Rush Bell  ·  Beat a horde for Rare Items", "affordable": true, "color": CRIMSON}
 		Grounds.STATION_SIZZLE_PRESS:
-			var cost := press_cost()
-			return {"text": "[E] Sizzle Press  ·  %d Tickets (+1 Spell Tier)" % cost, "affordable": wallet >= cost, "color": COPPER}
+			if not game.players[peer_id].build.can_press():
+				return {"text":"Sizzle Press  ·  Need two different items", "affordable":false, "color":COPPER}
+			return {"text":"[E] Sizzle Press  ·  Duplicate one, lose another at random", "affordable":true, "color":COPPER}
 		Grounds.STATION_PEPPER:
 			return {"text": "[E] Ghost Pepper  ·  Tougher crowd, +10% Tickets", "affordable": true, "color": PEPPER}
 		Grounds.STATION_ORDER:

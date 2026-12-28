@@ -53,6 +53,16 @@ func spell(id:int) -> Texture2D:
 const PAUSE_LOADOUT := Vector2(-184,-245)
 const PAUSE_HERO := Vector2(-556,-275)
 
+const PRESS_COLUMNS := 7
+
+func _press_slot(i:int,count:int) -> Rect2:
+	var cols := mini(count,PRESS_COLUMNS)
+	var rows := ceili(float(count)/cols)
+	var pitch := minf(112,384.0/rows)
+	var grid := Vector2(cols,rows)*pitch
+	var cell := Vector2(i%cols,floorf(float(i)/cols))*pitch
+	return Rect2(c-grid/2+cell-Vector2(0,24),Vector2.ONE*pitch).grow(-5)
+
 func layout_overlay():
 	actions.clear()
 	c = size/2
@@ -60,6 +70,12 @@ func layout_overlay():
 		actions.append({"rect":Rect2(c.x-150,c.y+210,300,58),"action":"take_chest"})
 	elif ui.page=="upgrade" and game.choices and game.get("waiting_level") != true:
 		var count:int = game.choices.size()
+		if game.get("offer_kind")=="press":
+			for i in count:
+				actions.append({"rect":_press_slot(i,count),"action":"pick"+str(i)})
+			var bottom:float = actions.back().rect.end.y
+			actions.append({"rect":Rect2(c.x-120,bottom+96,240,54),"action":"cancel_press"})
+			return
 		var width:float = minf(300.0, 920.0 / maxi(1, count))
 		var total_w:float = count * width
 		var start_x:float = c.x - 138.0 - total_w * 0.5
@@ -638,7 +654,6 @@ func _world_prices(cam:Camera3D, p):
 	var st_list:Array = game.park.grounds.stations
 	var wallet:int = p.build.tickets
 	var chest_price:int = game.prizes.chest_cost(game.me)
-	var press_price:int = game.prizes.press_cost()
 	for i in mini(game.prizes.nodes.size(), st_list.size()):
 		if not game.prizes.nodes[i].visible: continue
 		var st:Dictionary = st_list[i]
@@ -651,13 +666,16 @@ func _world_prices(cam:Camera3D, p):
 		var at := cam.unproject_position(world_pt) / scale
 		if not Rect2(Vector2(28, 76), size - Vector2(56, 152)).has_point(at): continue
 		if at.x > size.x - 252 and at.y < 340: continue
-		var cost := chest_price if is_chest else press_price
-		var afford := wallet >= cost
+		if not is_chest:
+			plate(Rect2(at-Vector2(78,14),Vector2(156,28)),MUSTARD,PLUM,2)
+			centered("Duplicate item",at.x,at.y,17,CREAM,144)
+			continue
+		var afford := wallet >= chest_price
 		var trim := (MUSTARD if st.kind == Grounds.STATION_RELIC else MINT) if afford else Color("9e7888")
 		var r := Rect2(at - Vector2(36, 14), Vector2(72, 28))
 		plate(r, trim, PLUM, 2)
 		picture(TICKET, r.position.x + 15, at.y, 18)
-		centered(str(cost), r.end.x - 22, at.y, 17, CREAM if afford else HEALTH, 40)
+		centered(str(chest_price), r.end.x - 22, at.y, 17, CREAM if afford else HEALTH, 40)
 
 func _station_hud(p):
 	var prompt:Dictionary = game.prizes.nearby_prompt(p.position, game.me)
@@ -966,7 +984,31 @@ func _panel_header(at:Vector2,width:float,height:float):
 	plate(Rect2(at,Vector2(width,height)),ink,paper)
 	plate(Rect2(at,Vector2(width,60)),MUSTARD)
 
+func _press_menu():
+	var count:int = game.choices.size()
+	var cancel:Rect2 = actions[count].rect
+	var width := 860.0
+	var top := _panel(width,2*(cancel.end.y+22-c.y),"Sizzle Press")
+	_note("Pick an item to duplicate. You’ll lose one different item at random.",top.y+93,width-60)
+	for i in count:
+		var r:Rect2 = actions[i].rect
+		var card:Dictionary = game.choices[i]
+		var at := r.get_center()
+		action_button(r,"",ui.focus==i,ui.pressed==i)
+		picture(art("items/"+ITEM_ART[card.code]),at.x,at.y-2,r.size.x-18)
+	if ui.focus>=0 and ui.focus<count:
+		var item:Dictionary = game.choices[ui.focus]
+		var title:String = item.title
+		if item.count>1: title += "  ×%d"%item.count
+		centered(title,c.x,cancel.position.y-65,25,ink,width-60)
+		_note(item.description,cancel.position.y-34,width-60,muted)
+	action_button(cancel,"Cancel",ui.focus==count,ui.pressed==count)
+	centered("%ds"%ceili(game.level_timer),top.x+width-78,top.y+62,22,ink)
+
 func _counter():
+	if game.get("offer_kind")=="press" and game.choices:
+		_press_menu()
+		return
 	if game.get("waiting_level") == true:
 		var rows:int = game.order.size()
 		var top:float = _panel(640,190+rows*46,"Ready!").y+140

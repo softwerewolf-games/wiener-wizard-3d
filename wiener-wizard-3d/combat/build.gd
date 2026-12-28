@@ -133,13 +133,39 @@ func debug_item(p,code:int,delta:int) -> bool:
 		if loot.count(code)>=9: return false
 		receive(p,code)
 	else:
-		if code not in loot: return false
-		loot.erase(code)
-		# Undo only this copy, leaving level rewards intact.
-		for key in ITEMS[code][3]:
-			add(p,key,-ITEMS[code][3][key])
-			if stats[key]==0: stats.erase(key)
+		return remove_item(p,code)
 	return true
+
+func remove_item(p,code:int) -> bool:
+	if code not in loot: return false
+	loot.erase(code)
+	# Undo only this copy, leaving level rewards intact.
+	for key in ITEMS[code][3]:
+		add(p,key,-ITEMS[code][3][key])
+		if stats[key]==0: stats.erase(key)
+	return true
+
+func can_press() -> bool:
+	return loot.size()>=2 and loot.count(loot[0])<loot.size()
+
+func press_choices() -> Array:
+	if not can_press(): return []
+	var counts := {}
+	for code in loot:
+		counts[code] = counts.get(code,0)+1
+	var cards := []
+	for code in counts:
+		var card := item_info(code)
+		card.count = counts[code]
+		cards.append(card)
+	return cards
+
+func roll_press_payment(target:int) -> int:
+	if target not in loot: return -1
+	# Each eligible copy has equal odds. Protect the entire chosen stack.
+	var pool := loot.filter(func(code): return code != target)
+	if pool.is_empty(): return -1
+	return pool[rng.randi_range(0,pool.size()-1)]
 
 func add(p,key:String,amount):
 	stats[key] = stats.get(key,0)+amount
@@ -404,26 +430,3 @@ func roll_item(p, rare_only:bool = false, exclude:=-1) -> int:
 		var weight := 3.0 if code in [8,12,13] else (2.0 if code in SCHOOL or code in KEYED else 1.5)
 		weights.append(weight/(1+loot.count(code)))
 	return rng.rand_weighted(weights)
-
-func upgrade_best_spell(p) -> String:
-	var avail := recipes()
-	if not avail.is_empty():
-		return apply_choice(p, {"kind": "fusion", "recipe": avail[0]})
-	var recipe_spells := {}
-	for r in RECIPES:
-		recipe_spells[r[1]] = true
-		recipe_spells[r[2]] = true
-	var best_idx := -1
-	var best_score := -1
-	for i in held.size():
-		var s:Vector2i = held[i]
-		if s.x < 0 or s.y >= 5: continue
-		var score := s.y * 10 + (5 if recipe_spells.has(s.x) else 0)
-		if score > best_score:
-			best_score = score
-			best_idx = i
-	if best_idx >= 0:
-		var s:Vector2i = held[best_idx]
-		return apply_choice(p, {"kind": "spell", "code": s.x, "tier": s.y + 1, "upgrade": true})
-	add(p, "Damage", 15)
-	return "+15% Spell Damage"
