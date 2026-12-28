@@ -445,7 +445,7 @@ func _walls():
 # The same edge as ground.gdshader, without its wobble.
 func _on_track(p:Vector3, margin:float) -> bool:
 	var r := Vector2(p.x,p.z).length()
-	if r<Grounds.PLAZA+margin or absf(r-Grounds.RING)<Grounds.RING_HALF+margin: return true
+	if r<Grounds.PLAZA+margin or absf(r-park.grounds.ring)<Grounds.RING_HALF+margin: return true
 	for path in park.paths:
 		var a := Vector2(path.x,path.y)
 		var b := Vector2(path.z,path.w)
@@ -469,13 +469,14 @@ func _scatter(plots:Dictionary, model:String, at:Transform3D, tint:Color):
 func _plant():
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	var room:float = pow(park.grounds.radius/Grounds.CLASSIC,2)
 	var plots := {}
 	for kind in 3:
 		var made := 0
-		for _try in 900:
-			if made>=TREES: break
-			var p:Vector3 = park._rad(rng.randf()*TAU)*rng.randf_range(50,240)
-			if absf(p.length()-Grounds.RING)<Grounds.RING_HALF+4 or not _open(p,6): continue
+		for _try in roundi(900*room):
+			if made>=TREES*room: break
+			var p:Vector3 = park._rad(rng.randf()*TAU)*rng.randf_range(50,park.grounds.radius-10)
+			if absf(p.length()-park.grounds.ring)<Grounds.RING_HALF+4 or not _open(p,6): continue
 			made += 1
 			var size := rng.randf_range(0.8,1.55)
 			# Autumn: pull the leaves toward the nearest stand's grass.
@@ -509,8 +510,8 @@ func _plant():
 		shape.size = Vector3(3.8,2.4,1.9) if piles%4!=3 else Vector3(2.4,2.4,1.6)
 		park._collider(props,shape,p+U*1.2,yaw)
 		piles += 1
-	for i in TUFTS:
-		var p:Vector3 = park._rad(rng.randf()*TAU)*sqrt(rng.randf_range(34.0*34.0,247.0*247.0))
+	for i in roundi(TUFTS*room):
+		var p:Vector3 = park._rad(rng.randf()*TAU)*sqrt(rng.randf_range(34.0*34.0,(park.grounds.radius-3)*(park.grounds.radius-3)))
 		# Grass grows in drifts.
 		if sin(p.x*0.13+sin(p.z*0.09)*2)+sin(p.z*0.15)<-0.5: continue
 		for k in 2: _tuft(plots,rng,p+Vector3(rng.randf_range(-1.6,1.6),0,rng.randf_range(-1.6,1.6)))
@@ -536,7 +537,7 @@ func _plant():
 
 # Room against a wall for a pile, away from ramps, runs, rides and other piles.
 func _tucked(p:Vector3, wall) -> bool:
-	if p.length()>Grounds.RADIUS-12 or _on_track(p,3) or not _clear_of_interactables(p,2): return false
+	if p.length()>park.grounds.radius-12 or _on_track(p,3) or not _clear_of_interactables(p,2): return false
 	for spot in tucked:
 		if spot.distance_to(p)<12: return false
 	for piece in park.grounds.pieces:
@@ -547,7 +548,7 @@ func _tucked(p:Vector3, wall) -> bool:
 	return true
 
 func _tuft(plots:Dictionary, rng:RandomNumberGenerator, p:Vector3, size := 1.0) -> bool:
-	if _on_track(p,0.8) or p.length()>Grounds.RADIUS-0.6 or park.ground_height(p)>0.01: return false
+	if _on_track(p,0.8) or p.length()>park.grounds.radius-0.6 or park.ground_height(p)>0.01: return false
 	# Mostly turf, with flowers in patches and the odd stand of tall grass.
 	var row := 0 if rng.randf()<0.62 else 3
 	var bed := sin(p.x*0.11+1.7)*sin(p.z*0.12)
@@ -595,9 +596,10 @@ func _blades() -> ArrayMesh:
 
 # Unreachable tents and towers beyond the fence, softened by the haze.
 func _skyline():
-	for i in 36:
-		var yaw := TAU*i/36
-		art.place(park._rad(yaw)*(272+(i*7)%5*4)+U*6,yaw+PI)
+	var count := roundi(4*park.grounds.radius/Grounds.CLASSIC)*9
+	for i in count:
+		var yaw := TAU*i/count
+		art.place(park._rad(yaw)*(park.grounds.radius+22+(i*7)%5*4)+U*6,yaw+PI)
 		var hue:Color = [BRICK,TEAL,MUSTARD,PLUM][(i*5)%4]
 		if i%6==3:
 			_far_ride(i/6,hue)

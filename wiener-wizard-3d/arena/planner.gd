@@ -17,11 +17,16 @@ const TRIES := 60 # stand arrangements drawn before giving up on a seed
 const TURN := 2.7 # radians, summed over a run
 const LINK_PITCH := 0.42
 const SPOKE_PITCH := 0.25
-const SPOKE_SPAN := Vector2(92,185)
+const SPOKE_SPAN := Vector2(92,185) # the far end stretches with the park
 const RIDGE_SPAN := 7.0 # metres along for each metre down, or a surfer runs out of speed
-const SPOKES := Vector2i(7,9)
+const SPOKES := Vector2i(7,9) # in a classic-sized park, more in a wider one
 const RUNOUT := 27.0
 const APART := 128.0 # between the middles of neighbouring stands
+const OUTWARD := 0.5 # how far stands follow the fence out. All the way leaves the middle bare.
+const LINK_SPAN := 230.0
+const LONELY := 70.0 # metres from the nearest run that count as empty ground
+const HILLS := 2.5 # for the ground of a classic park, like the jumps
+const JUMPS := 2.5
 # Per stand: nearest and farthest from the plaza, half the width and depth, how
 # far the links may sit from the middle of each side, and room for the back runs.
 const REACH := [Vector2(130,142),Vector2(110,146),Vector2(100,132),Vector2(108,146)]
@@ -30,7 +35,8 @@ const HALF := [Vector2(30,30),Vector2(30,26),Vector2(62,20),Vector2(30,30)]
 const SIDES := [[-18.0,-10.0,0.0,10.0,16.0],[-14.0,-12.0,12.0,14.0],[-9.0,0.0,8.0],[-18.0,-10.0,0.0,10.0,16.0]]
 const WELCOME := 2 # ways in and ways on that a loose hill or jump must have
 const BUSY := 3.0
-const CHOICES := 14
+const CHOICES := 8 # good places compared for each hill or jump
+const LOOK := 80 # open places tried in search of them
 # Speeds a sliding wizard was measured to leave runs with, in m/s, and what a
 # climb takes off the square of its speed for each metre.
 const QUICK := 40.0
@@ -47,10 +53,14 @@ var kept := [] # ground to leave open: [from:Vector2, to:Vector2, half width]
 var feet:Array[float] = [] # bearings where runs join the ring road
 var ways := {} # 1 or -1 -> runs joining the ring road that way round
 var busy := {} # cell -> planned turns through it
+var wide := 1.0 # this park across, against the classic one
+var reach := 1.0 # the same for how far out the stands are
 var ring := [] # the lines round the ring road
 
 func _init(grounds, random:RandomNumberGenerator):
 	g = grounds
+	wide = g.radius/g.CLASSIC
+	reach = 1+(wide-1)*OUTWARD
 	rng = random
 
 func draw() -> bool:
@@ -60,7 +70,7 @@ func draw() -> bool:
 		ways = {1:0,-1:0}
 		g.reset()
 		if not _stands(): continue
-		g.kicker_start = rng.randf()*TAU/g.KICKERS
+		g.kicker_start = rng.randf()*TAU/g.kickers
 		g.lay_stands()
 		g.lay_ring()
 		_keep_stands()
@@ -95,7 +105,7 @@ func _stands() -> bool:
 	g.circuit.clear()
 	for i in 4:
 		var stand:int = order[i]
-		var away := rng.randf_range(REACH[stand].x,REACH[stand].y)
+		var away := rng.randf_range(REACH[stand].x,REACH[stand].y)*reach
 		g.stand_frames[stand] = _facing(bearing,away)
 		g.circuit.append(stand)
 		# Local +x points this way round, so links always leave from that side.
@@ -103,7 +113,7 @@ func _stands() -> bool:
 	for i in 4:
 		var a:Transform3D = g.stand_frames[order[i]]
 		var b:Transform3D = g.stand_frames[order[(i+1)%4]]
-		if a.origin.distance_to(b.origin)<APART: return false
+		if a.origin.distance_to(b.origin)<APART*reach: return false
 		# Corners keep well apart, or no run fits between.
 		var ha:Vector2 = HALF[order[i]]
 		var hb:Vector2 = HALF[order[(i+1)%4]]
@@ -119,7 +129,7 @@ func _stands() -> bool:
 
 func _track_clear() -> bool:
 	for at in g.track_points():
-		if _flat(at).length()>236: return false
+		if _flat(at).length()>g.radius-14: return false
 		for near in [[g.BIG_TOP,38.0],[g.BIG_WHEEL,40.0],[g.HELTER,16.0]]:
 			if _flat(at).distance_to(_flat(g.stand_frames[near[0]].origin))<near[1]: return false
 	return true
@@ -141,7 +151,7 @@ func _keep_jumps(first:int):
 
 # Open ground under a strip of this half width?
 func _open(at:Vector2, across:Vector2, half:float) -> bool:
-	if at.length()>g.RADIUS-8: return false
+	if at.length()>g.radius-8: return false
 	for zone in kept:
 		if Geometry2D.get_closest_point_to_segment(at,zone[0],zone[1]).distance_to(at)<zone[2]+half: return false
 	for side in [0.0,-half,half,-half*0.5,half*0.5]:
@@ -158,7 +168,7 @@ func _route_clear(from:Vector3, legs:Array, half:float, lands:bool) -> bool:
 		for k in range(1+phase,last+1,3):
 			var q:Vector3 = path[k]
 			if not _open(Vector2(q.x,q.y),Route.across(q.z),half): return false
-			if lands and Vector2(q.x,q.y).length()+half*0.4>g.RING-g.KICK_HALF-5: return false
+			if lands and Vector2(q.x,q.y).length()+half*0.4>g.ring-g.KICK_HALF-5: return false
 	if not lands: return true
 	var foot:Vector3 = path[-1]
 	for along in range(3,int(RUNOUT),4):
@@ -202,7 +212,7 @@ func _links() -> bool:
 			to.z += PI
 			for way in _ways(from,to,rng.randf_range(30,50),rng.randf_range(30,50),2.3):
 				var steep := _steepness(g.TOPS[a],g.TOPS[b],way.length)
-				if steep>LINK_PITCH or way.length>230: continue
+				if steep>LINK_PITCH or way.length>LINK_SPAN*wide: continue
 				var score:float = way.turn+steep*2+rng.randf()*0.8
 				if best and score>=best.score: continue
 				if not _route_clear(from,way.legs,10.5,false): continue
@@ -222,10 +232,12 @@ func _spokes() -> bool:
 	if ridged==0: return false
 	for stand in _shuffled([0,1,2,3]):
 		if not _spoke(stand,g.CHUTE): return false
-	for stand in _shuffled([0,1,2,3]):
-		if feet.size()<SPOKES.y: _spoke(stand,g.CHUTE)
+	var most := roundi(SPOKES.y*wide)
+	for round in ceili(wide):
+		for stand in _shuffled([0,1,2,3]):
+			if feet.size()<most: _spoke(stand,g.CHUTE)
 	# Both ways round the ring road need feeding.
-	return feet.size()>=SPOKES.x and mini(ways[1],ways[-1])>=3
+	return feet.size()>=roundi(SPOKES.x*wide) and mini(ways[1],ways[-1])>=3
 
 func _spoke(stand:int, kind:int) -> bool:
 	var half:Vector2 = HALF[stand]
@@ -242,11 +254,11 @@ func _spoke(stand:int, kind:int) -> bool:
 			from = g.edge(stand,Vector2(half.x if turn==1 else -half.x,_pick(SIDES[stand])),turn)
 		var join := home+rng.randf_range(-1.25,1.25)
 		var way := 1 if rng.randf()<0.5 else -1
-		var foot:Vector3 = Vector3(sin(join),cos(join),0)*(g.RING-g.RING_HALF-10)
+		var foot:Vector3 = Vector3(sin(join),cos(join),0)*(g.ring-g.RING_HALF-10)
 		foot.z = join+way*(PI/2-0.3)
 		var wide := rng.randf_range(40,62) if ridge else rng.randf_range(27,42)
 		for option in _ways(from,foot,wide,wide,TURN):
-			if option.length<SPOKE_SPAN.x or option.length>SPOKE_SPAN.y or _steepness(g.TOPS[stand],0,option.length)>SPOKE_PITCH: continue
+			if option.length<SPOKE_SPAN.x or option.length>SPOKE_SPAN.y*wide or _steepness(g.TOPS[stand],0,option.length)>SPOKE_PITCH: continue
 			if ridge and option.length>g.TOPS[stand]*RIDGE_SPAN: continue
 			var gap := 1.0
 			for other in feet: gap = minf(gap,absf(angle_difference(join,other)))
@@ -283,14 +295,17 @@ func _extras() -> bool:
 	return _hills()+_jumps()>0
 
 func _hills() -> int:
-	for i in 2:
+	var count := roundi(HILLS*wide*wide)
+	for i in count:
 		var traffic := _lines()
+		var taken := _taken()
 		var best := {}
 		var found := 0
-		for attempt in 900:
+		var looked := 0
+		for attempt in 1200:
 			var pose := _onward(traffic,58)
 			var frame := Transform3D(Basis(Vector3.UP,pose.z-PI/2),Vector3(pose.x,0,pose.y))
-			if _flat(frame.origin).length()+13>g.RING-g.RING_HALF: continue
+			if _flat(frame.origin).length()+13>g.ring-g.RING_HALF: continue
 			var clear := true
 			for along in range(-60,61,6):
 				var at:Vector3 = frame*Vector3(along,0,0)
@@ -301,39 +316,60 @@ func _hills() -> int:
 			var over := PackedVector3Array([frame*Vector3(-31,0,0),frame*Vector3(-9,0,0),frame*Vector3(9,0,0),frame*Vector3(31,0,0)])
 			var there := _line(over,false)
 			over.reverse()
-			var score := mini(_welcome(there,traffic),_welcome(_line(over,false),traffic))
-			found += 1
-			if score>best.get("score",WELCOME-1): best = {"score":score,"frame":frame}
-			if score>=WELCOME*2 or found>=CHOICES: break
+			var ways := mini(_welcome(there,traffic),_welcome(_line(over,false),traffic))
+			looked += 1
+			found += int(ways>=WELCOME)
+			var score := ways+_room(frame.origin,taken)
+			if ways>=WELCOME and score>best.get("score",0): best = {"score":score,"frame":frame}
+			if found>=CHOICES or looked>=LOOK: break
 		if best.is_empty(): return i
 		g.lay_block(g.BLOCK_EAST+i,best.frame)
 		for side in [-1,1]: _keep(best.frame*Vector3(side*31,0,0),best.frame.basis.x*side,RUNOUT,6.0)
-	return 2
+	return count
 
 func _jumps() -> int:
-	for n in 3:
+	var count := roundi(JUMPS*wide*wide)
+	for n in count:
 		var traffic := _lines()
+		var taken := _taken()
 		var best := {}
 		var found := 0
-		for attempt in 900:
+		var looked := 0
+		for attempt in 1200:
 			var pose := _onward(traffic,16)
 			var frame := Transform3D(Basis(Vector3.UP,pose.z+PI),Vector3(pose.x,0,pose.y))
 			var clear := true
 			for along in range(-16,65,5):
 				var at := _flat(frame*Vector3(0,0,-along))
-				clear = at.length()<g.RING-g.RING_HALF-6 and _open(at,_flat(frame.basis.x),g.KICK_HALF+3.0)
+				clear = at.length()<g.ring-g.RING_HALF-6 and _open(at,_flat(frame.basis.x),g.KICK_HALF+3.0)
 				# Players start on the plaza facing away from any ramp.
 				clear = clear and (at.length()>20 or along>g.KICK_LENGTH)
 				if not clear: break
 			if not clear: continue
 			var score := _welcome(_line(PackedVector3Array([frame*Vector3(0,0,8),frame.origin,frame*Vector3(0,g.KICK_HEIGHT,-g.KICK_LENGTH-1)]),true),traffic)
-			found += 1
-			if score>best.get("score",WELCOME-1): best = {"score":score,"frame":frame}
-			if score>=WELCOME*2 or found>=CHOICES: break
+			looked += 1
+			found += int(score>=WELCOME)
+			var worth := score+_room(frame*Vector3(0,0,-30),taken)
+			if score>=WELCOME and worth>best.get("score",0): best = {"score":worth,"frame":frame}
+			if found>=CHOICES or looked>=LOOK: break
 		if best.is_empty(): return n
 		g.lay_jump(best.frame)
 		_keep_jumps(g.jump_frames.size()-1)
-	return 3
+	return count
+
+# Points along everything that is there to ride.
+func _taken() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for ride in g.rides+g.crests:
+		for i in range(0,ride.size(),2): out.append(_flat(ride[i]))
+	for frame in g.jump_frames: out.append(_flat(frame*Vector3(0,0,-30)))
+	return out
+
+# Empty ground wants filling most: worth up to four more ways in and on.
+func _room(at:Vector3, taken:PackedVector2Array) -> float:
+	var gap:float = g.ring-_flat(at).length()
+	for p in taken: gap = minf(gap,p.distance_to(_flat(at)))
+	return 4*minf(gap/LONELY,1)
 
 # Somewhere a rider leaving one of these runs could reach with a gentle turn.
 func _onward(traffic:Array, near:float) -> Vector3:
@@ -428,7 +464,7 @@ func _joins(a:Dictionary, b:Dictionary, note:=false) -> bool:
 			var path := Route.trace(from,option.legs,3.0)
 			for q in path:
 				var y:float = g.height(Vector3(q.x,0,q.y))
-				if absf(y-before)>2.4 or Vector2(q.x,q.y).length()>244:
+				if absf(y-before)>2.4 or Vector2(q.x,q.y).length()>g.radius-6:
 					clear = false
 					break
 				before = y

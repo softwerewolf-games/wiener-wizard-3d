@@ -219,7 +219,7 @@ func _exercise():
 	assert(UI.Board.bell_offset(Vector2(3,4))==Vector2(3,4))
 	# The rotated map samples the same world coordinates as the station icons.
 	var uv := UI.Board.map_uv(frame,PackedVector2Array([frame*here,frame*Vector2.ZERO]))
-	assert(uv[0].is_equal_approx(Vector2(0.5,0.5)+here/UI.Board.Park.MAP_WIDTH))
+	assert(uv[0].is_equal_approx(Vector2(0.5,0.5)+here/UI.Board.Park.map_width()))
 	assert(uv[1].is_equal_approx(Vector2(0.5,0.5)))
 	var rim := UI.Board.map_frame(Vector3.RIGHT,Vector2.ZERO,Vector3(240,0,0))
 	var lens := UI.Board.map_lens(rim,Vector2.ZERO)

@@ -197,7 +197,7 @@ func pour(type:int,pos:Vector3,radius:float,power:float,life:float):
 # Only the host needs to distinguish enemy hazards from squad spells.
 func _drop(type:int,pos:Vector3,radius:float,power:float,life:float,hostile:=false):
 	# Coarse coordinates cost the eye nothing and pack smaller.
-	pos = d._flat(pos).limit_length(Grounds.RIM).snapped(Vector3.ONE*0.25)
+	pos = d._flat(pos).limit_length(Grounds.rim).snapped(Vector3.ONE*0.25)
 	for f in around(pos,0):
 		if d._flat(f.pos-pos).length()>0.62*maxf(radius,f.full): continue
 		if f.type==type:

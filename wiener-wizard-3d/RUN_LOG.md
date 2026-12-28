@@ -24,7 +24,7 @@ Every line has `e` (what it is), `t` (run clock in seconds, which stops in menus
 
 | `e` | What it holds |
 |---|---|
-| `start` | `version` of this format, `revision` of the build, date, solo or host, heat, park seed, system, and each wizard with their permanent prizes |
+| `start` | `version` of this format, `revision` of the build, date, solo or host, heat, park seed and `radius` in metres, system, and each wizard with their permanent prizes |
 | `sample` | Five seconds of play. See below |
 | `hit` | One hit on a wizard: `by`, health `lost`, `hp` left |
 | `down`, `revived` | A wizard fell, and to what, or got up |

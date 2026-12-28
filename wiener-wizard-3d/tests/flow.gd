@@ -1,6 +1,6 @@
 extends SceneTree
 # Finds the routes a sliding wizard can string together, and rides one.
-# Run with --script res://tests/flow.gd, optionally -- --out=<folder> --seed=<n> --quick.
+# Run with --script res://tests/flow.gd, optionally -- --out=<folder> --seed=<n> --area=<n> --quick.
 # --quick skips the search for one long ride.
 #
 # Riders use the production controller with slide held. They never jump or
@@ -45,6 +45,8 @@ func _initialize(): _run.call_deferred()
 func _run():
 	var began := Time.get_ticks_msec()
 	root.add_child(scene)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--area="): Park.Grounds.area = float(arg.trim_prefix("--area="))
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): scene.rebuild(int(arg.trim_prefix("--seed=")))
 	for i in 3: await physics_frame
@@ -204,7 +206,7 @@ func _bend(at:Vector3, from:Vector3, to:Vector3, radius:float, limit:float) -> A
 		for q in Route.trace(from,option.legs,2.0):
 			var here := Vector3(q.x,0,q.y)
 			here.y = scene.ground_height(here)
-			if here.y-before>1.4 or before-here.y>2.4 or Vector2(q.x,q.y).length()>244:
+			if here.y-before>1.4 or before-here.y>2.4 or Vector2(q.x,q.y).length()>scene.grounds.radius-6:
 				link = []
 				break
 			before = here.y
@@ -301,9 +303,10 @@ func _cover(loop:Dictionary) -> float:
 					if (Vector2(cell)*CELL+Vector2.ONE*CELL/2).distance_to(_flat(step[0]))<=NEAR: hit[cell] = true
 	var all := 0
 	var got := 0
-	for x in range(-24,24):
-		for z in range(-24,24):
-			if (Vector2(x,z)*CELL+Vector2.ONE*CELL/2).length()>238: continue
+	var wide := ceili(scene.grounds.radius/CELL)
+	for x in range(-wide,wide):
+		for z in range(-wide,wide):
+			if (Vector2(x,z)*CELL+Vector2.ONE*CELL/2).length()>scene.grounds.radius-12: continue
 			all += 1
 			got += int(hit.has(Vector2i(x,z)))
 	return float(got)/all
@@ -450,11 +453,12 @@ func _draw(loop:Dictionary, tour:Dictionary):
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="): folder = arg.trim_prefix("--out=")
 	if folder=="": return
-	var image := Image.create(1000,1000,false,Image.FORMAT_RGB8)
-	for y in 500:
-		for x in 500:
-			var p := Vector3(x-249.5,0,y-249.5)
-			if p.length()>250: continue
+	var wide := ceili(scene.grounds.radius)
+	var image := Image.create(wide*4,wide*4,false,Image.FORMAT_RGB8)
+	for y in wide*2:
+		for x in wide*2:
+			var p := Vector3(x-wide+0.5,0,y-wide+0.5)
+			if p.length()>wide: continue
 			var h := scene.ground_height(p)
 			image.fill_rect(Rect2i(x*2,y*2,2,2),Color(0.13,0.15,0.2).lerp(Color(0.62,0.62,0.68),h/40.0) if h>0.02 else Color(0.09,0.1,0.14))
 	for trail in trails.values(): _plot(image,trail,1,Color(0.4,0.4,0.45))
@@ -474,4 +478,4 @@ func _plot(image:Image, trail:Array, size:int, flat:=Color.TRANSPARENT):
 		for j in cuts:
 			var p:Vector3 = trail[i][0].lerp(trail[i+1][0],float(j)/cuts)
 			var hue := clampf((trail[i][1]-FLOW)/32.0,0,1)*0.36
-			image.fill_rect(Rect2i(int(p.x*2)+500-size/2,int(p.z*2)+500-size/2,size,size),flat if flat.a>0 else Color.from_hsv(hue,0.85,1))
+			image.fill_rect(Rect2i(int(p.x*2)+image.get_width()/2-size/2,int(p.z*2)+image.get_height()/2-size/2,size,size),flat if flat.a>0 else Color.from_hsv(hue,0.85,1))

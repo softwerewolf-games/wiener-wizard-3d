@@ -65,10 +65,11 @@ func _surface():
 	var error := 0.0
 	var hits := 0
 	var raised := 0
-	for z in range(-248,249,3):
-		for x in range(-248,249,3):
+	var wide := int(scene.grounds.radius)-2
+	for z in range(-wide,wide+1,3):
+		for x in range(-wide,wide+1,3):
 			var p := Vector3(x+0.3,0,z+0.7)
-			if p.length()>249: continue
+			if p.length()>wide+1: continue
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*70,p-Vector3.UP*4,1))
 			if hit.is_empty():
 				error = INF
@@ -92,7 +93,7 @@ func _surface():
 	# the ring road stand back to back.
 	for i in scene.jump_frames.size():
 		var frame:Transform3D = scene.jump_frames[i]
-		var ends := Grounds.KICK_LENGTH*(2 if i<Grounds.KICKERS*2 else 1)
+		var ends := Grounds.KICK_LENGTH*(2 if i<scene.grounds.kickers*2 else 1)
 		var clear := true
 		for side in [-5,0,5]:
 			for along in range(-14,60,4):
@@ -105,7 +106,7 @@ func _surface():
 		for z in piece.stations():
 			for x in [-piece.half.x,piece.half.x]:
 				var p:Vector3 = piece.surface(x,z)
-				if Vector2(p.x,p.z).length()<=Grounds.RING-Grounds.KICK_HALF: continue
+				if Vector2(p.x,p.z).length()<=scene.grounds.ring-Grounds.KICK_HALF: continue
 				if crowded==0: print("Run on the ring road at ",p.round())
 				crowded += 1
 	_test(crowded==0,"long runs stay off the ring road")
@@ -210,11 +211,11 @@ func _drive():
 	for pad in scene.pads: bounced.append(_wizard(pad))
 	var spawn := _wizard(Vector3(0,0,6))
 	# Between two ring ramps, beyond the road, where no layout puts anything.
-	var outside := scene._rad(scene.grounds.kicker_start+TAU*2.35/Grounds.KICKERS)
-	var outward := _wizard(outside*234,outside*40)
+	var outside := scene._rad(scene.grounds.kicker_start+TAU*2.35/scene.grounds.kickers)
+	var outward := _wizard(outside*(scene.grounds.radius-16),outside*40)
 	var edge := 0.0
 	var began := Time.get_ticks_msec()
-	for tick in TICKS:
+	for tick in roundi(TICKS*scene.grounds.wide()):
 		for r in riders: _ride(r,tick)
 		for s in surfers: _surf(s,tick)
 		for j in jumpers:
@@ -249,7 +250,7 @@ func _drive():
 	var lowest := INF
 	for i in bounced.size(): lowest = minf(lowest,bounced[i].peak-scene.pads[i].y)
 	_test(lowest>9,"Pad peak at least %.1f m" % lowest)
-	_test(edge>246 and edge<=Grounds.RADIUS,"fence holds at %.1f m" % edge)
+	_test(edge>scene.grounds.radius-4 and edge<=scene.grounds.radius,"fence holds at %.1f m" % edge)
 	print("Drive time (ms) ",Time.get_ticks_msec()-began)
 	for entry in riders + surfers + jumpers + lobbed + bounced + [spawn, outward]:
 		entry.p.queue_free()
@@ -289,8 +290,9 @@ func _same_plan():
 	var plan:Dictionary = bytes_to_var(var_to_bytes(scene.grounds.plan()))
 	var copy = Grounds.new(scene.current_seed,plan)
 	var same:bool = copy.pieces.size()==scene.grounds.pieces.size() and copy.stations==scene.grounds.stations and copy.pads==scene.grounds.pads and copy.strikers==scene.grounds.strikers and copy.path_angles==scene.grounds.path_angles
-	for x in range(-240,241,7):
-		for z in range(-240,241,7):
+	var wide := int(scene.grounds.radius)-10
+	for x in range(-wide,wide+1,7):
+		for z in range(-wide,wide+1,7):
 			same = same and copy.height(Vector3(x,0,z))==scene.grounds.height(Vector3(x,0,z))
 	_test(same,"a joined player builds the same park from the plan (%d bytes)" % var_to_bytes(plan).size())
 

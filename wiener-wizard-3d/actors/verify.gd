@@ -235,13 +235,13 @@ func _physics_process(dt: float) -> bool:
 		player.velocity.y = 23
 	if tick == 213:
 		_test(player.velocity.y > 22,"launch impulse preserved")
-		player.position = Vector3(PLAYER.RIM+3,4,0)
+		player.position = Vector3(PLAYER.Grounds.rim+3,4,0)
 		player.velocity = Vector3(8,0,0)
 	if tick == 214:
-		_test(player.position.x <= PLAYER.RIM+0.01 and player.velocity.x < 0,"rim recovery")
+		_test(player.position.x <= PLAYER.Grounds.rim+0.01 and player.velocity.x < 0,"rim recovery")
 		player.position.y = -5
 	if tick == 215:
-		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.RADIUS-7)) < 0.1,"fall recovery")
+		_test(player.position.y > 1 and absf(player.position.x-(PLAYER.Grounds.fence-7)) < 0.1,"fall recovery")
 		player.position = Vector3(0,0.01,0)
 		player.velocity = Vector3.ZERO
 	if tick in range(216,250): cmd.move = Vector2.UP

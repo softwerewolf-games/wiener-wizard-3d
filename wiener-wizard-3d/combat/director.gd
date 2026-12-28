@@ -327,8 +327,8 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 	var center = _flat(game.players[roster[index%roster.size()]].position)
 	var angle = index*2.399963 + rng.randf_range(-0.2,0.2)
 	var pos = center + Vector3.FORWARD.rotated(Vector3.UP,angle)*distance
-	if pos.length()>Grounds.SPAWN_LIMIT: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
-	return pos.limit_length(Grounds.SPAWN_LIMIT)
+	if pos.length()>Grounds.spawn_limit: pos = center - center.normalized().rotated(Vector3.UP,rng.randf_range(-1,1))*distance
+	return pos.limit_length(Grounds.spawn_limit)
 
 # In front of a wizard on the move, and further out so the pack can be seen coming.
 func _ambush_point(index:int,distance:float) -> Vector3:
@@ -338,7 +338,7 @@ func _ambush_point(index:int,distance:float) -> Vector3:
 		var p = game.players[p_id]
 		var way:Vector3 = habits.get(p_id,Vector3.ZERO)
 		if way.length()>AHEAD_SPEED:
-			return (_flat(p.position)+way.normalized().rotated(Vector3.UP,rng.randf_range(-0.8,0.8))*(distance+way.length()*0.6)).limit_length(Grounds.SPAWN_LIMIT)
+			return (_flat(p.position)+way.normalized().rotated(Vector3.UP,rng.randf_range(-0.8,0.8))*(distance+way.length()*0.6)).limit_length(Grounds.spawn_limit)
 	return _spawn_point(index,distance)
 
 # Where an enemy expects a wizard to be once the wind-up ends and the attack
@@ -436,7 +436,7 @@ func summon_finals(near:Vector3,extra:=0):
 	var turn := rng.randf_range(0.0,TAU)
 	for i in types.size():
 		var offset := Vector3.FORWARD.rotated(Vector3.UP,turn+TAU*i/types.size())*12.0
-		_spawn_boss(types[i],_flat(near+offset).limit_length(Grounds.SPAWN_LIMIT),true)
+		_spawn_boss(types[i],_flat(near+offset).limit_length(Grounds.spawn_limit),true)
 	_lead_boss()
 
 func finals_alive() -> bool:
@@ -465,7 +465,7 @@ func trigger_rush_horde(pos:Vector3,trial:=-1):
 	for i in types.size():
 		if enemies.size() >= MAX_MOBS - 2: break
 		var angle := TAU * i / types.size() + rng.randf_range(-0.15, 0.15)
-		var at := _flat(pos + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(9.0, 15.0)).limit_length(Grounds.SPAWN_LIMIT)
+		var at := _flat(pos + Vector3(sin(angle), 0, cos(angle)) * rng.randf_range(9.0, 15.0)).limit_length(Grounds.spawn_limit)
 		var e := _spawn(types[i], at)
 		if trial<0: continue
 		e.trial = trial
@@ -715,7 +715,7 @@ func _steer(e,dt:float,targets=null):
 			var d := away.length()
 			if d < 5.0:
 				var dir := away / d if d > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, e.id * 1.618)
-				e.pos = (e.pos + dir * (6.5 * dt)).limit_length(Grounds.MOB_LIMIT)
+				e.pos = (e.pos + dir * (6.5 * dt)).limit_length(Grounds.mob_limit)
 				e.pos.y = _height(e.pos)
 	var id := _nearest(e.pos,targets)
 	if id<0: return
@@ -725,7 +725,7 @@ func _steer(e,dt:float,targets=null):
 	var boss = e.type>=Rules.BILL
 	if e.push!=Vector3.ZERO:
 		e.erase("ledge")
-		e.pos = (e.pos+e.push*dt).limit_length(Grounds.MOB_LIMIT)
+		e.pos = (e.pos+e.push*dt).limit_length(Grounds.mob_limit)
 		e.push = e.push.move_toward(Vector3.ZERO,dt*44)
 	e.goo = maxf(0,e.goo-dt)
 	e.slip = maxf(0,e.slip-dt)
@@ -757,7 +757,7 @@ func _steer(e,dt:float,targets=null):
 		return
 	if e.dash>0:
 		var dir = Vector3.FORWARD.rotated(Vector3.UP,e.face)
-		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(Grounds.MOB_LIMIT)
+		e.pos = (e.pos+dir*dt*(30 if boss else 23)).limit_length(Grounds.mob_limit)
 		for peer in game.players:
 			var diff = game.players[peer].position-e.pos
 			var reach := _flat(diff).length()
@@ -827,7 +827,7 @@ func _steer(e,dt:float,targets=null):
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
 	if e.blocked and not boss: speed = 0.0
-	e.pos = (e.pos+(forward*speed+_flat(e.avoid))*dt).limit_length(Grounds.MOB_LIMIT)
+	e.pos = (e.pos+(forward*speed+_flat(e.avoid))*dt).limit_length(Grounds.mob_limit)
 
 # The Cook drops onto wherever his target stood when he crouched.
 func _leap(e,dt:float):
@@ -839,7 +839,7 @@ func _leap(e,dt:float):
 			e.push = Vector3.ZERO
 			e.leap = _flat(e.target-e.pos)/Rules.LEAP_TIME
 	else:
-		e.pos = (e.pos+e.leap*minf(dt,e.air)).limit_length(Grounds.MOB_LIMIT)
+		e.pos = (e.pos+e.leap*minf(dt,e.air)).limit_length(Grounds.mob_limit)
 		e.air -= dt
 		e.hop = clampf(1-e.air/Rules.LEAP_TIME,0,1)
 		if e.air<=0:
@@ -1109,7 +1109,7 @@ func _fly(s,dt:float):
 	s.life -= dt
 	s.pos += s.vel*dt
 	var ground = _height(s.pos)
-	var impact = s.life<=0 or s.pos.y<ground+0.12 or s.pos.length()>Grounds.SHOT_LIMIT
+	var impact = s.life<=0 or s.pos.y<ground+0.12 or s.pos.length()>Grounds.shot_limit
 	if s.caster==-1:
 		for id in game.players:
 			var p = game.players[id]
@@ -1570,7 +1570,7 @@ func _collect(item,dt:float):
 
 # Store like bytes together for DEFLATE. IDs are deltas within this
 # snapshot only, so losing a packet never invalidates a later frame.
-# X/Z are signed 13-bit park coordinates at 1/16 m. Grounded enemies
+# X/Z are signed 14-bit park coordinates at 1/16 m, so 512 m each way. Grounded enemies
 # and fields sample the same terrain on both peers.
 # Separate the high bytes from each other and from the action tag. These
 # columns contain long runs of the same value in a dense crowd, so the
@@ -1594,8 +1594,8 @@ func snapshot() -> Array:
 			previous = obj.id
 			buf[i] = delta&255
 			buf[n+i] = delta>>8
-			var x = clampi(roundi(obj.pos.x*16)+4096,0,8191)
-			var z = clampi(roundi(obj.pos.z*16)+4096,0,8191)
+			var x = clampi(roundi(obj.pos.x*16)+8192,0,16383)
+			var z = clampi(roundi(obj.pos.z*16)+8192,0,16383)
 			buf[2*n+i] = x&255
 			buf[3*n+i] = z&255
 			buf[4*n+i] = x>>8
@@ -1684,8 +1684,8 @@ func apply_snapshot(data:Array):
 		for i in n:
 			id = (id+buf[i]+(buf[n+i]<<8))&65535
 			var tag = buf[6*n+i]
-			var x = buf[2*n+i]+(buf[4*n+i]<<8)-4096
-			var z = buf[3*n+i]+(buf[5*n+i]<<8)-4096
+			var x = buf[2*n+i]+(buf[4*n+i]<<8)-8192
+			var z = buf[3*n+i]+(buf[5*n+i]<<8)-8192
 			var pos = Vector3(x,0,z)/16.0
 			if k==0 and heights.has(id): pos.y = heights[id]
 			elif k==0 or k==2: pos.y = _height(pos)

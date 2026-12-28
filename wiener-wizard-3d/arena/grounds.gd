@@ -12,21 +12,27 @@ extends RefCounted
 const Route = preload("res://arena/route.gd")
 const Planner = preload("res://arena/planner.gd")
 # The fence's inner face is the reference for movement, combat and scenery.
-const RADIUS := 250.0
-const RIM := RADIUS-0.5
-const SPAWN_LIMIT := RADIUS-2.0
-const MOB_LIMIT := RADIUS-1.0
-const SHOT_LIMIT := RADIUS+4.0
+const CLASSIC := 250.0
+# Ground in a generated park, as a multiple of the classic one's.
+# Twice the ground is an experiment, played with -- --double-park. It still has
+# empty wedges between the long runs, so tests/flow.gd fails its coverage.
+static var area := 2.0 if "--double-park" in OS.get_cmdline_user_args() else 1.0
+# Limits of the park being played. Parks still being drawn keep to their own radius.
+static var fence := CLASSIC
+static var rim := CLASSIC-0.5
+static var spawn_limit := CLASSIC-2.0
+static var mob_limit := CLASSIC-1.0
+static var shot_limit := CLASSIC+4.0
 const PLAZA := 32.0
 const TRACK := [Vector3(-62,30,98),Vector3(-22,42,132),Vector3(36,33,140),Vector3(88,42,132),
 	Vector3(112,28,100),Vector3(82,34,82),Vector3(40,29,96),Vector3(0,37,84),Vector3(-36,28,78)]
-const RING := 224.0
+const VERGE := 26.0 # from the middle of the ring road to the fence
 const RING_HALF := 9.0
 const KICK_LENGTH := 18.0
 const KICK_HEIGHT := 4.0
 const KICK_HALF := 6.0
 # Jump ramps along the ring road, back to back so they chain either way.
-const KICKERS := 7
+const KICKERS := 7 # in the classic park, and spaced the same in others
 const KICKER_START := 0.55
 # Loose jump ramps, as position and heading.
 const MEADOW_KICKERS := [[Vector3(8,0,-44),2.77]]
@@ -53,9 +59,13 @@ const ROLLER_HEIGHT := 5.0
 const FADE := 18.0 # metres over which a run takes and loses its cross-section
 const TOPS := [24.0,20.0,15.0,15.0]
 const CELL := 5.0
-const SPAN := 104
 const LINKED := 0.93 # share of runs a new layout must join in one endless loop
 const RETURNS := 4 # climbs it must offer from the ring road back to the stands
+# Chests, gold ones too, and High-Strikers stay this far from one another, so a
+# prize is always a trip and never a cluster. In metres, before the park widens.
+const APART := 42.0
+const CLOSEST := 0.8 # share of that to settle for when a park has no better spot
+const TRIES := 400 # spots looked at for each of them
 const SEAM := 0.01 # closes hairline cracks where pieces meet
 
 enum {FLAT, RAMP, KICKER, CHUTE, RIDGE}
@@ -168,7 +178,12 @@ enum {
 	STATION_PEPPER,
 	STATION_ORDER,
 }
+const SPACED := [STATION_RELIC, STATION_CHEST, STATION_SHRINE]
 var map_seed := 0
+var radius := CLASSIC
+var ring := CLASSIC-VERGE # of the ring road
+var kickers := KICKERS
+var span := 104 # cells along each side
 var stands:Array[Dictionary] = []
 var stand_frames:Array[Transform3D] = []
 var jump_frames:Array[Transform3D] = []
@@ -191,11 +206,12 @@ func _init(seed_value:int = 0, plan := {}):
 # Seed 0 is the classic park, for bots and benchmarks. Any other draws a new one.
 func generate(seed_value:int = 0) -> Dictionary:
 	map_seed = seed_value
+	_resize(CLASSIC*sqrt(area) if seed_value else CLASSIC)
 	if seed_value==0:
 		_classic()
 		return validate()
 	var rng := RandomNumberGenerator.new()
-	for attempt in 12:
+	for attempt in 30:
 		rng.seed = int(seed_value)*2654435761+attempt*1013904223+17
 		var planner := Planner.new(self,rng)
 		if not planner.draw(): continue
@@ -205,6 +221,7 @@ func generate(seed_value:int = 0) -> Dictionary:
 		var report := validate()
 		if report.ok: return report
 	push_warning("Seed %d never made a park that flows. Using the classic one." % seed_value)
+	_resize(CLASSIC)
 	_classic()
 	return validate()
 
@@ -213,11 +230,12 @@ func generate(seed_value:int = 0) -> Dictionary:
 # judged the other way would leave them in a different park.
 func plan() -> Dictionary:
 	if map_seed==0: return {}
-	return {"stands":stand_frames,"circuit":circuit,"flipped":track_flipped,"kickers":kicker_start,"runs":runs,
-		"jumps":jump_frames.slice(KICKERS*2),"strikers":strikers,"pads":pads,"stations":stations}
+	return {"radius":radius,"stands":stand_frames,"circuit":circuit,"flipped":track_flipped,"kickers":kicker_start,"runs":runs,
+		"jumps":jump_frames.slice(kickers*2),"strikers":strikers,"pads":pads,"stations":stations}
 
 func _follow(seed_value:int, plan:Dictionary):
 	map_seed = seed_value
+	_resize(plan.radius)
 	reset()
 	stand_frames.assign(plan.stands.slice(0,4))
 	circuit = plan.circuit
@@ -233,6 +251,23 @@ func _follow(seed_value:int, plan:Dictionary):
 	pads.assign(plan.pads)
 	stations.assign(plan.stations)
 
+func _resize(to:float):
+	radius = to
+	ring = to-VERGE
+	kickers = roundi(KICKERS*to/CLASSIC)
+	span = ceili((to+10)*2/CELL)
+
+# Everything that must stay inside the fence keeps to this park from now on.
+func enclose():
+	fence = radius
+	rim = radius-0.5
+	spawn_limit = radius-2.0
+	mob_limit = radius-1.0
+	shot_limit = radius+4.0
+
+# This park across, against the classic one.
+func wide() -> float: return radius/CLASSIC
+
 func reset():
 	stands.clear()
 	stand_frames.clear()
@@ -247,7 +282,7 @@ func reset():
 	path_angles.clear()
 	runs.clear()
 	_cells.clear()
-	_cells.resize(SPAN*SPAN)
+	_cells.resize(span*span)
 
 func _classic():
 	reset()
@@ -324,10 +359,11 @@ func _place_strikers(procedural:bool):
 		var chosen := Vector3.ZERO
 		var found := false
 		# Offset angularly from the stand's front ramp so the striker never blocks ramp run-out.
+		var back:float = maxf(0,stands[idx].at.length()-Planner.REACH[idx].y)
 		for side in [-1.0, 1.0]:
 			for ang_deg in [24.0, 32.0, 40.0, 18.0, 48.0]:
 				for radius in [44.0, 48.0, 38.0, 54.0]:
-					var cand:Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(side * ang_deg)) * radius
+					var cand:Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(side * ang_deg)) * (radius + back)
 					if _striker_spot_clear(cand):
 						chosen = cand
 						found = true
@@ -335,7 +371,7 @@ func _place_strikers(procedural:bool):
 				if found: break
 			if found: break
 		if not found:
-			chosen = base_dir.rotated(Vector3.UP, 0.55) * 44.0
+			chosen = base_dir.rotated(Vector3.UP, 0.55) * (44.0 + back)
 		strikers.append([chosen, idx, target_local, target_world])
 
 func _striker_spot_clear(p:Vector3) -> bool:
@@ -355,9 +391,9 @@ func _place_pads(procedural:bool, rng:RandomNumberGenerator, planner=null):
 		for spot in [Vector3(10,0,-135),Vector3(38,0,-138),Vector3(64,0,-60),Vector3(74,0,18),Vector3(-90,0,-6),
 				Vector3(-62,0,84),Vector3(-34,0,150),Vector3(66,0,148),Vector3(104,0,24),Vector3(-190,0,22)]:
 			pads.append(spot)
-		for i in KICKERS:
-			var a := kicker_start + TAU*(i+0.55)/KICKERS
-			pads.append(Vector3(sin(a), 0, cos(a)) * (RING + 13))
+		for i in kickers:
+			var a := kicker_start + TAU*(i+0.55)/kickers
+			pads.append(Vector3(sin(a), 0, cos(a)) * (ring + 13))
 		for i in pads.size():
 			pads[i].y = height(pads[i])
 		return
@@ -375,23 +411,24 @@ func _place_pads(procedural:bool, rng:RandomNumberGenerator, planner=null):
 				least = passing
 		if best != Vector3.INF: pads.append(best)
 	# 7 outer ring pads between kickers.
-	for i in KICKERS:
-		var a := kicker_start + TAU*(i+0.55)/KICKERS
-		var p := Vector3(sin(a), 0, cos(a)) * (RING + 13)
+	for i in kickers:
+		var a := kicker_start + TAU*(i+0.55)/kickers
+		var p := Vector3(sin(a), 0, cos(a)) * (ring + 13)
 		if _pad_clear(p): pads.append(p)
 	# 10 meadow / stand-flank pads.
 	var added := 0
-	for _try in 400:
-		if added >= 10: break
+	var room := wide()*wide()
+	for _try in roundi(400*room):
+		if added >= roundi(10*room): break
 		var a := rng.randf_range(0.0, TAU)
-		var r := rng.randf_range(58.0, 205.0)
+		var r := rng.randf_range(58.0, 205.0*wide())
 		var p := Vector3(sin(a)*r, 0, cos(a)*r)
 		if planner.traffic(p)<=2 and _pad_clear(p):
 			pads.append(p)
 			added += 1
 
 func _pad_clear(p:Vector3) -> bool:
-	if p.length() > RADIUS - 6.0 or height(p) > 0.01 or clearance(p) <= 3.0:
+	if p.length() > radius - 6.0 or height(p) > 0.01 or clearance(p) <= 3.0:
 		return false
 	if _near_runout(p, 10.0) or _near_kicker(p, 8.0):
 		return false
@@ -422,6 +459,7 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	var boss_pos:Vector3 = stand_frames[boss_stand] * boss_local
 	_add_station(STATION_BOSS_BELL, boss_pos, stand_frames[boss_stand].basis.get_euler().y, 0)
 
+	var gap := APART*wide() if procedural else 0.0
 	# 3. Prize Chests (8, more below): elevated wing/terrace spots off the ride line + open midway/ring clearings.
 	var elevated_chests := [
 		[BIG_TOP, Vector3(-56, 0, -24)],
@@ -432,10 +470,10 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	var chest_count := 0
 	for entry in elevated_chests:
 		var pos:Vector3 = stand_frames[entry[0]] * entry[1]
-		if _station_spot_valid(pos, true):
+		if _lonely(pos, gap*CLOSEST) and _station_spot_valid(pos, true):
 			_add_station(STATION_CHEST, pos, stand_frames[entry[0]].basis.get_euler().y, chest_count)
 			chest_count += 1
-	_scatter_ground_stations(STATION_CHEST, maxi(4, 8 - chest_count), 50.0, 212.0, rng, chest_count)
+	_scatter_ground_stations(STATION_CHEST, maxi(4, 8 - chest_count), 50.0, 212.0, rng, chest_count, null, gap)
 
 	# 4. High-Striker Shrines (6, the first golden, more below): elevated terrace spots + open ground.
 	var elevated_shrines := [
@@ -445,10 +483,10 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	var shrine_count := 0
 	for entry in elevated_shrines:
 		var pos:Vector3 = stand_frames[entry[0]] * entry[1]
-		if _station_spot_valid(pos, true):
+		if _lonely(pos, gap*CLOSEST) and _station_spot_valid(pos, true):
 			_add_station(STATION_SHRINE, pos, stand_frames[entry[0]].basis.get_euler().y, shrine_count)
 			shrine_count += 1
-	_scatter_ground_stations(STATION_SHRINE, maxi(4, 6 - shrine_count), 48.0, 200.0, rng, shrine_count)
+	_scatter_ground_stations(STATION_SHRINE, maxi(4, 6 - shrine_count), 48.0, 200.0, rng, shrine_count, null, gap)
 
 	# 5. Rush Bells: clear the horde to earn the prize.
 	_scatter_ground_stations(STATION_RUSH_BELL, 3, 46.0, 175.0, rng)
@@ -465,8 +503,8 @@ func _place_stations(procedural:bool, rng:RandomNumberGenerator):
 	for i in int(baked/4.0):
 		var at := line.sample_baked(i*4.0)
 		under.append(Vector2(at.x,at.z))
-	_scatter_ground_stations(STATION_CHEST, 16, 50.0, 212.0, rng, 8, under)
-	_scatter_ground_stations(STATION_SHRINE, 4, 48.0, 200.0, rng, 6, under)
+	_scatter_ground_stations(STATION_CHEST, 16, 50.0, 212.0, rng, 8, under, gap)
+	_scatter_ground_stations(STATION_SHRINE, 4, 48.0, 200.0, rng, 6, under, gap)
 	_scatter_ground_stations(STATION_RUSH_BELL, 2, 46.0, 175.0, rng, 3, under)
 	# Ghost Peppers and Double Orders: take on more danger for more loot.
 	_scatter_ground_stations(STATION_PEPPER, 4, 46.0, 205.0, rng, 0, under)
@@ -490,20 +528,32 @@ func track() -> Curve3D:
 		out.add_point(points[i%count],-tangent,tangent)
 	return out
 
-func _scatter_ground_stations(kind:int, count:int, min_r:float, max_r:float, rng:RandomNumberGenerator, first := 0, under = null):
+func _scatter_ground_stations(kind:int, count:int, min_r:float, max_r:float, rng:RandomNumberGenerator, first := 0, under = null, gap := 0.0):
 	var placed := first
 	var sector := TAU / maxi(1, count)
 	var offset := rng.randf_range(0.0, TAU)
 	for slot in count:
-		for _try in 48:
+		for try in 48 if gap == 0 else TRIES:
 			var a := offset + slot * sector + rng.randf_range(-sector * 0.42, sector * 0.42)
 			var r := rng.randf_range(min_r, max_r)
-			var p := Vector3(sin(a)*r, 0, cos(a)*r)
+			# Nowhere left in its own slice, so look over the whole park.
+			if try >= 48:
+				a = rng.randf()*TAU
+				r = sqrt(rng.randf_range(min_r*min_r, max_r*max_r))
+			var p := Vector3(sin(a)*r, 0, cos(a)*r)*wide()
+			if not _lonely(p, gap*lerpf(1.0, CLOSEST, float(try)/TRIES)): continue
 			if _station_spot_valid(p, false) and (under == null or not Array(under).any(func(at): return at.distance_to(Vector2(p.x,p.z)) < 8.0)):
 				_add_station(kind, p, atan2(-p.x, -p.z), placed)
 				stations[-1].extra = under != null
 				placed += 1
 				break
+
+# No chest or High-Striker within this distance?
+func _lonely(p:Vector3, gap:float) -> bool:
+	if gap == 0: return true
+	for st in stations:
+		if st.kind in SPACED and Vector2(p.x-st.pos.x, p.z-st.pos.z).length() < gap: return false
+	return true
 
 func _add_station(kind:int, pos:Vector3, yaw:float, meta:int):
 	var flat := Vector3(pos.x, height(pos), pos.z)
@@ -518,7 +568,7 @@ func _add_station(kind:int, pos:Vector3, yaw:float, meta:int):
 
 func _station_spot_valid(p:Vector3, allow_elevated:bool) -> bool:
 	var flat := Vector3(p.x, 0, p.z)
-	if flat.length() > RADIUS - 14.0 or flat.length() < 26.0:
+	if flat.length() > radius - 14.0 or flat.length() < 26.0:
 		return false
 	var h := height(flat)
 	if not allow_elevated:
@@ -596,7 +646,7 @@ func validate() -> Dictionary:
 	# Jump ramps must have clear approach and landing.
 	for i in jump_frames.size():
 		var frame := jump_frames[i]
-		var ends := KICK_LENGTH * (2 if i < KICKERS * 2 else 1)
+		var ends := KICK_LENGTH * (2 if i < kickers * 2 else 1)
 		for side in [-5, 0, 5]:
 			for along in range(-14, 60, 4):
 				if along >= 0 and along <= ends: continue
@@ -633,13 +683,18 @@ func validate() -> Dictionary:
 	for st in stations:
 		counts[st.kind] = counts.get(st.kind, 0) + 1
 		var p:Vector3 = st.pos
-		if Vector2(p.x, p.z).length() > RADIUS - 10.0:
+		if Vector2(p.x, p.z).length() > radius - 10.0:
 			issues.append("station outside arena at %s" % p.round())
 		var h := height(p)
 		for dir in [Vector3(1.2,0,0), Vector3(-1.2,0,0), Vector3(0,0,1.2), Vector3(0,0,-1.2)]:
 			if absf(height(p + dir) - h) > 0.08:
 				issues.append("station on slope at %s" % p.round())
 				break
+	if map_seed != 0:
+		for i in stations.size():
+			for k in i:
+				if stations[i].kind in SPACED and stations[k].kind in SPACED and Vector2(stations[i].pos.x-stations[k].pos.x, stations[i].pos.z-stations[k].pos.z).length() < APART*CLOSEST*wide()-0.01:
+					issues.append("prizes crowded at %s" % stations[i].pos.round())
 	if counts.get(STATION_BOSS_BELL, 0) != 1:
 		issues.append("expected 1 boss bell")
 	if counts.get(STATION_RELIC, 0) != 3:
@@ -682,7 +737,7 @@ func _lay_stand(index:int):
 # A hill to ride over.
 func lay_block(index:int, frame:Transform3D):
 	stand_frames.append(frame)
-	stands.append(STANDS[index].duplicate())
+	stands.append(STANDS[BLOCK_EAST+index%2].duplicate())
 	stands[index].at = frame.origin
 	_flat(index,0,0,9,9,6)
 	for turn in [1,3]: _ramp(index,Vector2(sin(turn*PI/2)*9,0),turn,9,6,0,22)
@@ -697,29 +752,29 @@ func lay_ring():
 	_rollers()
 
 func _ring_jumps():
-	for i in KICKERS:
-		var angle := kicker_start+TAU*i/KICKERS
-		lay_jump(Transform3D(Basis(Vector3.UP,angle-PI/2),Vector3(sin(angle),0,cos(angle))*RING))
+	for i in kickers:
+		var angle := kicker_start+TAU*i/kickers
+		lay_jump(Transform3D(Basis(Vector3.UP,angle-PI/2),Vector3(sin(angle),0,cos(angle))*ring))
 		# Back to back, so the road can be ridden both ways.
 		lay_jump(jump_frames[-1]*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,-KICK_LENGTH*2)))
 
 # Low hills between the jumps on the ring road, for either direction.
 func _rollers():
-	for i in KICKERS:
-		var angle := kicker_start+TAU*(i+0.56)/KICKERS
+	for i in kickers:
+		var angle := kicker_start+TAU*(i+0.56)/kickers
 		for turn in [0,PI]:
-			var frame := Transform3D(Basis(Vector3.UP,angle+PI/2+turn),Vector3(sin(angle),0,cos(angle))*RING)
+			var frame := Transform3D(Basis(Vector3.UP,angle+PI/2+turn),Vector3(sin(angle),0,cos(angle))*ring)
 			_add(RAMP,frame*Transform3D(Basis.IDENTITY,Vector3(0,0,ROLLER/2)),Vector2(7,ROLLER/2),ROLLER_HEIGHT,0,Color("d8432f") if i%2 else Color("f0a41c"))
 
 func _flat(owner_stand:int, x:float, z:float, half_x:float, half_z:float, y:float):
-	_add(FLAT,stand_transform(owner_stand)*Transform3D(Basis.IDENTITY,Vector3(x,0,z)),Vector2(half_x,half_z),y,y,STANDS[owner_stand].hue)
+	_add(FLAT,stand_transform(owner_stand)*Transform3D(Basis.IDENTITY,Vector3(x,0,z)),Vector2(half_x,half_z),y,y,stands[owner_stand].hue)
 
 # edge: middle of the top edge. turn: quarter turns from +z toward +x.
 func _ramp(owner_stand:int, edge:Vector2, turn:int, half:float, high:float, low:float, run:float):
 	var basis := Basis(Vector3.UP,turn*PI/2)
 	var top := Vector3(edge.x,0,edge.y)
 	var frame := stand_transform(owner_stand)
-	_add(RAMP,frame*Transform3D(basis,top+basis.z*run/2),Vector2(half,run/2),high,low,STANDS[owner_stand].hue)
+	_add(RAMP,frame*Transform3D(basis,top+basis.z*run/2),Vector2(half,run/2),high,low,stands[owner_stand].hue)
 	_ride(owner_stand,[top-basis.z*6+Vector3.UP*high,top+Vector3.UP*high,top+basis.z*run+Vector3.UP*low])
 
 func _ride(owner_stand:int, points:Array):
@@ -735,7 +790,7 @@ func edge(owner_stand:int, at:Vector2, turn:int) -> Vector3:
 # From a stand to the ring road, joining it at an angle round the park.
 # way: 1 to join anticlockwise, -1 clockwise.
 func _spoke(kind:int, owner_stand:int, at:Vector2, turn:int, angle:float, way:int, radius:float):
-	var foot := Vector3(sin(angle),cos(angle),0)*(RING-RING_HALF-10)
+	var foot := Vector3(sin(angle),cos(angle),0)*(ring-RING_HALF-10)
 	foot.z = angle+way*(PI/2-0.3)
 	var from := edge(owner_stand,at,turn)
 	lay_run([kind,owner_stand,-1,from,_smooth(from,foot,radius)])
@@ -810,17 +865,17 @@ func courses() -> Array:
 					points.append(piece.surface(side*4*smoothstep(0,FADE,gone),z))
 			out.append({"name":"ridge %d %s face" % [i,"left" if side>0 else "right"],"points":points})
 	# The ring road, cut at each hilltop and before each jump.
-	for n in KICKERS*2:
+	for n in kickers*2:
 		var i := floori(n/2.0)
 		var cuts := [0.56,0.93] if n%2==0 else [0.93,1.56]
-		var ring := PackedVector3Array()
+		var line := PackedVector3Array()
 		for k in 41:
-			var angle:float = kicker_start+TAU*(i+cuts[0]+(cuts[1]-cuts[0])*k/40.0)/KICKERS
-			var at := Vector3(sin(angle),0,cos(angle))*RING
-			ring.append(at+Vector3.UP*height(at))
-		out.append({"name":"ring %d" % n,"points":ring,"both":true})
+			var angle:float = kicker_start+TAU*(i+cuts[0]+(cuts[1]-cuts[0])*k/40.0)/kickers
+			var at := Vector3(sin(angle),0,cos(angle))*ring
+			line.append(at+Vector3.UP*height(at))
+		out.append({"name":"ring %d" % n,"points":line,"both":true})
 	var number := 0
-	for frame in jump_frames.slice(KICKERS*2):
+	for frame in jump_frames.slice(kickers*2):
 		out.append({"name":"jump ramp %d" % number,"points":PackedVector3Array([frame*Vector3(0,0,8),frame.origin,frame*Vector3(0,KICK_HEIGHT,-KICK_LENGTH-1)]),"flies":true})
 		number += 1
 	return out
@@ -829,7 +884,7 @@ func _place(at:Vector3) -> String:
 	const NAMES := ["Big Top","Big Wheel","Coaster","Helter Skelter","East Block","South Block"]
 	if at.y>4:
 		for i in stands.size():
-			if at.distance_to(stands[i].at+Vector3.UP*at.y)<75: return NAMES[i]
+			if at.distance_to(stands[i].at+Vector3.UP*at.y)<75: return NAMES[i] if i<NAMES.size() else "Hill %d" % i
 	return "%d,%d" % [roundi(at.x),roundi(at.z)]
 
 func _add(kind:int, frame:Transform3D, half:Vector2, high:float, low:float, hue:Color, bend:=0.0, start:=0.0, whole:=0.0, dip:=0.0) -> Piece:
@@ -851,19 +906,19 @@ func _add(kind:int, frame:Transform3D, half:Vector2, high:float, low:float, hue:
 	var hi := _cell(frame.origin+Vector3(reach,0,reach))
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
-			var middle := piece.locate(Vector3((x+0.5-SPAN/2.0)*CELL,0,(z+0.5-SPAN/2.0)*CELL))
+			var middle := piece.locate(Vector3((x+0.5-span/2.0)*CELL,0,(z+0.5-span/2.0)*CELL))
 			if not piece.covers(middle,CELL): continue
-			_cells[z*SPAN+x].append(pieces.size())
+			_cells[z*span+x].append(pieces.size())
 	pieces.append(piece)
 	return piece
 
 func _cell(p:Vector3) -> Vector2i:
-	return Vector2i(clampi(floori(p.x/CELL+SPAN/2.0),0,SPAN-1),clampi(floori(p.z/CELL+SPAN/2.0),0,SPAN-1))
+	return Vector2i(clampi(floori(p.x/CELL+span/2.0),0,span-1),clampi(floori(p.z/CELL+span/2.0),0,span-1))
 
 func height(pos:Vector3) -> float:
 	var at := _cell(pos)
 	var best := 0.0
-	for i in _cells[at.y*SPAN+at.x]:
+	for i in _cells[at.y*span+at.x]:
 		var piece := pieces[i]
 		var p := piece.locate(pos)
 		if piece.covers(p,SEAM): best = maxf(best,piece.top(p.x,p.y))
@@ -894,7 +949,7 @@ static func tilt(centre:Vector3, surface:Callable) -> Basis:
 func colliders() -> Array:
 	var out := []
 	var ground := BoxShape3D.new()
-	ground.size = Vector3(560,4,560)
+	ground.size = Vector3(radius*2+60,4,radius*2+60)
 	out.append([ground,Transform3D(Basis.IDENTITY,Vector3.DOWN*2)])
 	for piece in pieces:
 		if piece.kind!=FLAT:

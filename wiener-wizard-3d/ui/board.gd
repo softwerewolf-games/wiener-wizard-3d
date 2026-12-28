@@ -424,7 +424,7 @@ func _dot(at:Vector2, radius:float, tint:Color):
 static func map_lens(frame:Transform2D, center:Vector2) -> PackedVector2Array:
 	var lens := PackedVector2Array()
 	var fence := PackedVector2Array()
-	var radius := MAP_RADIUS*Grounds.RADIUS/MAP_RANGE
+	var radius := MAP_RADIUS*Grounds.fence/MAP_RANGE
 	var near_edge := center.distance_to(frame.origin) > radius-MAP_RADIUS
 	for i in 64:
 		var dir := Vector2.from_angle(i*TAU/64)
@@ -436,7 +436,7 @@ static func map_lens(frame:Transform2D, center:Vector2) -> PackedVector2Array:
 
 static func map_uv(frame:Transform2D, lens:PackedVector2Array) -> PackedVector2Array:
 	var world := frame.affine_inverse() * lens
-	for i in world.size(): world[i] = world[i]/Park.MAP_WIDTH + Vector2(0.5,0.5)
+	for i in world.size(): world[i] = world[i]/Park.map_width() + Vector2(0.5,0.5)
 	return world
 
 static func bell_offset(delta:Vector2) -> Vector2:

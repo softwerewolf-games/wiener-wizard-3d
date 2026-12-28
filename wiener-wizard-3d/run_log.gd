@@ -75,7 +75,7 @@ func _init(session,into:String):
 	_clear()
 	var heat:int = game.heat
 	note("start",{"version":VERSION,"revision":revision(),"date":Time.get_datetime_string_from_system(true)+"Z","kind":game.kind,"endless":game.endless,
-		"heat":heat,"park":game.map_seed,"every":EVERY,
+		"heat":heat,"park":game.map_seed,"radius":snappedf(game.park.grounds.radius,1),"every":EVERY,
 		"system":{"os":OS.get_name(),"gpu":RenderingServer.get_video_adapter_name(),"window":[DisplayServer.window_get_size().x,DisplayServer.window_get_size().y]},
 		"wizards":game.order.map(_wizard)})
 	flush()
