@@ -3,7 +3,7 @@ extends RefCounted
 # Run-only books. Only the host needs the history of offers. The four occupied
 # slots travel in acquisition order, independently of chest and school stats.
 const B = preload("spellbook.gd")
-enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH }
+enum { SIZE, CHAIN, DIP, HASTE, POWER, CRIT, SPEED, HEALTH, STAFF, LOYALTY }
 const LIMIT := 4
 const MAX_RANK := 5
 const BOOKS = [
@@ -13,14 +13,27 @@ const BOOKS = [
 	["Quick Service", "AttackSpeed", 7, "attack_speed", "Cast more often while a combo is primed."],
 	["Extra Kick", "Damage", 8, "damage", "Raise the power of your spells."],
 	["Bullseye", "CritChance", 5, "crit_chance", "A critical cast has double power."],
-	["Roller Skates", "MoveSpeed", 5, "move_speed", "Run faster between groups."],
+	["Roller Skates", "MoveSpeed", 5, "move_speed", "Speed is power. Swings and auras hit all you pass."],
 	["Thick Bun", "MaxHealth", 12, "max_health", "Gain max health and heal that much."],
+	["Extra Staff", "ExtraStaff", 1, "extra_staff", "More allies and devices. They share your cast speed."],
+	["Loyalty Card", "LoyaltyCard", 1, "punch_card", "Hits fill a card. A full one casts another of your spells."],
 ]
 const INSTANT = [
 	["Damage", 6, "+6% spell power"], ["MaxHealth", 9, "+9 max health"],
 	["Regen", 2, "+2 HP every 10s"], ["MoveSpeed", 4, "+4% run speed"],
 	["AttackSpeed", 5, "+5% cast speed"], ["PickupRange", 10, "+1 m pickup reach"],
 ]
+# Spells each engine is built around. The dealer offers an engine early to a
+# wizard holding one of them.
+const ENGINES = {
+	CHAIN:[B.FIREBOLT,B.OIL_FLASK,B.BRINE_BOLT,B.ARC_LIGHTNING,B.SNOWBALL],
+	SPEED:[B.ROLLER,B.SQUEEZE_BOTTLE,B.CLEAVE,B.FLAME_SWEEP,B.FROST_SWEEP,B.GRISTLE_SWEEP,
+		B.FRYER,B.FROST_AURA,B.ROT_AURA,B.GRISTLE_AURA],
+	STAFF:[B.GRISTLE_TANK,B.NECROMANCY,B.STORM_RANGED,B.FLAME_RANGED,B.FROST_RANGED,B.ROT_RANGED,
+		B.SENTRY,B.FLAME_DEPLOYABLE,B.FROST_DEPLOYABLE],
+	LOYALTY:[B.STONE_SHOT,B.RICOCHET,B.TIDE_BOUNCE,B.STICKY_BOUNCE,B.FLAME_VOLLEY,B.FLAME_ON_HIT,
+		B.FROST_ON_HIT,B.GRISTLE_ON_HIT,B.FLAME_BEAM,B.STORM_BEAM],
+}
 var ranks := {}
 var pending := []
 var next_owned := 0
@@ -32,21 +45,43 @@ func packed() -> int:
 	var shift := 0
 	for id in ranks:
 		value |= ((id << 3) | ranks[id]) << shift
-		shift += 6
+		shift += 7
 	return value
 
 func sync(value:int):
 	if value==packed(): return
 	ranks.clear()
 	while value>0:
-		ranks[(value >> 3) & 7] = value & 7
-		value >>= 6
+		ranks[(value >> 3) & 15] = value & 7
+		value >>= 7
 
 static func jumps(rank:int) -> int:
 	return (rank+1)/2
 
 static func reach(rank:int,scale:float) -> float:
 	return (7+rank)*scale if rank else 0.0
+
+const RUN := 9.0 # The run speed every wizard starts from.
+const FULL_SLIDE := 42.0
+
+# Roller Skates: spell power for each m/s above a run.
+static func surge(rank:int,speed:float) -> float:
+	return 0.006*rank*clampf(speed-RUN,0.0,FULL_SLIDE-RUN)
+
+static func staff(rank:int) -> int:
+	return (rank+1)/2
+
+static func punches(rank:int) -> int:
+	return [0,8,6,5,4,3][rank]
+
+# Whole attacks that can go off anywhere. Lasting objects and spells with a
+# price or a condition stay in the wizard's own hands.
+const SAMPLE_KINDS = ["Projectile","Chain","Volley","Bounce","Pierce","Boomerang","Explosive","OnHit","Strike","Sweep","Thrust","Aura"]
+static func samplable(slot) -> bool:
+	return slot.x>=0 and (B.SPELLS[slot.x].kind in SAMPLE_KINDS or slot.x in [B.OIL_FLASK,B.NACHO_PUMP,B.STICKY_CONTROL])
+
+static func matches(kit,id:int) -> int:
+	return kit.held.filter(func(slot): return slot.x in ENGINES[id]).size()
 
 func change(p,id:int,delta:int,debug:=false) -> bool:
 	if id<0 or id>=BOOKS.size() or delta==0: return false
@@ -77,10 +112,15 @@ func effect(id:int,rank:int,old:=0) -> String:
 		HASTE: return before+"+%d%% cast speed"%n
 		POWER: return before+"+%d%% power"%n
 		CRIT: return before+"+%d%% crit chance"%n
-		SPEED: return before+"+%d%% run speed"%n
+		SPEED: return ("+%d%% to "%roundi(surge(old,38)*100) if old else "")+"+%d%% power at 38 m/s"%roundi(surge(rank,38)*100)
+		STAFF: return "+%d all%s · +%d%% speed"%[staff(rank),"y" if staff(rank)==1 else "ies",15*rank]
+		LOYALTY: return ("%d to "%punches(old) if old else "")+"%d hits per free cast"%punches(rank)
 	return ("+%d to "%(old*12) if old else "")+"+%d max HP"%n
 
 func _hint(id:int,kit,rank:int) -> String:
+	if id==STAFF:
+		for slot in kit.held:
+			if slot.x in ENGINES[STAFF]: return "%s gets a coworker. They share your cast speed."%B.SPELLS[slot.x].title
 	if id!=CHAIN and id!=SIZE: return BOOKS[id][4]
 	if id==SIZE and ranks.has(CHAIN):
 		return "Wider hits. Chain Reaction now jumps %.1f m."%reach(ranks[CHAIN],1.0+0.08*rank)
@@ -122,7 +162,10 @@ static func instant(i:int) -> Dictionary:
 func _available(kit,id:int) -> bool:
 	if ranks.get(id,0)>=MAX_RANK: return false
 	if id==CRIT and kit.stats.get("CritChance",0)>=100: return false
-	return ranks.has(id) or ranks.size()<LIMIT
+	if ranks.has(id): return true
+	if id==STAFF and not matches(kit,STAFF): return false
+	if id==LOYALTY and not kit.held.any(samplable): return false
+	return ranks.size()<LIMIT
 
 # Build finite lists, even for four maxed books and a reroll. A reroll
 # changes the cards but cannot consume a future guaranteed reoffer.
@@ -149,7 +192,12 @@ func fill(kit,hand:Array,avoid:Array,shrine:=false,golden:=false):
 				if id in owned:
 					pick = id
 					break
-			if pick<0 and (not introduced or (prefer_new and (ranks.has(SIZE) or ranks.has(CHAIN)))):
+			# Two spells asking for an engine come first, then one for the starter.
+			for wanted in [2,1]:
+				if pick>=0 or (wanted==1 and introduced): break
+				var engines := fresh.filter(func(id): return id in ENGINES and id not in introduced and matches(kit,id)>=wanted)
+				if engines: pick = engines[kit.rng.randi_range(0,engines.size()-1)]
+			if pick<0 and (not introduced or (prefer_new and ranks.keys().any(func(id): return id==SIZE or id in ENGINES))):
 				var signature := fresh.filter(func(id): return id in [SIZE,CHAIN] and id not in introduced)
 				if signature: pick = signature[kit.rng.randi_range(0,signature.size()-1)]
 		if pick<0:
@@ -164,7 +212,7 @@ func fill(kit,hand:Array,avoid:Array,shrine:=false,golden:=false):
 						break
 			else: pick = repeats.front()
 		if fresh_level:
-			if pick in [SIZE,CHAIN]: introduced[pick] = true
+			if pick==SIZE or pick in ENGINES: introduced[pick] = true
 			if pick in owned:
 				pending.erase(pick)
 				next_owned = (pick+1)%BOOKS.size()

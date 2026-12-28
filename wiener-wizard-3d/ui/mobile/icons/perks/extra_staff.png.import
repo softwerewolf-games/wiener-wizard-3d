@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://be7qnm1s8t2dr"
-path="res://.godot/imported/loyalty_card.png-a75d5e621e7b1fd9f3192f78f282070c.ctex"
+uid="uid://cfqfvc8s0xxjm"
+path="res://.godot/imported/extra_staff.png-779a6da9bacc3208d06e86907abc0057.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/mobile/icons/prizes/loyalty_card.png"
-dest_files=["res://.godot/imported/loyalty_card.png-a75d5e621e7b1fd9f3192f78f282070c.ctex"]
+source_file="res://ui/mobile/icons/perks/extra_staff.png"
+dest_files=["res://.godot/imported/extra_staff.png-779a6da9bacc3208d06e86907abc0057.ctex"]
 
 [params]
 

@@ -166,6 +166,10 @@ func _check_run():
 	check(restored.hero==0 and restored.available()==profile.available(),"retired hero falls back to starter without losing spells")
 	var ranks = restored.ranks()
 	check([ranks[11],ranks[12],ranks[13],ranks[14],ranks[17]]==[1,2,3,4,5] and restored.totals.tokens==160,"saved permanent ranks retain their positions and tokens")
+	check(restored.totals["Coupon Book"]==2 and not restored.totals.has("Loyalty Card"),"ranks bought under an old name carry over")
+	restored.save()
+	restored.restore(profile.path)
+	check(restored.ranks()[12]==2,"and stay after saving again")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
 	kit.held = [Vector2i(0,1),Vector2i(1,1)]
@@ -499,11 +503,11 @@ func _permanent_upgrades(game):
 	check(mate.hp==mate.max_hp,"Warm Bun stops at maximum health")
 	game.level_pause = false
 	game.pending_levels = 0
-	p.ranks[P.LOYALTY] = 1
+	p.ranks[P.COUPONS] = 1
 	game.heat = 0
 	check(game.prizes.chest_cost(1)==11 and game.prizes.chest_cost(23)==12,"first Loyalty rank discounts only its owner")
 	game.heat = 2
-	p.ranks[P.LOYALTY] = 5
+	p.ranks[P.COUPONS] = 5
 	check(game.prizes.chest_cost(1)==11 and game.prizes.chest_cost(23)==15,"Hot chest markup precedes the personal discount")
 	var stations:Array = game.park.grounds.stations
 	var chest := stations.find_custom(func(st): return st.kind==game.park.Grounds.STATION_CHEST)

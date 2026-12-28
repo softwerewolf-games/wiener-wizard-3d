@@ -148,7 +148,7 @@ func chest_cost(peer_id:int = 1) -> int:
 	var price := roundi(CHEST_BASE * pow(CHEST_GROWTH, opened))
 	if game and game.heat>=2: price = roundi(price*(100+Progress.HOT_CHEST_MARKUP)/100.0)
 	# Round the discounted price down so even the first rank saves a ticket.
-	var discount:int = p.ranks[Progress.LOYALTY]*Progress.LOYALTY_DISCOUNT if p else 0
+	var discount:int = p.ranks[Progress.COUPONS]*Progress.COUPON_DISCOUNT if p else 0
 	return maxi(1,price*(100-discount)/100)
 
 func press_cost() -> int:

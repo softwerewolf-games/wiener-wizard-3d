@@ -50,6 +50,11 @@ func _run():
 	_mixed()
 	_caps()
 	_ownership()
+	_engines()
+	_speed()
+	_staff()
+	_loyalty()
+	_builds()
 	if folder: await _cards()
 	game.ui.hide()
 	game._spawn(2,1)
@@ -59,7 +64,8 @@ func _run():
 		await _reaction(element,3,false)
 	_limits()
 	game._peer_left(2)
-	_stress()
+	_stress([T.SIZE,T.CHAIN,T.DIP,T.HASTE],[B.BRINE_BOLT,B.ARC_LIGHTNING,B.OIL_FLASK,B.FIREBOLT,B.SNOWBALL,B.STONE_SHOT],true)
+	_stress([T.STAFF,T.LOYALTY,T.HASTE,T.SPEED],[B.STORM_RANGED,B.FLAME_RANGED,B.SENTRY,B.RICOCHET,B.FLAME_ON_HIT,B.FROST_AURA],false)
 	await game.ui.audio.finish_playback()
 	game.queue_free()
 	await process_frame
@@ -91,12 +97,12 @@ func _deals():
 			replay.rng.seed = i
 			if hand!=replay.level_choices(roller): errors += 1
 			var card = hand[2]
-			if card.kind!="tome" or card.code not in [T.SIZE,T.CHAIN]: errors += 1
+			if card.kind!="tome" or not T.matches(kit,card.code): errors += 1
 			kit.apply_choice(roller,card)
 			var next:Array = kit.level_choices(roller)
 			if next[2].code==card.code and next[2].rank==2: repeats += 1
 			var third:Array = kit.level_choices(roller)
-			if third[2].code==card.code or third[2].code not in [T.SIZE,T.CHAIN]: errors += 1
+			if third[2].code==card.code or third[2].code not in [T.SIZE]+T.ENGINES.keys(): errors += 1
 			if hand[1].code in kit.partners(): partner[0] += 1
 			elif next[1].code in kit.partners(): partner[1] += 1
 			else: errors += 1
@@ -247,6 +253,10 @@ func _cards():
 	for id in [T.CHAIN,T.SIZE,T.DIP,T.HASTE]: p.build.tomes.change(p,id,2)
 	game._begin_level_up()
 	await _shot("mid-run")
+	p.build.held[5] = Vector2i(B.STORM_RANGED,1)
+	game.choices = [T.SPEED,T.STAFF,T.LOYALTY].map(func(id): return p.build.tomes._card(id,p.build,false,false))
+	await _shot("engines")
+	p.build.held[5] = Vector2i(B.FIREBOLT,1)
 	game.choices = []
 	game.offers.clear()
 	game.level_pause = false
@@ -364,20 +374,24 @@ func _limits():
 	check(d.chains.flights.size()==1,"next sequence starts after recovery")
 	print("LIMITS aimed ownership, delayed boss damage, recovery")
 
-func _stress():
-	check(d.chains.flights.is_empty(),"departing caster cancels flights")
+func _stress(books:Array,spells:Array,chaining:bool):
+	check(not chaining or d.chains.flights.is_empty(),"departing caster cancels flights")
 	d.enter_stage(1,game.elapsed)
 	d.next_spawn = INF
 	d.rng.seed = 47173
-	for i in range(1,4): game._spawn(i+1,i)
+	for i in range(1,4):
+		if not game.players.has(i+1): game._spawn(i+1,i)
+	d.automatic.clear()
 	for id in game.order:
 		var wizard = game.players[id]
 		wizard.build = Build.new()
-		for book in [T.SIZE,T.CHAIN,T.DIP,T.HASTE]: wizard.build.tomes.change(wizard,book,5)
-		for spell in [B.BRINE_BOLT,B.ARC_LIGHTNING,B.OIL_FLASK,B.FIREBOLT,B.SNOWBALL,B.STONE_SHOT]:
-			wizard.build.held.append(Vector2i(spell,3))
+		wizard.haste = 1.0
+		for book in books: wizard.build.tomes.change(wizard,book,5)
+		for spell in spells: wizard.build.held.append(Vector2i(spell,3))
 		game.invulnerable[id] = INF
 	var peak := 0
+	var most := Vector2i.ZERO
+	var crew := 0
 	var samples := []
 	var active := 0
 	for i in 240:
@@ -388,8 +402,222 @@ func _stress():
 		d.tick(DT,{})
 		samples.append(Time.get_ticks_usec()-start)
 		if d.chains.flights: active += 1
+		most = most.max(Vector2i(d.shots.size(),d.fields.size()))
+		for id in game.order: crew = maxi(crew,_crew(id).size())
 		if i%4==0: peak = maxi(peak,game._snapshot_packet(game._snapshot_roster(),d.snapshot()).size())
 		check(d.chains.flights.size()<=8,"bounded flights")
 	samples.sort()
-	print("TOME_STRESS four wizards / 88 enemies / rank 5 tick_p95_ms=",samples[227]/1000.0," peak_bytes=",peak," flight_ticks=",active)
-	check(active>0 and d.kills>0,"moving crowd exercises combo logic")
+	print("TOME_STRESS four wizards / 88 enemies / rank 5 ","chains" if chaining else "crew and cards"," tick_p95_ms=",samples[227]/1000.0," peak_bytes=",peak," flight_ticks=",active," shots/fields=",most," crew=",crew)
+	check((active>0 or not chaining) and d.kills>0,"moving crowd exercises combo logic")
+	check(most.x<=d.MAX_SHOTS and most.y<=d.MAX_FIELDS,"shot and field limits hold")
+	check(chaining or (crew>3 and crew<=d.Arsenal.CREW_SQUAD+3),"extra hands stop near the squad limit")
+
+func _crew(id:=1) -> Array:
+	return d.fields.values().filter(func(f): return f.type>=d.Arsenal.OBJECT and f.get("owner",-1)==id and B.SPELLS[f.type-d.Arsenal.OBJECT].kind in ["Summon","Deployable"])
+
+func _clean(spells:=[],book:=-1,rank:=1):
+	d.enter_stage(1,game.elapsed)
+	d.next_spawn = INF
+	d.automatic.clear()
+	d.events.clear()
+	_reset_build()
+	p.position = Vector3(0,0,6)
+	p.velocity = Vector3.ZERO
+	for slot in spells: p.build.held.append(slot if slot is Vector2i else Vector2i(slot,1))
+	if book>=0: p.build.tomes.change(p,book,rank)
+
+func _beat():
+	game.elapsed += DT
+	d.tick(DT,{})
+	d.events.clear()
+
+# A body too tough to die, held still.
+func _post(pos:Vector3,hp:=1e6) -> Dictionary:
+	var e = d._spawn(R.BRUTE,pos)
+	e.hp = hp
+	e.full = hp
+	e.stuck = 1e6
+	return e
+
+func _engines():
+	var kit := Build.new()
+	for id in [T.LOYALTY,T.STAFF]: kit.tomes.ranks[id] = 5
+	for id in [T.HEALTH,T.SIZE]: kit.tomes.ranks[id] = 1
+	var copy := T.new()
+	copy.sync(kit.tomes.packed())
+	check(copy.ranks==kit.tomes.ranks and copy.ranks.keys()==kit.tomes.ranks.keys(),"books past the eighth round-trip")
+	# Two matching spells call for their engine within two fresh hands.
+	for case in [[T.STAFF,B.STORM_RANGED,B.SENTRY],[T.SPEED,B.CLEAVE,B.ROT_AURA],[T.LOYALTY,B.RICOCHET,B.FLAME_ON_HIT]]:
+		var missed := 0
+		for i in TRIALS:
+			kit = Build.new()
+			kit.rng.seed = i
+			kit.held = [Vector2i(case[1],1),Vector2i(case[2],1)]
+			var seen := false
+			for hand in 2: seen = kit.level_choices(null).any(func(c): return c.kind=="tome" and c.code==case[0]) or seen
+			if not seen: missed += 1
+		check(missed==0,"%s offered for a matching pair, missed %d"%[T.BOOKS[case[0]][0],missed])
+	kit = Build.new()
+	kit.held = [Vector2i(B.STONE_SHOT,1)]
+	check(not kit.tomes._available(kit,T.STAFF) and kit.tomes._available(kit,T.LOYALTY),"no staff to hire without an ally spell")
+	kit.held = [Vector2i(B.STORM_RANGED,1)]
+	check(kit.tomes._available(kit,T.STAFF) and not kit.tomes._available(kit,T.LOYALTY),"no loyalty card without a spell to give away")
+	print("ENGINES packing, early offers, eligibility")
+
+func _speed():
+	_clean([B.STONE_SHOT])
+	var e = _post(Vector3(0,0,-14))
+	p.velocity = Vector3(0,0,-38)
+	d._cast_step(1,p,DT,{})
+	var shot = d.shots.values()[0]
+	check(shot.vel.length()>70 and is_equal_approx(shot.power,1.0),"shots leave a surfing wizard behind, without the tome's power")
+	_clean([B.STONE_SHOT])
+	_post(Vector3(0,0,26))
+	p.velocity = Vector3(0,0,-38)
+	d._cast_step(1,p,DT,{})
+	check(is_equal_approx(d.shots.values()[0].vel.length(),36.0),"shots fired backwards keep their speed")
+	for case in [[9.0,1,1.0],[38.0,1,1.174],[38.0,5,1.87],[60.0,5,1.99]]:
+		_clean([B.STONE_SHOT],T.SPEED,case[1])
+		_post(Vector3(0,0,-14))
+		p.velocity = Vector3.RIGHT*case[0]
+		d._cast_step(1,p,DT,{})
+		check(is_equal_approx(d.shots.values()[0].power,case[2]),"power at %d m/s, rank %d"%[case[0],case[1]])
+	p.velocity = Vector3.ZERO
+	game.elapsed += 0.5
+	d._pace(1,p)
+	check(d.momentum(1,p)>1.9,"a landing keeps the speed")
+	game.elapsed += 0.5
+	d._pace(1,p)
+	check(d.momentum(1,p)==1.0,"standing still loses it")
+	# A pulse reaches everybody passed since the last one.
+	for rank in 2:
+		for spell in [B.ROT_AURA,B.CLEAVE]:
+			_clean([spell])
+			if rank: p.build.tomes.change(p,T.SPEED,1)
+			_post(Vector3(0,0,-19))
+			p.position = Vector3(0,0,6)
+			d._cast_step(1,p,DT,{})
+			var passed = _post(Vector3(2,0,-1))
+			var wide = _post(Vector3(9,0,-1))
+			game.elapsed += 0.4
+			p.position = Vector3(0,0,-9)
+			d.automatic.clear()
+			d._cast_step(1,p,DT,{})
+			check((passed.hp<passed.full)==(rank==1) and wide.hp==wide.full,"%s covers the stretch only with the tome"%B.SPELLS[spell].title)
+	p.velocity = Vector3.ZERO
+	print("SPEED shots, power, coasting, swept pulses")
+
+func _staff():
+	for rank in [0,1,5]:
+		_clean([B.STORM_RANGED])
+		if rank: p.build.tomes.change(p,T.STAFF,rank)
+		p.haste = 1.5
+		_post(Vector3(0,0,-4))
+		d._cast_step(1,p,DT,{})
+		var crew := _crew()
+		check(crew.size()==1+T.staff(rank),"rank %d fills the crew in one cast"%rank)
+		d.automatic.clear()
+		d._cast_step(1,p,DT,{})
+		check(_crew().size()==crew.size(),"and no further")
+		for i in 40: for f in crew: d.arsenal.step(d,f,DT)
+		for a in crew:
+			for b in crew: check(is_same(a,b) or a.pos.distance_to(b.pos)>0.8,"allies keep apart")
+		var wait:float = 0.75/(1.5*(1+0.15*rank) if rank else 1.0)
+		crew[0].tick = 0.0
+		d.arsenal.step(d,crew[0],DT)
+		check(is_equal_approx(crew[0].tick,wait),"allies share cast speed only with the tome")
+	_clean([Vector2i(B.NECROMANCY,1)],T.STAFF,5)
+	_post(Vector3(0,0,-4))
+	d.ground.pour(R.BLOOD,p.position,1.2,1.0,12.0)
+	d._cast_step(1,p,DT,{})
+	check(_crew().size()==1,"one pool raises one sausage")
+	_clean([Vector2i(B.SENTRY,1)],T.STAFF,5)
+	_post(Vector3(0,0,-4))
+	for i in 5:
+		d.automatic.clear()
+		d._cast_step(1,p,DT,{})
+	check(_crew().size()==6,"carts replace the oldest past the limit")
+	print("STAFF full crews, spacing, shared haste, blood, limits")
+
+func _loyalty():
+	_clean([B.STONE_SHOT,B.ROT_AURA,B.STORM_RANGED],T.LOYALTY,1)
+	var e = _post(Vector3(0,0,-4))
+	for i in 7:
+		d._damage(e,1,e.pos,B.STONE_SHOT,1)
+		d.loyalty.step()
+		d.step += 1
+	check(e.toxic==0 and is_equal_approx(d.loyalty.cards[1],7),"seven punches wait")
+	d._damage(e,1,e.pos,B.STONE_SHOT,1)
+	d.loyalty.step()
+	check(e.toxic>0 and d.loyalty.cards[1]<0.01 and d.events.any(func(v): return v[0]=="ticket"),"the eighth casts the other spell, which adds no punches")
+	# The next turn skips the familiar, and what it throws stays free.
+	d.step += 60
+	d.loyalty.cards[1] = 7.5
+	d._damage(e,1,e.pos,B.ROT_AURA,1)
+	d.loyalty.step()
+	check(d.shots.is_empty(),"an aura hit is worth less than a shot")
+	d.loyalty.cards[1] = 8.0
+	d.step += 1
+	d._damage(e,1,e.pos,B.ROT_AURA,1)
+	d.loyalty.step()
+	check(d.shots.size()==1 and d.shots.values()[0].free and is_equal_approx(d.shots.values()[0].power,1.0),"free shot at full power")
+	var before:float = d.loyalty.cards[1]
+	var hp:float = e.hp
+	d._index_enemies(d.enemies.values())
+	for i in 20: for shot in d.shots.values(): d._fly(shot,DT)
+	check(e.hp<hp and d.loyalty.cards[1]==before and not d.loyalty.active,"free shot lands without punching")
+	_clean([B.FLAME_ON_HIT],T.LOYALTY,5)
+	e = _post(Vector3(0,0,-4))
+	d.loyalty.cards[1] = 6.0
+	d._damage(e,1,e.pos,B.FLAME_ON_HIT,1)
+	d.loyalty.step()
+	d._index_enemies(d.enemies.values())
+	for i in 6: for shot in d.shots.values(): d._fly(shot,DT)
+	check(d.shots.size()>0 and d.shots.values().all(func(s): return s.free),"a lone spell repeats, and its shards stay free")
+	_clean([B.FLAME_BOMB,B.STONE_SHOT],T.LOYALTY,1)
+	for i in 40: d._damage(_post(Vector3(i*0.1,0,-4)),1,Vector3.ZERO,B.FLAME_BOMB,1)
+	check(is_equal_approx(d.loyalty.cards[1],2.0),"a crowd is worth two punches at most")
+	d.step += 1
+	var body = _post(Vector3(0,0,-4))
+	d._damage(body,1,body.pos,-1,1)
+	d._drain(body,5,"fire")
+	check(is_equal_approx(d.loyalty.cards[1],2.0),"statuses and bursts add none")
+	print("LOYALTY punches, turns, no recursion, crowd limit")
+
+# Each build should prefer its own engine to the other two. The riding wizard
+# laps the crowd at slide speed, while the others hold their ground.
+func _builds():
+	var loadouts := {
+		T.SPEED:[B.ROLLER,B.CLEAVE,B.ROT_AURA,B.STONE_SHOT],
+		T.STAFF:[B.STORM_RANGED,B.FLAME_RANGED,B.SENTRY,B.GRISTLE_TANK],
+		T.LOYALTY:[B.RICOCHET,B.FLAME_VOLLEY,B.FLAME_ON_HIT,B.STORM_STRIKE],
+	}
+	for build in loadouts:
+		var plain := _bout(loadouts[build],-1,0,build==T.SPEED)
+		var line := "BUILD %s: base %d"%[T.BOOKS[build][0],plain]
+		var best := 0.0
+		for rank in [1,3,5]:
+			var own:float = _bout(loadouts[build],build,rank,build==T.SPEED)
+			line += ", rank %d %.2fx"%[rank,own/plain]
+			if rank==3: best = own
+		for book in [T.SPEED,T.STAFF,T.LOYALTY,T.POWER]:
+			if book==build: continue
+			var other := _bout(loadouts[build],book,3,build==T.SPEED)
+			line += ", %s III %.2fx"%[T.BOOKS[book][0],other/plain]
+			check(other<best,"%s suits its own build better than %s"%[T.BOOKS[build][0],T.BOOKS[book][0]])
+		print(line)
+	p.velocity = Vector3.ZERO
+
+func _bout(spells:Array,book:int,rank:int,riding:bool) -> float:
+	_clean(spells.map(func(spell): return Vector2i(spell,2)),book,rank)
+	d.rng.seed = 47173
+	d.damage_dealt = 0.0
+	game.invulnerable[1] = INF
+	for i in 60: _post(Vector3.RIGHT.rotated(Vector3.UP,i*2.4)*(4+i*0.3))
+	for i in 480:
+		if riding:
+			var angle:float = i*DT*38/14
+			p.position = Vector3(cos(angle),0,sin(angle))*14
+			p.velocity = Vector3(-sin(angle),0,cos(angle))*38
+		_beat()
+	return d.damage_dealt

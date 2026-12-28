@@ -311,7 +311,7 @@ func _particles(dt:float):
 		var pair:Array = sparks[index]
 		var data:Array = pair[0]
 		var kind:String = data[0]
-		pair[1] += dt*(1.8 if kind=="pop" else 3.3)
+		pair[1] += dt*(1.8 if kind in ["pop","ticket"] else 3.3)
 		var t:float = pair[1]
 		if t>=1:
 			sparks.remove_at(index)
@@ -321,6 +321,14 @@ func _particles(dt:float):
 		# Age every burst, but skip all nine pieces if the entire arc is out of view.
 		if not spell_fx._in_view(p,radius+3.0): continue
 		var c:Color = R.HUE[data[2]]
+		if kind=="ticket":
+			# A full loyalty card: one gold ticket tumbles up off the body.
+			var turn := Basis(Vector3.UP,sin(t*9)*0.7)*Basis(Vector3.BACK,0.35-t*0.6)
+			var grow := minf(1,t*8)*minf(1,(1-t)*4)
+			var above:Vector3 = p+Vector3.UP*(2.4+t*2.4)
+			_part(LIGHT,above,Vector3(1.7,0.95,0.12)*grow,SUN,turn)
+			_part(LIGHT,above,Vector3(1.15,0.45,0.16)*grow,RED,turn)
+			continue
 		if kind=="blast": _ring(p,radius*sqrt(t),c)
 		var shape := Vector3(0.12,0.31,0.12)*(1-t)
 		for j in 9:

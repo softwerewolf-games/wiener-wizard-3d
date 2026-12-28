@@ -18,11 +18,16 @@ const CELL = 2.5
 const STEER_INTERVAL = 3
 const CELL_SAMPLES = 8
 const TARGET_RANGE = 27.0
+const SHOT_SPEED := 36.0
 
 var arsenal := Arsenal.new()
 var ground := Ground.new(self)
 var fusion := Fusion.new(self)
 var chains := preload("chain_reaction.gd").new(self)
+var loyalty := preload("loyalty_card.gd").new(self)
+# Roller Skates remembers a wizard's best speed through a landing or turn.
+const COAST := 0.75
+var paces := {}
 var game
 var terrain := Callable()
 var twin := false
@@ -116,6 +121,8 @@ func tick(dt:float, commands:Dictionary):
 				automatic.erase(id)
 				arsenal.forget(id)
 				chains.forget(id)
+				loyalty.forget(id)
+				paces.erase(id)
 	_direct()
 	step += 1
 	# Menus cannot change during this loop. Health can, so check it per attack.
@@ -136,6 +143,7 @@ func tick(dt:float, commands:Dictionary):
 	for f in fields.values(): _field_step(f,dt)
 	fusion.flow(dt)
 	ground.flow(dt)
+	loyalty.step()
 	chains.step()
 	if step%6==0:
 		for id in game.players: ground.expose(id,game.players[id])
@@ -292,6 +300,9 @@ func enter_stage(number:int,time:float):
 	parade.spell_fx.mop()
 	fusion.reactions.clear()
 	chains.reset()
+	loyalty.reset()
+	paces.clear()
+	arsenal.trails.clear()
 	boss_id = -1
 	boss_name = ""
 	boss_ratio = 0.0
@@ -751,7 +762,29 @@ func size_for(id:int) -> float:
 	if not player or not player.get("build"): return 1.0
 	return 1.0+0.01*player.build.stats.get("FamilySize",0)
 
+# Speed beyond an ordinary run is spell power, up to a very good slide.
+func _pace(id:int,p):
+	var speed:float = _flat(p.velocity).length()
+	var pace = paces.get(id)
+	if pace==null or speed>=pace[0] or game.elapsed-pace[1]>COAST: paces[id] = [speed,game.elapsed]
+
+func momentum(id:int,p) -> float:
+	var rank:int = p.build.tomes.ranks.get(Build.Tomes.SPEED,0)
+	return 1.0+Build.Tomes.surge(rank,paces[id][0]) if rank and paces.has(id) else 1.0
+
+func cast_power(id:int,p,tier:int) -> float:
+	var power:float = p.power*(1+0.45*(tier-1))*momentum(id,p)
+	var stats = p.build.stats
+	if stats.has("CritChance") and rng.randf()*100<stats.CritChance: power *= 2
+	return power
+
+# A wizard riding faster than their own shots would run into them. Add only
+# the part of their speed that points along the shot, so it still flies true.
+func shot_speed(p,dir:Vector3) -> float:
+	return SHOT_SPEED+maxf(0.0,_flat(p.velocity).dot(dir))
+
 func _cast_step(id:int,p,dt:float,cmd:Dictionary):
+	_pace(id,p)
 	if p.get("hero")==4 and step%12==0:
 		for nearby in enemies.values():
 			if nearby.pos.distance_squared_to(p.position)<16: nearby.wet = 1.0
@@ -787,13 +820,15 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 				if not nearest or nearest.hp<=0: nearest = _target(muzzle)
 				target = nearest
 			if not target and hand<0: continue
-			var power = p.power*(1+0.45*(slot.y-1))
-			if kit.stats.has("CritChance") and rng.randf()*100<kit.stats.CritChance: power *= 2
+			var power := cast_power(id,p,slot.y)
 			arsenal.tier = slot.y
-			var heading:Vector3 = _lead(muzzle,target) if target else muzzle.direction_to(sight.point)
+			var heading:Vector3 = _lead(muzzle,target,shot_speed(p,muzzle.direction_to(_center(target)))) if target else muzzle.direction_to(sight.point)
 			var caster:int = -2-id if hand<0 else id
 			if spell>Rules.GAS:
-				if not arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)) if target else heading,target,power,sight.point if hand>=0 else null): continue
+				arsenal.carry = _flat(p.velocity)
+				var accepted:bool = arsenal.cast(self,id,p,spell,muzzle,muzzle.direction_to(_center(target)) if target else heading,target,power,sight.point if hand>=0 else null)
+				arsenal.carry = Vector3.ZERO
+				if not accepted: continue
 			elif spell==Rules.SHOCK and not target:
 				if not _shock_ground(p,muzzle,sight.point,power,id): continue
 			elif spell==Rules.SHOCK:
@@ -803,9 +838,10 @@ func _cast_step(id:int,p,dt:float,cmd:Dictionary):
 					var other = _target(muzzle,TARGET_RANGE,struck)
 					if other: _chain(p,muzzle,other,power*0.65,struck,id)
 			else:
-				_shoot(spell,muzzle,heading*36,power,caster)
-				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*36,power*0.65,caster)
-				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*36,power*0.65,caster)
+				var speed := shot_speed(p,heading)
+				_shoot(spell,muzzle,heading*speed,power,caster)
+				if spell==Rules.GAS: _shoot(spell,muzzle,heading.rotated(Vector3.UP,-0.18)*speed,power*0.65,caster)
+				if twin: _shoot(spell,muzzle,heading.rotated(Vector3.UP,0.16)*speed,power*0.65,caster)
 			delay = maxf(delay,Book.cooldown(spell,p.haste*(1+0.1*(slot.y-1))))
 		arsenal.tier = 1
 		timers[i] = delay
@@ -817,7 +853,7 @@ func _fuse_step(id:int,p,muzzle:Vector3,recipe:int,hand:int,sight) -> float:
 	var target = sight.target if hand>=0 else _target(muzzle)
 	if target and target.hp<=0: target = null
 	if not target and hand<0: return 0.0
-	var power:float = p.power*2.8
+	var power:float = p.power*2.8*momentum(id,p)
 	if p.build.stats.has("CritChance") and rng.randf()*100<p.build.stats.CritChance: power *= 2
 	var at:Vector3 = target.pos if target else sight.point
 	if not fusion.cast(id,p,recipe,at,power): return 0.0
@@ -903,17 +939,17 @@ func _target(origin:Vector3,reach:=TARGET_RANGE,skip:Dictionary={}):
 			target = e
 	return target
 
-func _lead(origin:Vector3,e) -> Vector3:
+func _lead(origin:Vector3,e,speed:=SHOT_SPEED) -> Vector3:
 	var d = _center(e)-origin
 	if e.wind<=0 and e.cube<=0 and d.length()>4:
-		d += Vector3.FORWARD.rotated(Vector3.UP,e.face)*Rules.SPEED[e.type]*(0.3 if e.ice>0 else 1.0)*d.length()/36
+		d += Vector3.FORWARD.rotated(Vector3.UP,e.face)*Rules.SPEED[e.type]*(0.3 if e.ice>0 else 1.0)*d.length()/speed
 	return d.normalized()
 
 func _shoot(type:int,pos:Vector3,velocity:Vector3,power:float,owner_id:int):
 	if shots.size()>=MAX_SHOTS: return null
 	var id = _id()
 	shots[id] = {"id":id,"type":type,"pos":pos,"vel":velocity,"power":power,"caster":owner_id,"tier":arsenal.tier,
-		"life":2.4 if owner_id==-1 else 0.86}
+		"life":2.4 if owner_id==-1 else 0.86,"free":loyalty.active}
 	return shots[id]
 
 func _fly(s,dt:float):
@@ -971,10 +1007,12 @@ func _fly(s,dt:float):
 		if impact:
 			s.pos.y = maxf(s.pos.y,ground+0.1)
 			arsenal.tier = s.tier
+			loyalty.active = s.free
 			var spent := true
 			if special: spent = arsenal.contact(self,s,victim) or s.life<=0
 			else: _impact(s.type,s.pos,s.power,s.caster,s.get("visual",-1))
 			arsenal.tier = 1
+			loyalty.active = false
 			if not spent: return
 	if impact: shots.erase(s.id)
 
@@ -1153,6 +1191,7 @@ func _damage(e,amount:float,from:Vector3,spell:=-1,owner_id:=-1):
 		e.last_spell = spell
 		if amount>=e.hp and stats.has("ChainReaction"):
 			chains.start(owner_id,chains.SPLASH,spell,e.pos,amount)
+		loyalty.punch(owner_id,spell,e)
 	if e.hp>0 and amount>=e.hp and spell>=0:
 		e.source = Book.SPELLS[spell].id
 		e.kind = Book.SPELLS[spell].kind
@@ -1171,7 +1210,7 @@ func _chain(caster, muzzle:Vector3, first, power:float, struck:Dictionary,owner_
 	var start := muzzle
 	var share := 1.0
 	# Animation affects only the visible bolt, never damage or targeting.
-	var source:Vector3 = caster.wand_tip() if caster is Node3D else muzzle
+	var source:Vector3 = caster.wand_tip() if caster is Node3D and not loyalty.active else muzzle
 	var links:int = Rules.ARC_TARGETS if arsenal.tier<5 else Rules.ARC_TARGETS_TOP
 	for i in links:
 		var end := _center(target)

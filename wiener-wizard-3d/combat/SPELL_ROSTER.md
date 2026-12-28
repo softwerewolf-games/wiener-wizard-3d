@@ -28,8 +28,12 @@ Each wizard chooses one of three cards on a level. The first two spell discoveri
 | Quick Service | +7% cast speed |
 | Extra Kick | +8% spell power |
 | Bullseye | +5 percentage points of critical chance, effective cap 100% |
-| Roller Skates | +5% move speed |
+| Roller Skates | +5% move speed. +0.6% spell power for each m/s above 9, up to 42 m/s, held for 0.75 seconds. Cleaves and auras also hit bodies passed since the last cast for 60% damage |
 | Thick Bun | +12 max HP, restoring that amount while alive |
+| Extra Staff | 1, 1, 2, 2 or 3 more allies and devices for each ally spell. They share the wizard's cast speed and attack 15% faster per rank |
+| Loyalty Card | Direct hits punch a card. After 8, 6, 5, 4 or 3 punches, another equipped spell is cast where the hit landed |
+
+The first hand offers a tome that suits the starter, and two spells that suit the same one bring it within two hands. [Six builds](BUILD_ARCHETYPES.md) explains what each tome is for. Free casts add no punches. Auras and allies punch less than shots, and beams least.
 
 Ignite Fryer Grease with Chili Blast, electrify Hotdog Water with Shock Mustard or shatter Snow Cone's ice with Pretzel Bite. Chain Reaction seeks a fresh prepared group or pool every 0.15 seconds. The first burst deals half power and later jumps retain 72% of the previous burst. Each wizard can start one sequence every 0.4 seconds. The finishing wizard supplies the books, even when a teammate prepared the targets.
 
