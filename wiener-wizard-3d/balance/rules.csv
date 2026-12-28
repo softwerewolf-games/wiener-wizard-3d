@@ -38,11 +38,11 @@ growth_seconds,120,Enemy health grows by its starting amount every this many sec
 growth_curve,540,Seconds until the faster late growth adds another full amount. Lower is harder
 last_call_growth,2,Extra seconds of growth for each second of Last Call
 stage_1_health,1,Enemy health multiplier
-stage_2_health,1.5,Enemy health multiplier
-stage_3_health,2.25,Enemy health multiplier
+stage_2_health,2.25,Enemy health multiplier
+stage_3_health,4.5,Enemy health multiplier
 stage_1_damage,1,Enemy damage multiplier
-stage_2_damage,1,Enemy damage multiplier
-stage_3_damage,1,Enemy damage multiplier
+stage_2_damage,1.15,Enemy damage multiplier
+stage_3_damage,1.3,Enemy damage multiplier
 spice_health,0.08,Enemy health added by each level of spice
 spice_damage,0.04,Enemy damage added by each level of spice
 spice_spawns,0.05,Enemy numbers added by each level of spice
@@ -56,6 +56,7 @@ boss_spawn_slow,1,How many times longer enemy packs take while a boss is alive
 boss_fury_after,75,Seconds a boss fights before growing furious
 boss_fury,0.015,Damage and attack speed a furious boss gains each second. 0.01 is 1%
 heart_kills,19,A heart drops every this many kills
+heart_stage,1,Extra share of those kills needed in each later stage. 1 doubles them in stage 2 and triples them in stage 3
 heart_health,20,Health from one heart
 heart_fly,0,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
 cook_leap_range,400,Metres from which The Cook leaps at a wizard

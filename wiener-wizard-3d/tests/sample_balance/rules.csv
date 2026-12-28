@@ -56,6 +56,7 @@ boss_spawn_slow,1.8,How many times longer enemy packs take while a boss is alive
 boss_fury_after,75,Seconds a boss fights before growing furious
 boss_fury,0,Damage and attack speed a furious boss gains each second. 0.01 is 1%
 heart_kills,19,A heart drops every this many kills
+heart_stage,0,Extra share of those kills needed in each later stage. 1 doubles them in stage 2 and triples them in stage 3
 heart_health,20,Health from one heart
 heart_fly,8,Seconds before a dropped heart flies to a hurt wizard. 0 means it never does
 cook_leap_range,45,Metres from which The Cook leaps at a wizard

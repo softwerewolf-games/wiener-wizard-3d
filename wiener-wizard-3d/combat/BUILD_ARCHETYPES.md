@@ -321,6 +321,22 @@ In the first playtest of faster enemies, the crowd mirrored every step the wizar
 
 On the replayed route about as many enemies come close as before, and damage is roughly 25 to 40% lower. Lower `enemy_turn` for more overshoot.
 
+### Later stages that keep up
+
+**Goal.** A strong build should have to work for stages 2 and 3.
+
+A recorded victory at 17:33 felt right early and easy later. Health never went below 62%, and the bosses of stages 2 and 3 died in 44 s and 42 s. Between the first Cook and stage 3 the build's damage grew about 13 times while enemy health grew about 6 times. Hearts follow kills, so 1,300 kills a minute offered about 70 hearts.
+
+| | Stage 1 | Stage 2 | Stage 3 |
+|---|---|---|---|
+| Enemy health | 1 | 2.25 (was 1.5) | 4.5 (was 2.25) |
+| Enemy damage | 1 | 1.15 (was 1) | 1.3 (was 1) |
+| Kills for a heart | 19 | 38 (was 19) | 57 (was 19) |
+
+Stage 1 is unchanged. Replaying the recorded route and picks matches the real boss times on the old numbers, at 47 s and 44 s. On the new ones they take about 75 s and 110 s, long enough for the bosses to turn furious.
+
+**Watch.** That was a strong build with a fusion and four full tomes. Weaker builds may need most of each stage's ten minutes before ringing the bell. If stage 2 opens too hard, lower `stage_2_health` first.
+
 The sections below were measured before these passes.
 
 ## Measured in the build matrix
