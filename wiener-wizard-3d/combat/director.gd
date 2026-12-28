@@ -106,7 +106,9 @@ static var AIM_LEAD := Rules.Balance.rule("aim_lead")
 static var ENEMY_SHOT := Rules.Balance.rule("shot_speed")
 static var SPAWN_AHEAD := Rules.Balance.rule("spawn_ahead")
 const AHEAD_SPEED := 4.0 # Slower wizards are surrounded instead.
-const CHASE_LEAD := 1.0 # Seconds a chasing enemy looks ahead at most.
+static var TURN := Rules.Balance.rule("enemy_turn")
+const NOTICE := 0.5 # Seconds enemies take to catch on to a change of direction.
+var habits := {} # How each wizard has been moving lately, which is all enemies aim by.
 var wave := 0
 var wave_ticks := 1800
 var rush_bonus := 0.0
@@ -161,6 +163,7 @@ func tick(dt:float, commands:Dictionary):
 				loyalty.forget(id)
 				gravy.forget(id)
 				paces.erase(id)
+				habits.erase(id)
 	_direct()
 	step += 1
 	# Menus cannot change during this loop. Health can, so check it per attack.
@@ -172,6 +175,9 @@ func tick(dt:float, commands:Dictionary):
 	var mobs = enemies.values()
 	culprit = -1
 	statuses.prepare()
+	for id in game.players:
+		var now := _flat(game.players[id].velocity)
+		habits[id] = habits.get(id,now).lerp(now,minf(1.0,dt/NOTICE))
 	for e in mobs:
 		_enemy_step(e,dt,targets)
 	_index_enemies(mobs)
@@ -327,15 +333,36 @@ func _spawn_point(index:int, distance:float) -> Vector3:
 func _ambush_point(index:int,distance:float) -> Vector3:
 	var roster:Array = game.players.keys().filter(func(id): return game.players[id].hp>0 and not _is_busy(id))
 	if roster and SPAWN_AHEAD>0 and rng.randf()<SPAWN_AHEAD:
-		var p = game.players[roster[index%roster.size()]]
-		var way := _flat(p.velocity)
+		var p_id:int = roster[index%roster.size()]
+		var p = game.players[p_id]
+		var way:Vector3 = habits.get(p_id,Vector3.ZERO)
 		if way.length()>AHEAD_SPEED:
 			return (_flat(p.position)+way.normalized().rotated(Vector3.UP,rng.randf_range(-0.8,0.8))*(distance+way.length()*0.6)).limit_length(Grounds.SPAWN_LIMIT)
 	return _spawn_point(index,distance)
 
-# Where a wizard will be in a moment, as far as enemies can tell.
-func _guess(p,seconds:float) -> Vector3:
-	return p.position+_flat(p.velocity)*AIM_LEAD*seconds
+# Where an enemy expects a wizard to be once the wind-up ends and the attack
+# has covered the distance. Each attack misjudges it by its own amount.
+func _guess(id:int,from:Vector3,windup:float,pace:float) -> Vector3:
+	var start:Vector3 = game.players[id].position
+	if AIM_LEAD<=0: return start
+	var drift:Vector3 = habits.get(id,Vector3.ZERO)*AIM_LEAD*rng.randf_range(0.5,1.15)
+	var at := start
+	for i in 4: at = start+drift*(windup+minf(1.5,at.distance_to(from)/pace))
+	return at
+
+# Chasing enemies run at the wizard, each a little to its own side, and carry
+# their momentum through turns instead of matching every step.
+func _heading(e,delta:Vector3,dist:float,dt:float) -> Vector3:
+	var straight := delta/maxf(dist,0.001)
+	if TURN<=0: return straight
+	var quirk := fposmod(e.id*0.618034,1.0)*2-1
+	var wish := straight.rotated(Vector3.UP,quirk*0.5*smoothstep(3.0,14.0,dist))
+	var way:Vector3 = e.get("way",wish)
+	# Closer in they turn faster, so nobody ends up circling.
+	var turn := TURN*(1+0.3*quirk)*(1+4.0/maxf(dist,1.0))*dt
+	way = way.rotated(Vector3.UP,clampf(way.signed_angle_to(wish,Vector3.UP),-turn,turn)).normalized()
+	e.way = way
+	return way
 
 func stage_time() -> float:
 	return game.elapsed - stage_start
@@ -379,6 +406,7 @@ func enter_stage(number:int,time:float):
 	loyalty.reset()
 	gravy.reset()
 	paces.clear()
+	habits.clear()
 	arsenal.trails.clear()
 	boss_id = -1
 	boss_name = ""
@@ -758,9 +786,13 @@ func _steer(e,dt:float,targets=null):
 			e.action = action
 			e.wind = Rules.WIND[action]
 			e.target = p.position+Vector3.UP
+			if AIM_LEAD>0 and action in [Rules.SPIT,Rules.FAN,Rules.RUSH]:
+				# Committed from the first moment of the wind-up, so a late turn dodges it.
+				e.target = _guess(id,e.pos,Rules.WIND[action],(30.0 if boss else 23.0) if action==Rules.RUSH else ENEMY_SHOT)+Vector3.UP
+				e.face = atan2(e.pos.x-e.target.x,e.pos.z-e.target.z)
 			if action==Rules.LEAP:
 				# Mark the landing spot from the first moment of the wind-up.
-				var path := _flat(_guess(p,Rules.WIND[Rules.LEAP]+Rules.LEAP_TIME)-e.pos)
+				var path := _flat(_guess(id,e.pos,Rules.WIND[Rules.LEAP]+Rules.LEAP_TIME,INF)-e.pos)
 				e.target = e.pos+path.limit_length(Rules.LEAP_REACH)
 				var mark = _make_field(Rules.MARK,e.target,1,0,0.3,3.0)
 				e.mark = mark.id if mark else -1
@@ -782,9 +814,11 @@ func _steer(e,dt:float,targets=null):
 		var gap:float = dist-Player.BODY_RADIUS-MOB_RADIUS*Rules.SIZE[e.type]
 		if gap < speed*dt: speed = maxf(0.0,gap/dt)
 	var forward = delta.normalized()
-	if AIM_LEAD>0 and speed>0 and dist>3:
-		var path := _flat(_guess(p,minf(CHASE_LEAD,dist/speed))-e.pos)
-		if path.dot(delta)>0: forward = path.normalized()
+	if speed>0 and not across_wall:
+		forward = _heading(e,delta,dist,dt)
+		if TURN>0:
+			e.face = atan2(-forward.x,-forward.z)
+			speed *= maxf(0.4,forward.dot(delta)/maxf(dist,0.001)) # Lose speed in a hard turn.
 	if (step+e.id)%STEER_INTERVAL==0:
 		e.avoid = _separate(e,forward*signf(speed))
 	if e.blocked and not boss: speed = 0.0
@@ -821,15 +855,6 @@ func _leap(e,dt:float):
 func _attack(e):
 	var boss = e.type>=Rules.BILL
 	var origin = e.pos+Vector3.UP*Rules.SIZE[e.type]*1.4
-	var prey := _nearest(e.pos) if AIM_LEAD>0 and e.action in [Rules.SPIT,Rules.FAN,Rules.RUSH] else -1
-	if prey>=0:
-		var p = game.players[prey]
-		var pace:float = ENEMY_SHOT if e.action!=Rules.RUSH else (30.0 if boss else 23.0)
-		# Solve for the meeting point in a few steps, with a limit for wizards who outrun the shot.
-		var at:Vector3 = p.position
-		for i in 4: at = _guess(p,minf(1.5,at.distance_to(e.pos)/pace))
-		e.target = at+Vector3.UP
-		e.face = atan2(e.pos.x-e.target.x,e.pos.z-e.target.z)
 	var dir:Vector3 = (e.target-origin).normalized()
 	e.wait = Rules.RECOVERY[e.action]
 	match e.action:
