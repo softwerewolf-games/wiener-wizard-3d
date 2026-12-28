@@ -89,7 +89,7 @@ func _hit(d,id:int,spell:int,e,from:Vector3,power:float,base:float):
 		"Gristle":
 			if spell in [B.GRISTLE_AURA,B.GRISTLE_ON_HIT,B.GRISTLE_SWEEP]:
 				var double:bool = top and player and (spell==B.GRISTLE_ON_HIT or (spell==B.GRISTLE_AURA and player.hp*2<player.max_hp))
-				d.heal(id,2 if double else 1)
+				d.heal(id,2 if double else 1,true,B.SPELLS[spell].title)
 	if spell in [B.KINETIC_TRAP,B.FLAME_TRAP,B.STICKY_TRAP,B.STICKY_CONTROL]:
 		e.stuck = 2.5 if spell==B.STICKY_CONTROL else 1.3
 	if reaction>=0: d.chains.start(id,reaction,spell,e.pos,damage)
@@ -404,7 +404,7 @@ func contact(d,s,victim) -> bool:
 						d.ground.pour(R.GAS,second.pos,3.4*extent,s.power,3.5)
 			B.FERMENT:
 				d.ground.pour(R.ACID,pos,(1.4+1.4*s.ripe)*extent,1.0,2.5+3*s.ripe)
-		if spell==B.BLOOD_PRICE and count>0: d.heal(id,3)
+		if spell==B.BLOOD_PRICE and count>0: d.heal(id,3,true,"Blood Price")
 		return true
 	if entry.schools[0]=="Flame": d.ground.burn_area(pos,extent,s.power)
 	if entry.schools[0]=="Frost": d.ground.chill_area(pos,extent)

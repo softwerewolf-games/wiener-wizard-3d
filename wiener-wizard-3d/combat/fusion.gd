@@ -170,7 +170,9 @@ func _set_off(r):
 					blocks += 1
 					blow = blow*(R.FROZEN if e.cube>0 else R.CHILLED)+stats.get("ShatterDamage",0)*r.power
 					d.thaw(e)
+		d.blame = Build.RECIPES[r.recipe][0]
 		d._damage(e,blow,r.pos,second,r.owner)
+		d.blame = ""
 		killed = killed or e.hp<=0
 	_note(r.gen,r.pos,Build.RECIPES[r.recipe][0].to_upper()+"!")
 	if r.gen>=LAST or (not killed and r.recipe!=MONSOON): return
@@ -281,7 +283,9 @@ func _roll(f,dt:float):
 		if e.candy<0 or f.gen<e.candy:
 			e.candy = f.gen
 			e.sweet = [f.owner,f.power]
+		d.blame = Build.RECIPES[CANDY][0]
 		d._damage(e,DAMAGE[CANDY]*f.power,at,B.ACID_SPRAY,f.owner)
+		d.blame = ""
 	d.ground.pour(R.ACID,at,f.radius*extent,f.power,3.0)
 	d._vfx("blast",at,R.GAS,radius,Vector3.ZERO,B.STICKY_BOUNCE)
 	f.hops -= 1

@@ -47,9 +47,11 @@ func _pour(id:int,p,at:Vector3,radius:float,close:Array,damage:float):
 	var before:float = d.damage_dealt
 	# Like a free cast, a blast adds no Loyalty Card punches.
 	d.loyalty.active = true
+	d.blame = "Gravy Boat"
 	for e in close:
 		e.gravied = true
 		d._damage(e,damage,at,B.GRISTLE_AURA,id)
 		if e.hp>0: e.erase("gravied")
 	d.loyalty.active = false
+	d.blame = ""
 	spilled += d.damage_dealt-before

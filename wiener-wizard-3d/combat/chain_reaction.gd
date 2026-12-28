@@ -131,4 +131,6 @@ func _burst(f):
 			R.SHOCK: d.jolt(e,1.0,R.JOLT*power,0.2)
 			R.SNOW: d.thaw(e)
 		# Retain kill credit without allowing a burst to start another one.
+		d.blame = "Chain Reaction" if f.element==SPLASH else "spell combo"
 		d._damage(e,f.damage,at,f.spell)
+		d.blame = ""

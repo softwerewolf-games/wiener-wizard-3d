@@ -511,6 +511,10 @@ func expose(id:int,p):
 					# A soaking dries off before the fire can take hold.
 					if ail.wet>0: ail.wet = maxf(0,ail.wet-0.5)
 					else: ail.burn = maxf(ail.burn,2.2)
-	if ail.burn>0: d.game.scald(id,PULSE*SCALD)
-	if ail.toxic>0: d.game.scald(id,PULSE*VENOM)
+	if ail.burn>0:
+		d.menace = {"cause":"burn"}
+		d.game.scald(id,PULSE*SCALD)
+	if ail.toxic>0:
+		d.menace = {"cause":"poison"}
+		d.game.scald(id,PULSE*VENOM)
 	p.ail = int(ail.burn>0)|int(ail.wet>0)<<1|int(icy)<<4|int(ail.toxic>0)<<5
