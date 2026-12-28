@@ -110,6 +110,20 @@ func _rounds(host):
 	guest.steam.submit_password("BUNS")
 	await _frames(12)
 	check(guest.mode=="lobby" and host.party.size()==2,"join between runs")
+	# Neither player needs the other player's badge to see their wizard.
+	host.profile.apply({"fire":500})
+	guest.profile.apply({"snowball":150})
+	for peer in [host,guest]:
+		peer.ui._activate("wizard")
+		peer.ui._activate("entry2" if peer==host else "entry3")
+		peer.ui._activate("back")
+	await _frames(8)
+	for peer in [host,guest]:
+		check(peer.party[1].hero==2 and peer.party[6].hero==3,"personal wizard choices reach both lobbies")
+		peer.ui._activate("wizard")
+		peer.ui._activate("entry3" if peer==host else "entry2")
+		check(peer.profile.hero==(2 if peer==host else 3),"a teammate's unlock stays locked locally")
+		peer.ui._activate("back")
 	var ticks := 0
 	for ending in ["defeat","victory","quit"]:
 		guest.ui._activate("ready")
@@ -119,6 +133,8 @@ func _rounds(host):
 		await _frames(30)
 		check(guest.mode=="playing" and guest.players.size()==2 and guest.last_frame>ticks and guest.elapsed>0 and guest.elapsed<5,"fresh run before "+ending)
 		check(host.last_input.has(6) and host.tickets_of(1)==0 and host.combat.stage==1,"inputs flow and nothing carries over before "+ending)
+		for peer in [host,guest]:
+			check(peer.players[1].hero==2 and peer.players[6].hero==3,"both personal wizards spawn before "+ending)
 		ticks = guest.last_frame
 		if ending!="quit":
 			host.players[1].build.tickets = 50
@@ -177,7 +193,6 @@ func _run():
 	guest.ui.address.text = CODE.to_lower()
 	guest.ui._activate("connect")
 	var friend = _player(3)
-	for seat in [guest,friend]: seat.profile.apply({"acid_spray":300})
 	friend.profile.hero = 1 # The bot below expects every guest to bring this one.
 	friend.steam._initialize()
 	friend.steam.api.request = "+connect "+CODE
@@ -207,7 +222,6 @@ func _run():
 	check(host.players[2].hero==1 and friend.players[2].hero==1 and host.map_seed==4711,"chosen wizard and layout reach the run")
 	check(guest.map_seed==host.map_seed and guest.park.current_seed==host.map_seed,"procedural map seed synced to peers")
 	var late = _player(4)
-	late.profile.apply({"acid_spray":300})
 	late.profile.hero = 1
 	late.profile.totals.merge({"Coupon Book":5,"Good Scraps":5,"Regulars":2})
 	late.steam.begin(false,CODE)

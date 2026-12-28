@@ -7,7 +7,7 @@ const SAVE = "user://progress.cfg"
 # Name, starting spell, badge, perk, rigged model.
 const HEROES = [
 	["Frank", B.STONE_SHOT, "", "", "wyatt_wiener"],
-	["The Brat", B.ACID_SPRAY, "Alchemist", "+30% pool duration, −10% speed", "the_brat"],
+	["The Brat", B.ACID_SPRAY, "", "+30% pool duration, −10% speed", "the_brat"],
 	["Hot Dog", B.FIREBOLT, "Pyromancer", "+2 burn damage, −14 health", "chili_dog"],
 	["Chilly Dog", B.SNOWBALL, "WintersGrip", "+5 shatter damage, −8% speed", "burnt_ranger"],
 	["Raw Dog", B.ARC_LIGHTNING, "TheDeepEnd", "Soaks foes, leaves a wet trail, slides easily, +25% fire damage taken", "raw_dog"],

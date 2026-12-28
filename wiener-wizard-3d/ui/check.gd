@@ -276,8 +276,11 @@ func _exercise():
 	_pad(JOY_BUTTON_DPAD_UP)
 	_press(KEY_RIGHT)
 	assert(ui.focus==1 and ui.preview==1 and profile.hero==0)
+	_press(KEY_RIGHT)
+	assert(ui.preview==2)
 	_press(KEY_ENTER)
 	assert(profile.hero==0 and ui.page=="roster")
+	_pad(JOY_BUTTON_DPAD_LEFT)
 	_pad(JOY_BUTTON_DPAD_LEFT)
 	_pad(JOY_BUTTON_A)
 	assert(ui.board.actions[ui.focus].action=="heat0")
@@ -674,12 +677,11 @@ func _scene_check():
 	for i in range(1,5):
 		_press(KEY_RIGHT)
 		assert(crew[0]._index==i and scene.profile.hero==0)
-		assert(crew[0]._paint.albedo_color==Color.BLACK)
+		assert((crew[0]._paint.albedo_color==Color.BLACK)==(i>=2))
 		await _frame("roster",46)
 	_press(KEY_ESCAPE)
 	await _frame("menu",7)
 	assert(ui.focus==0 and crew[0]._index==0 and crew[1].visible and crew[2].visible)
-	scene.profile.apply({"acid_spray":300})
 	_press(KEY_ENTER)
 	await _frame("roster",46)
 	var brat:Vector2 = ui.board.actions[1].rect.get_center()*ui.board.scale
@@ -716,7 +718,7 @@ func _scene_check():
 	await _frame("debug",39)
 	assert(not scene.debug_run and scene.paused)
 	_pad(JOY_BUTTON_LEFT_SHOULDER)
-	await _frame("debug",33)
+	await _frame("debug",37) # 15 spells on the final page
 	assert(ui.loadout.leaf==3)
 	_press(KEY_PAGEDOWN)
 	await _frame("debug",39)
@@ -731,7 +733,7 @@ func _scene_check():
 	_click_action("+7")
 	assert(build.loot.count(7)==1)
 	_click_action("tab3")
-	await _frame("debug",21)
+	await _frame("debug",31) # 13 tomes
 	_click_action("+0")
 	assert(build.tomes.ranks[0]==1 and build.held.size()==7)
 	_press(KEY_ESCAPE)

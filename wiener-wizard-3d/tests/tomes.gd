@@ -88,7 +88,7 @@ func _run():
 func _deals():
 	for hero in game.Progress.HEROES.size():
 		var row = game.Progress.HEROES[hero]
-		var mask := game.Progress.unlocked(0 if hero==0 else 1 << game.Progress.BADGES.keys().find(row[2]))
+		var mask := game.Progress.unlocked(0 if row[2]=="" else 1 << game.Progress.BADGES.keys().find(row[2]))
 		var has_engine := T.ENGINES.values().any(func(spells): return row[1] in spells)
 		var partner := [0,0]
 		var drops := [0,0]

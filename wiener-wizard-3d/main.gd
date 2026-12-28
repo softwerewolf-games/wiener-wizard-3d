@@ -92,7 +92,6 @@ var heat := 0
 
 func _ready():
 	if "--bot" in test_flags and "--join" in test_flags:
-		profile.apply({"acid_spray":300})
 		profile.hero = 1
 	elif get_tree().current_scene==self and "--bot" not in test_flags:
 		profile.restore()

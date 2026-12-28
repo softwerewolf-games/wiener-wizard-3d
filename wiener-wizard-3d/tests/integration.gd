@@ -131,6 +131,9 @@ func _check_run():
 	root.add_child(game)
 	var profile = game.Progress.new()
 	check(profile.count(profile.available())==12 and profile.GATES.size()==51,"mobile starter book")
+	var rewards = profile.apply({"poison":250})
+	assert("Health Code Violation" in rewards and "The Brat" not in rewards)
+	profile.totals = {}
 	var bonuses = profile.apply({"hits":300,"still":180})
 	assert("Gutter Ball" in bonuses and "Backsplash" in bonuses and "Double Shot" in bonuses)
 	for key in profile.BADGES:
@@ -151,17 +154,18 @@ func _check_run():
 	var starters := {}
 	for i in profile.HEROES.size():
 		assert(profile.valid(i,profile.earned_mask()))
-		assert(profile.valid(i,0)==(i==0))
+		var starter:bool = i in [0,1]
+		assert(profile.valid(i,0)==starter)
 		var row = profile.HEROES[i]
 		# Impact damage alone doesn't qualify a setup spell as a solo starter.
 		assert(row[1] not in [game.Book.OIL_FLASK,game.Book.BRINE_BOLT],
 			"%s starts with %s alone" % [row[0],game.Book.SPELLS[row[1]].title])
-		var gate:int = 0 if i==0 else 1 << profile.BADGES.keys().find(row[2])
+		var gate:int = 0 if row[2]=="" else 1 << profile.BADGES.keys().find(row[2])
 		assert(profile.valid(i,gate) and profile.available() & (1 << row[1]))
 		assert(not starters.has(row[1]),"%s repeats a starter" % row[0])
 		starters[row[1]] = row[0]
 		assert(game._member(1,"Guest",i,gate,0,profile.ranks()).hero==i)
-		assert(game._member(1,"Guest",i,0,0,profile.ranks()).hero==0)
+		assert(game._member(1,"Guest",i,0,0,profile.ranks()).hero==(i if starter else 0))
 		profile.hero = i
 		profile.record_character({"kills":1})
 	assert(starters[game.Book.STORM_RANGED]=="Ash Ketchup")

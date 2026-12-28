@@ -42,7 +42,7 @@ Use the same build on all devices. Unzip the entire package so the Steam librari
 
 1. Sign in to Steam on each computer. Choose **Co-op → Host co-op**, optionally set a room password, then choose **Create Steam party**.
 2. Use **Copy code** to share the 13-character code with up to three friends. They select **Co-op → Join co-op**, paste or type the code and choose **Connect**. Share any password separately. **Invite friends** also works when the Steam overlay is available.
-3. On the party screen each wizard stands on one of four circles, with their name and whether they are ready. Use **Change wizard** to switch. The host chooses **Start run**, or **Start anyway** if someone is not ready.
+3. On the party screen each wizard stands on one of four circles, with their name and whether they are ready. Use **Change wizard** to switch. Each player can bring any wizard they have unlocked, even if their teammates haven’t earned that wizard yet. The host chooses **Start run**, or **Start anyway** if someone is not ready.
 4. After a win or a loss the host chooses **Back to party**. Everyone returns to the same room, with the same code, for another run. The host can also do this from the pause menu to abandon a run.
 
 Friends can join at any time if a seat is open. The pause menu shows the code again. The party ends when the host leaves, and a new one gets a new code.
@@ -55,7 +55,7 @@ The host runs the simulation. Leaving as host ends the session. Pausing or gaini
 
 ## Wizards & badges
 
-Start as Frank with Pretzel Bite and 12 active spells. Choose **Start Run** to select a character and Heat, or **Quick Play** to use your selection. **Grimoire** shows lifetime badges and lets you toggle unlocked spells. Spend tokens on permanent upgrades under **Power Ups**. Keep at least 12 spells active. Each wizard has a unique starter. It is always equipped, even if you have yet to unlock it for other wizards or have disabled it in the Grimoire. New unlocks take effect next run.
+Choose Frank with Pretzel Bite or The Brat with Expired Kraut from the start. Frank is selected by default. Earn badges to unlock the other 35 wizards. Your spell pool starts with 12 active spells. Choose **Start Run** to select a character and Heat, or **Quick Play** to use your selection. **Grimoire** shows lifetime badges and lets you toggle unlocked spells. Spend tokens on permanent upgrades under **Power Ups**. Keep at least 12 spells active. Each wizard has a unique starter. It is always equipped, even if you have yet to unlock it for other wizards or have disabled it in the Grimoire. New unlocks take effect next run.
 
 The picker has 37 wizards across three pages. Use the arrows or Page Up and Page Down to browse. Each card shows the starting spell and passive gains per level. Existing badges count immediately. The five mobile wizards keep their original perks.
 
@@ -66,7 +66,7 @@ Every squad level automatically grants each wizard their own bonuses before card
 | Wizard | Requirement | Starting spell | Per level |
 |---|---|---|---|
 | Frank | Available immediately | Pretzel Bite | +1.5% damage |
-| The Brat | 250 kills by rot and poison | Expired Kraut | +2% poison power, +1% pool depth |
+| The Brat | Available immediately | Expired Kraut | +2% poison power, +1% pool depth |
 | Hot Dog | 500 kills by fire | Chili Blast | +0.25 burn damage, +0.75% damage |
 | Chilly Dog | 150 kills with ice | Snow Cone | +1% spell size, +0.75% cast speed |
 | Raw Dog | Cover 4 m² of ground with water at once | Shock Mustard | +0.25 shock damage, +0.25% move speed |
