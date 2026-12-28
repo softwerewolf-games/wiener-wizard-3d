@@ -99,6 +99,7 @@ static var FURY_AFTER := Rules.Balance.rule("boss_fury_after")
 static var FURY := Rules.Balance.rule("boss_fury")
 static var COOK_LEAP := Rules.Balance.rule("cook_leap_range")
 static var HEART_KILLS := maxi(1,int(Rules.Balance.rule("heart_kills")))
+static var HEART_STAGE := Rules.Balance.rule("heart_stage")
 static var HEART_HEALTH := Rules.Balance.rule("heart_health")
 static var HEART_FLY := Rules.Balance.rule("heart_fly")
 const HEART_LIFE := 24.0
@@ -391,6 +392,10 @@ func fury(e) -> float:
 func might(e) -> float:
 	var early:float = _ripeness(_cook_time())/_ripeness(effective_time()) if e.type==Rules.COOK else 1.0
 	return early*fury(e)
+
+# Later stages bring far more kills, so a heart takes more of them.
+func heart_every() -> int:
+	return maxi(1,roundi(HEART_KILLS*(1+HEART_STAGE*(stage-1))))
 
 func stage_value() -> int:
 	return STAGE_VALUE[stage-1]
@@ -1514,7 +1519,7 @@ func _die(e):
 		if actor.get("build") and actor.hp>0 and actor.build.stats.has("Leech") and rng.randf()*100<actor.build.stats.Leech:
 			heal(id,1,not e.has("gravied"),"Bite Back item")
 	_drop(e.pos,Rules.XP,10 if boss else (3 if e.type==Rules.BRUTE else 1))
-	if boss or rewarded_kills%HEART_KILLS==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
+	if boss or rewarded_kills%heart_every()==0: _drop(e.pos+Vector3.RIGHT,Rules.HEART,1)
 	if boss:
 		record("boss")
 		_lead_boss()

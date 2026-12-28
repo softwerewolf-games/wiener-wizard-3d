@@ -1812,6 +1812,13 @@ func _test_hearts():
 		_step(Director.HEART_LIFE+0.5)
 		_check(combat.drops.is_empty(),"a heart nobody fetches fades")
 	Director.HEART_FLY = fly
+	var more:float = Director.HEART_STAGE
+	Director.HEART_STAGE = 1.0
+	_reset()
+	_check([1,2,3].map(func(n):
+		combat.stage = n
+		return combat.heart_every())==[19,38,57],"hearts take more kills in later stages")
+	Director.HEART_STAGE = more
 
 func _test_long_leap():
 	var usual:float = Director.COOK_LEAP
