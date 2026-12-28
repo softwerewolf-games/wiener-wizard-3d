@@ -42,15 +42,15 @@ Bill arrives at 3 minutes. **The engine tome should be held by then, and rank 3 
 
 **Rule**
 
-- Per rank: +0.6% spell power for each m/s above 9 (base run speed), counted up to 42 m/s. Keep the existing +5% run speed.
+- Per rank: +0.4% spell power for each m/s above 9 (base run speed), counted up to 42 m/s. Keep the existing +5% run speed.
 - Use the best speed from the last 0.75 s, so a landing or a sharp turn does not drop the bonus.
 - From rank 1, auras and cleaves hit everything passed since their last cast, up to 16 m back, for 60% damage.
 
 | Speed | Rank 1 | Rank 3 | Rank 5 |
 |---|---|---|---|
 | 9 m/s, running | +0% | +0% | +0% |
-| 26 m/s, dash | +10% | +31% | +51% |
-| 38 m/s, good slide | +17% | +52% | +87% |
+| 26 m/s, dash | +7% | +20% | +34% |
+| 38 m/s, good slide | +12% | +35% | +58% |
 
 Extra Kick gives a constant +40% at rank 5, so Roller Skates wins only while moving fast.
 
@@ -58,7 +58,7 @@ Extra Kick gives a constant +40% at rank 5, so Roller Skates wins only while mov
 
 **Implementation.** Multiply power in `_cast_step` and `_fuse_step`. Track recent speed on the host. Store the last cast position per slot for the swept hit, and test bodies against that segment. Adjust `_lead`, which assumes 36 m/s. Clients only use shot velocity for trail direction.
 
-**Watch.** Roller Grill already gets 4.8× power at 38 m/s, so rank 5 makes it 9×. Reduce its own multiplier if it wins every Drive-Thru run.
+**Watch.** Roller Grill already gets 4.8× power at 38 m/s, so rank 5 makes it 7.6×. Its base damage is low to allow for that.
 
 ## Extra Staff: hire a bigger crew
 
@@ -225,7 +225,21 @@ Numbers now live in [the balance tables](../balance/README.md). `ww.py balance` 
 - Leftovers is weaker and Gravy Boat stronger. The best tome now differs across most builds.
 - Blood spells deal more damage. Chill Cleave, Flame Cleave, Chili Blast, Chili Pot and Ice Box deal less. Familiars, pierces and Croissant deal more.
 
-The sections below were measured before this pass.
+### Drive-Thru, second pass
+
+Drive-Thru still beat bosses in 8 to 10 seconds. Even at 14 m/s it took only 11 to 15. Roller Grill hit one enemy about three times as hard as most spells, Cleave did most of the boss damage, and Roller Skates multiplied both.
+
+- Roller Grill damage 17 to 8, Cleave 29 to 20, Flame Cleave 24 to 20.
+- Roller Skates power 0.6% to 0.4% a rank for each m/s.
+
+| Drive-Thru | Boss time before | After | Kills as a share of arrivals before | After |
+|---|---|---|---|---|
+| 26 m/s | 8 / 10 / 8 s | 13 / 15 / 14 s | 123% / 215% / 269% | 118% / 222% / 240% |
+| 14 m/s | 11 / 15 / 15 s | 17 / 23 / 21 s | 105% / 96% / 141% | 85% / 98% / 125% |
+
+Blood Buffet may be strong early and fall behind later. That is intended, so the report's warnings about its later crowds can stand.
+
+The sections below were measured before both passes.
 
 ## Measured in the build matrix
 
