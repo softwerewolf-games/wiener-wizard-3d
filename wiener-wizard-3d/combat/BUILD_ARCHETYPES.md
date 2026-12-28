@@ -303,7 +303,7 @@ The third recorded run, on the numbers above, beat The Cook at 4:52 in 53 s with
 What changed:
 
 - Enemies move about twice as fast. Grunts start at 8 m/s, just under a wizard's 9 m/s run, and pass it later through the usual growth.
-- Spit, pans, charges and The Cook's leap aim at where the wizard is going (`aim_lead`). Shots fly at 24 m/s (`shot_speed`). Turning or stopping still dodges them.
+- Spit, pans, charges and The Cook's leap aim ahead of the wizard (`aim_lead`). Shots fly at 24 m/s (`shot_speed`). Turning or stopping still dodges them.
 - 70% of nearby packs arrive in front of a moving wizard, further out so they can be seen (`spawn_ahead`).
 - Enemy health grows about twice as fast (`growth_seconds` 230 to 120), which also raises The Cook. His base health is 3,000, up from 2,400.
 - Damage starts lower than in the previous pass, at 10 for a grunt instead of 12, and grows by 15% a minute instead of 7%. The stage damage multipliers are gone because growth covers them.
@@ -311,6 +311,15 @@ What changed:
 Replaying the recorded route and picks: about three times as many enemies close by, two to three times the damage, and The Cook takes about 105 s instead of 40. The replay cannot dodge and overstates damage by several times, so only compare its numbers with each other.
 
 **Watch.** The bot now falls far more often than the report's targets, and weak boss killers such as Full Staff need many minutes for The Cook. Four network bots die within 39 s on these numbers, so co-op may be too hard. If it is too much, lower enemy speed first, then `aim_lead`, then raise `growth_seconds`. The network test runs on the fixed sample numbers so that tuning cannot cut it short.
+
+### Enemies with momentum
+
+In the first playtest of faster enemies, the crowd mirrored every step the wizard took, which felt uncanny. Each enemy read the wizard's exact velocity every tick and aimed again at the moment it fired.
+
+- Chasing enemies run at where the wizard is, not where they will be. They turn at a limited rate (`enemy_turn`), slow down in hard turns and overshoot. Each keeps a little to its own side, so a crowd spreads out.
+- Attacks aim by how the wizard moved over about the last half second, and commit when the wind-up starts. Each one misjudges the lead by its own amount. Running straight on gets hit some of the time, and a late turn dodges.
+
+On the replayed route about as many enemies come close as before, and damage is roughly 25 to 40% lower. Lower `enemy_turn` for more overshoot.
 
 The sections below were measured before these passes.
 

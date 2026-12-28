@@ -76,6 +76,7 @@ func _run():
 	_test_long_leap()
 	_test_aim()
 	_test_ambush()
+	_test_momentum()
 	_test_impact_layers()
 	_test_spell_looks()
 	_test_cleave_swing()
@@ -1830,34 +1831,64 @@ func _test_long_leap():
 			_check(gap-cook.pos.distance_to(players[1].position)>30,"a long leap closes the gap")
 	Director.COOK_LEAP = usual
 
-# Spit thrown at a wizard who keeps running lands only when enemies lead.
+# Enemies aim by how a wizard has been moving, then commit to it.
 func _test_aim():
 	var lead:float = Director.AIM_LEAD
-	for skill in [0.0,1.0]:
-		Director.AIM_LEAD = skill
-		_reset()
-		combat.next_spawn = INF
-		players[2].hp = 0.0
-		players[1].position = Vector3(-6,0,-14)
-		players[1].velocity = Vector3(12,0,0)
-		var spitter = combat._spawn(R.SPITTER,Vector3.ZERO)
-		spitter.wait = 0.0
-		for i in 90:
-			players[1].position += players[1].velocity/60
-			_step(1.0/60)
-		_check(damage.has(1)==(skill>0),"spit leads a running wizard" if skill else "spit without a lead falls behind")
+	for case in ["none","steady","turn"]:
+		Director.AIM_LEAD = 0.0 if case=="none" else 1.0
+		var landed := 0
+		for trial in 12:
+			_reset()
+			combat.rng.seed = 900+trial
+			combat.next_spawn = INF
+			players[2].hp = 0.0
+			players[1].position = Vector3(-24,0,-14)
+			players[1].velocity = Vector3(12,0,0)
+			var spitter
+			for i in 180:
+				if i==90:
+					spitter = combat._spawn(R.SPITTER,Vector3.ZERO)
+					spitter.wait = 0.0
+				if case=="turn" and i==95: players[1].velocity *= -1
+				players[1].position += players[1].velocity/60
+				_step(1.0/60)
+				if spitter: spitter.wait = 9.0 if spitter.action==R.WALK and i>90 else spitter.wait
+			landed += int(damage.has(1))
+		if case=="steady": _check(landed>0 and landed<12,"some spit meets a wizard who runs straight on")
+		else: _check(landed==0,"spit misses: "+case)
 	Director.AIM_LEAD = lead
+
+# A crowd must not mirror a wizard's every step.
+func _test_momentum():
+	var turn:float = Director.TURN
+	Director.TURN = 3.0
+	_reset()
+	combat.next_spawn = INF
+	players[2].hp = 0.0
+	players[1].position = Vector3(0,0,-20)
+	var mobs := range(6).map(func(i): return combat._spawn(R.GRUNT,Vector3(i*3-8,0,0)))
+	_step(0.5)
+	var before:Array = mobs.map(func(e): return e.way)
+	players[1].velocity = Vector3(26,0,0)
+	_step(0.05)
+	_check(range(6).all(func(i): return before[i].angle_to(mobs[i].way)<0.3),"a burst of speed does not turn the crowd at once")
+	var ways := mobs.map(func(e): return snappedf(e.way.signed_angle_to(combat._flat(players[1].position-e.pos),Vector3.UP),0.02))
+	_check(ways.any(func(w): return w!=ways[0]),"each enemy takes its own line")
 	players[1].velocity = Vector3.ZERO
+	players[1].position = mobs[0].pos+Vector3(0,0,8)
+	_step(4)
+	_check(damage.has(1),"momentum still lets them arrive")
+	Director.TURN = turn
 
 func _test_ambush():
 	var share:float = Director.SPAWN_AHEAD
 	Director.SPAWN_AHEAD = 1.0
 	_reset()
 	players[2].hp = 0.0
-	players[1].velocity = Vector3(12,0,0)
+	combat.habits[1] = Vector3(12,0,0)
 	var points := range(40).map(func(i): return combat._ambush_point(i,14.0))
 	_check(points.all(func(at): return at.x>10 and at.length()>=14),"packs arrive in front of a running wizard")
-	players[1].velocity = Vector3.ZERO
+	combat.habits[1] = Vector3.ZERO
 	points = range(40).map(func(i): return combat._ambush_point(i,14.0))
 	_check(points.any(func(at): return at.x>5) and points.any(func(at): return at.x<-5),"a wizard standing still is surrounded")
 	Director.SPAWN_AHEAD = share
