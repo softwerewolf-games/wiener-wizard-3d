@@ -8,6 +8,7 @@ const B = preload("res://combat/spellbook.gd")
 const R = preload("res://combat/rules.gd")
 const Fusion = preload("res://combat/fusion.gd")
 const Build = preload("res://combat/build.gd")
+const Report = preload("balance_report.gd")
 
 func _initialize():
 	_run.call_deferred()
@@ -23,6 +24,7 @@ func _run():
 	for id in Build.Tomes.BOOKS.size(): Build.tier_gain(id)
 	var kit := Build.new()
 	for id in Build.Tomes.BOOKS.size(): for rank in range(1,6): kit.tomes.effect(id,rank,rank-1)
+	Balance.problems.append_array(Report.faults())
 	for name in Balance.sheets:
 		for key in Balance.sheets[name]:
 			if not Balance.used.has(name+"/"+key): Balance.problems.append("%s.csv, %s: nothing in the game reads this row"%[name,key])

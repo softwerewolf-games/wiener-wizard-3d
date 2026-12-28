@@ -1,0 +1,4 @@
+phase,minute,stage,picks,boss,items,boss_seconds_min,boss_seconds_max,keep_up_min,downs_max
+early,3,1,7,bill,sharp_cheddar:1,45,75,1,1
+middle,10,1,22,cook,sharp_cheddar:1 free_coffee:1 all_beef:1 stale_bun:1,45,75,1,1
+late,20,2,43,cook,sharp_cheddar:2 free_coffee:2 all_beef:2 stale_bun:2,45,75,1,1

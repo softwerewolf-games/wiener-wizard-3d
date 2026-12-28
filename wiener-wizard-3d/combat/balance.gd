@@ -39,7 +39,7 @@ static func _read(folder:String,name:String) -> Dictionary:
 			heads = cells
 			continue
 		var key:String = cells[0]
-		if heads.has("setting"): key += "/"+cells[1]
+		if heads[1] in ["setting","phase"]: key += "/"+cells[1]
 		if rows.has(key): _problem("%s.csv has two rows for %s"%[name,key])
 		if cells.size()!=heads.size(): _problem("%s.csv, %s: expected %d columns, found %d"%[name,key,heads.size(),cells.size()])
 		var row := {}
