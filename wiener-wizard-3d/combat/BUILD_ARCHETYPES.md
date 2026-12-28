@@ -250,6 +250,28 @@ Average of squads with mixed builds, at 3, 10 and 20 minutes. Alone, bosses last
 | 2 | 13 / 20 / 17 s | 16 / 25 / 19 s | 192% / 239% / 349% | 176% / 230% / 309% |
 | 4 | 11 / 16 / 14 s | 15 / 23 / 19 s | 277% / 341% / 492% | 195% / 260% / 328% |
 
+### Bosses you have to earn
+
+**Goal.** Build something strong enough to beat The Cook before the ten-minute timer runs out. Ringing the bell early with a loose build should lose.
+
+The first recorded run rang it at 2:21 with a level 8 mixed build and no permanent prizes. The Cook died in 54 s and hit once. Health never went below 70%. The recording showed why:
+
+- Enemy damage never grew with time.
+- Enemies arrived at about a third of the usual rate while a boss lived, so the crowd fell from 163 to 21. A slow fight got easier.
+- Nothing punished a slow fight.
+
+What changed:
+
+- The Cook has 2,400 base health, up from 1,500, and Bill 1,800, up from 1,100.
+- Enemy damage grows by 5% a minute. The stage multipliers drop from 1.25 and 1.5 to 1.1 and 1.2 to make room.
+- The Cook hits as hard as he would at 11 minutes, however early he is called. His floor rises by 400 s for each later stage.
+- Packs keep their pace during boss fights. The far reinforcements are still halved.
+- After 75 s a boss turns furious. Its damage and attack speed rise by 1.5% a second. Its warnings stay as long.
+
+The bot played the recorded build against the old Cook in 38 s and lost 36 health, close to the real 54 s and 51. With these numbers the same fight takes 108 s and costs 359.
+
+**Watch.** Kitchen Fire, Full Staff and Free Samples need 166 to 229 s for the ten-minute Cook in the bot's hands. It shoots at the crowd instead of the boss and carries only four items, so a player should be much faster. If not, raise `boss_spawn_slow` toward 1.3 for a smaller crowd.
+
 The sections below were measured before these passes.
 
 ## Measured in the build matrix

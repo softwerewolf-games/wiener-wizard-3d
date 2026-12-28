@@ -50,5 +50,10 @@ cook_health,1.35,Health multiplier for The Cook
 cook_heat,0.12,Added to that multiplier by each level of heat
 boss_health_per_player,0.62,Boss health added by each extra wizard
 squad_spawns,0,Enemy numbers added by each extra wizard. XP and tickets from each pickup shrink to match
+damage_growth,0,Enemy damage added by each minute of the run. 0.05 is 5%
+cook_stage_seconds,0,The Cook is never weaker than at 11 minutes plus this many seconds for each later stage
+boss_spawn_slow,1.8,How many times longer enemy packs take while a boss is alive
+boss_fury_after,75,Seconds a boss fights before growing furious
+boss_fury,0,Damage and attack speed a furious boss gains each second. 0.01 is 1%
 wizard_burn,9,Damage a second to a burning wizard before resistance
 wizard_poison,8,Damage a second to a poisoned wizard before resistance
