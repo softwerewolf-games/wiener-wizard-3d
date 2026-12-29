@@ -237,13 +237,35 @@ func restore(file := SAVE):
 	if count(available())<12: disabled = 0
 
 func save():
-	if path.is_empty(): return
+	if not path.is_empty() and _write(path,totals,hero,disabled)!=OK:
+		push_warning("Could not save wizard progress")
+
+func _write(file:String,counters:Dictionary,selected:int,mask:int) -> Error:
 	var cfg := ConfigFile.new()
-	cfg.set_value("profile","totals",totals)
+	cfg.set_value("profile","totals",counters)
 	cfg.set_value("profile","records",records)
-	cfg.set_value("profile","hero",hero)
-	cfg.set_value("profile","disabled",disabled)
-	if cfg.save(path)!=OK: push_warning("Could not save wizard progress")
+	cfg.set_value("profile","hero",selected)
+	cfg.set_value("profile","disabled",mask)
+	return cfg.save(file)
+
+func reset_unlocks() -> bool:
+	# Badge counters share the save with tokens and purchased power-ups.
+	var kept := totals.duplicate()
+	for rule in BADGES.values():
+		for counter in rule[1].split(" "): kept.erase(counter)
+	kept.erase("cleared")
+	# Commit the replacement before changing the active profile.
+	if not path.is_empty():
+		var target := ProjectSettings.globalize_path(path)
+		var staged := target+".reset"
+		if _write(staged,kept,0,0)!=OK or DirAccess.rename_absolute(staged,target)!=OK:
+			DirAccess.remove_absolute(staged)
+			return false
+	totals = kept
+	hero = 0
+	disabled = 0
+	heat = 0
+	return true
 
 func value(key:String):
 	var amount = 0

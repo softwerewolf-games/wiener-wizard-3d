@@ -120,6 +120,8 @@ Changes apply immediately to the paused wizard. The first edit stops further bad
 
 Use the mouse wheel, Page Up / Page Down or the controller bumpers to change pages. Escape or B returns to pause.
 
+**Settings → Debug → Reset unlock progress** clears this profile’s badges, wizard and spell unlocks, and Heat levels after confirmation. You return to Frank, The Brat, the 12 starting spells and Mild difficulty. Tokens, purchased power-ups, wizard records and display settings stay intact.
+
 ## Display settings
 
 **Settings** has fullscreen, window size, 3D resolution, VSync, and music volume. Choices save in `user://display.cfg`.
