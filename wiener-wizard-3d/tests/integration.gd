@@ -194,6 +194,15 @@ func _check_run():
 	restored.restore(profile.path)
 	assert(restored.hero==36 and restored.records["Jerky Jerome"].kills==1)
 	check(restored.ranks()[12]==2,"and stay after saving again")
+	restored.disabled = 1
+	restored.heat = 1
+	check(restored.reset_unlocks() and restored.heat==0,"reset clears chosen Heat")
+	var reset = game.Progress.new()
+	reset.restore(profile.path)
+	check(reset.hero==0 and reset.disabled==0 and reset.highest()==0,"starter selection and Heat persist")
+	check(reset.earned_mask()==0 and reset.count(reset.available())==12,"reset restores the starter spell pool")
+	for key in reset.BADGES: assert(reset.value(key)==0)
+	check(reset.records==restored.records and reset.ranks()==ranks and reset.totals.tokens==160,"records and purchases survive reset")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile.path))
 	var kit = game.Build.new()
 	for code in [0,1,7]: kit.apply_choice(null,{"kind":"spell","code":code})

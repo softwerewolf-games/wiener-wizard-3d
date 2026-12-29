@@ -121,7 +121,7 @@ func _draw():
 	if ui.page in ["grimoire","records","counter"]:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f2699"))
 	elif not choosing and ui.page not in ["playing","menu","roster","lobby","pause","chest","defeat","victory"]:
-		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide"]
+		var dialog:bool = ui.page in ["coop","host","join","host_password","quit","settings","guide","debug_menu","reset_unlocks"]
 		draw_rect(Rect2(Vector2.ZERO,size),Color("210f26ce") if dialog else background)
 	match ui.page:
 		"menu": _title()
@@ -238,7 +238,8 @@ func _settings():
 		if row[2]: words(row[2],o.x+270,y+26,18,muted,0,340,false)
 		_button(row[0],row[3],Rect2(o.x+646,y,226,50),"",true,row[4])
 	_button("guide","Controls and how to play",Rect2(c.x-300,o.y+522,600,56))
-	_button("back","< Back",Rect2(c.x-128,o.y+602,256,54))
+	_button("debug_menu","Debug",Rect2(c.x-300,o.y+602,288,54))
+	_button("back","< Back",Rect2(c.x+12,o.y+602,288,54))
 
 func _dialog():
 	var x := c.x-205
@@ -277,6 +278,19 @@ func _dialog():
 			_panel(560,290,"Connecting"+".".repeat(int(t*3)%4))
 			_note("Starting the Steam host" if game.host else "Waiting for the host",c.y-7)
 			_button("leave","Cancel",Rect2(x,c.y+44,410,55),"back")
+		"debug_menu":
+			var p := _panel(620,334,"Debug")
+			_note("Changes apply only to your local profile.",p.y+120)
+			_button("reset_unlocks","Reset unlock progress",Rect2(x,p.y+155,410,54))
+			_button("back","Back",Rect2(x,p.y+227,410,54))
+		"reset_unlocks":
+			var p := _panel(790,464,"Reset unlock progress?")
+			_note("This clears all badges and Heat unlocks.",p.y+125,700)
+			_note("You’ll start with Frank, The Brat and 12 spells.",p.y+161,700)
+			_note("You keep tokens, power-ups and wizard records.",p.y+197,700)
+			_note("This cannot be undone.",p.y+251,700)
+			_button("back","Cancel",Rect2(x,p.y+292,410,54))
+			_button("confirm_reset","Reset unlock progress",Rect2(x,p.y+364,410,54))
 		"quit":
 			_panel(560,296,"Leave the run?")
 			_button("back","Stay",Rect2(x,c.y-30,410,54),"back")

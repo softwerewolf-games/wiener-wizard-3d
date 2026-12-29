@@ -25,7 +25,7 @@ CHECKS = {
     "arena/check": "Pad peak",
     "tests/flow": "Flow errors 0",
     "combat/test_combat": "COMBAT_TEST PASS",
-    "ui/check": "UI_CHECK 64 states",
+    "ui/check": "UI_CHECK 70 states",
     "tests/integration": "PASS new run resets powerups",
     "tests/tomes": "TOME_TEST PASS",
     "tests/balance": "BALANCE_TEST PASS",

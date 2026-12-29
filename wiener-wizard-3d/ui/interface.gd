@@ -231,6 +231,15 @@ func _activate(action: String):
 			_open(page,0)
 		"solo": game.start_run("solo")
 		"settings": _open("settings")
+		"debug_menu","reset_unlocks": _open(action)
+		"confirm_reset":
+			if page!="reset_unlocks" or game.mode!="menu": return
+			if game.profile.reset_unlocks():
+				if game.get("preview"): game.preview.show_crew(game.profile.hero)
+				show_message("Unlock progress reset")
+			else:
+				show_message("Could not save. Unlock progress is unchanged.")
+			_open("debug_menu",1)
 		"dark":
 			dark = not dark
 			_apply_scheme()
@@ -256,6 +265,8 @@ func _activate(action: String):
 			if section=="lobby": _open("lobby",1)
 			elif page in home: _open("menu",home[page])
 			elif page in ["host","join"]: _open("coop",0 if page=="host" else 1)
+			elif page=="reset_unlocks": _open("debug_menu")
+			elif page=="debug_menu": _open("settings",7)
 			elif page=="guide": _open("settings" if section=="menu" else section,6 if section=="menu" else 1)
 			elif page=="host_password": _open("host",1)
 			elif page=="password": game.leave()
@@ -465,7 +476,7 @@ func _input(event):
 	else: return
 	if key==KEY_ESCAPE:
 		if page=="upgrade" and game.get("offer_kind")=="press": _activate("cancel_press")
-		elif page in ["coop","roster","grimoire","records","counter","settings","guide","debug","join","host","quit","host_password","password"]: _activate("back")
+		elif page in ["coop","roster","grimoire","records","counter","settings","guide","debug_menu","reset_unlocks","debug","join","host","quit","host_password","password"]: _activate("back")
 		elif page=="connecting": _activate("leave")
 		elif page=="lobby":
 			# One stray press must not break up the party.
